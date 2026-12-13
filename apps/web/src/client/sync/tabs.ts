@@ -11,7 +11,8 @@ import type { ConnectionStatus } from "./engine";
 
 /** What tabs tell each other. `hello` asks the leader to repeat its status, for a tab that just opened. */
 export type TabMessage =
-  | { type: "change"; change: Change }
+  /** Changes the leader applied together, in `seq` order (TON-337). */
+  | { type: "changes"; changes: Change[] }
   /** The leader's status, and the `seq` it has reached: a tab behind it once it is live missed changes (TON-288). */
   | { type: "status"; status: ConnectionStatus; seq?: number }
   | { type: "reset" }

@@ -12,6 +12,7 @@ import {
   type Connection,
   type ConnectionWatch,
 } from "@/client/sync/connection";
+import { nextPaint } from "@/client/sync/engine";
 import { indexedDbPersistence } from "@/client/sync/persistence";
 import { indexedDbStoredCopy } from "@/client/sync/stored-copy";
 import { browserTabs } from "@/client/sync/tabs";
@@ -59,6 +60,8 @@ export function SyncProvider({ account, children }: { account: Account; children
       // The collection opens from the browser's copy, then catches up (TON-288).
       stored: indexedDbStoredCopy(account.id),
       tabs: browserTabs(account.id),
+      // The catch-up notice is on screen before the changes saved meanwhile are applied (TON-337).
+      paint: nextPaint,
     });
     const connection = watchConnection({
       engine: created.engine,
@@ -140,6 +143,19 @@ export function useSyncClient(): SyncClient | undefined {
 /** The person's own sync client, whatever is on screen. */
 export function useOwnSyncClient(): SyncClient | undefined {
   return useContext(OwnSyncContext)?.client;
+}
+
+/**
+ * While the person's own stream replays the changes saved since this tab's copy, how many have arrived; undefined
+ * otherwise (TON-337). A share is read whole, so only their own collection catches up.
+ */
+export function useCatchingUp(): number | undefined {
+  const engine = useContext(OwnSyncContext)?.client.engine;
+  const subscribe = useCallback(
+    (listener: () => void) => engine?.onCatchUp(listener) ?? (() => {}),
+    [engine],
+  );
+  return useSyncExternalStore(subscribe, () => engine?.catchingUp);
 }
 
 /** The connection as the workspace reports it (DS-81); `connecting` until the client exists. */

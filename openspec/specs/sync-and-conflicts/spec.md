@@ -437,6 +437,17 @@ The browser SHALL keep a copy of the owner's collection, current to the last cha
 - **WHEN** a workspace's session has ended elsewhere and the server refuses it as unauthenticated
 - **THEN** the browser's copy of the collection is deleted
 
+### Requirement: A workspace catches up on the changes saved since in one go
+The changes a stream replays SHALL be applied together once they have all arrived, each record as the last of its changes left it, so a workspace opened after thousands of changes elsewhere stays responsive (TS-24, TON-337). Until then the workspace SHALL say it is catching up, with how many changes have arrived, and SHALL take no taps or clicks.
+
+#### Scenario: Many changes meanwhile
+- **WHEN** an owner opens their workspace again after hundreds of albums were added elsewhere
+- **THEN** a notice covers the workspace and says it is catching up until the changes have arrived, and then they all show at once
+
+#### Scenario: A short catch-up
+- **WHEN** an owner opens their workspace again after a few changes elsewhere
+- **THEN** the changes show without the notice appearing
+
 ### Requirement: A workspace is current once its stream is live
 After replaying the changes saved since the client's cursor, the owner's stream SHALL say once that it is live, with the `seq` it reached (TS-23). Until its stream has been live, a workspace SHALL not call a folder, list or album missing.
 

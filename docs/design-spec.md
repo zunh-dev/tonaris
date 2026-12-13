@@ -1758,6 +1758,11 @@ The tech spec defines the timing that separates *reconnecting* from *offline*.
 - **Reconnecting or offline** takes over the row: a cloud with arrows in `status.warning` and "Reconnecting…", or a crossed-out cloud in `status.danger` and "Offline — changes can't be saved", wrapping.
 - **The accessible name** is "Activity: {state}": the label in full, "Up to date" or "Connecting…", then ", {n} reports" when counted. A tooltip says the same while the row shortens it.
 
+*As built in TON-337 (asked for by the creator, 13 December 2026, from their manual testing):* **catching up.** A workspace opened again, or reconnected after a while away, receives the changes saved elsewhere meanwhile, and applies them together once all have arrived (TS-24).
+- **The notice.** Meanwhile a notice covers the workspace, on phones and desktop alike, and takes no taps or clicks. It sits on the command palette's layer over the scrim (DS-18).
+- **What it says:** a spinner, "Catching up…", and "Bringing in {n} changes made elsewhere since this device was last up to date". The count grows as changes arrive.
+- **Timing.** It fades in after 400 ms, so a short catch-up never shows it, and goes once the changes are applied.
+
 **DS-82 Live updates from elsewhere.** *(FR-09.1, FR-07.11)*
 - Rows changed by another session, agent, or owner get a 1.2s `accent.soft` background fade.
 - New rows appear without motion when off-screen.

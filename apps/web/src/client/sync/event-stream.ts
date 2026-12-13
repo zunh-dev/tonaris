@@ -6,11 +6,13 @@ export type ServerSentEvent = { id: string | undefined; event: string; data: str
 
 /**
  * The events in `body`. `onBytes` runs for every chunk, comments included, so a reader can tell a live
- * connection from a dead one by the keepalives.
+ * connection from a dead one by the keepalives. `onChunkRead` runs once the reader has taken a chunk's events, before
+ * the next chunk is waited for, so it can handle them together (TON-337).
  */
 export async function* readEventStream(
   body: ReadableStream<Uint8Array>,
   onBytes: () => void = () => {},
+  onChunkRead: () => void = () => {},
 ): AsyncGenerator<ServerSentEvent, void> {
   const decoder = new TextDecoder();
   let buffer = "";
@@ -46,6 +48,7 @@ export async function* readEventStream(
         else if (field === "event") event = text;
         else if (field === "id" && !text.includes("\0")) lastEventId = text;
       }
+      onChunkRead();
     }
   } finally {
     reader.releaseLock();

@@ -34,7 +34,7 @@ let server: TestServer;
 const open: SyncClient[] = [];
 
 beforeAll(async () => {
-  server = await startApiServer(53);
+  server = await startApiServer(55);
 }, 30_000);
 
 afterAll(async () => {
@@ -283,7 +283,10 @@ describe("the stream (TS-23)", () => {
     const web = await openClient(8, 0);
     const phone = await openClient(8, 1);
     const applied: number[] = [];
-    phone.engine.register({ reset: () => {}, apply: (change) => applied.push(change.seq) });
+    phone.engine.register({
+      reset: () => {},
+      apply: (changes) => applied.push(...changes.map((change) => change.seq)),
+    });
 
     await saved(web);
     await saved(web);
@@ -349,6 +352,44 @@ describe("the browser's copy (TS-24, TON-288)", () => {
     });
     expect(await whenLive).toBe(true);
     expect(again.network.bootstraps).toBe(0);
+  });
+
+  test("opened from its copy, a client applies what changed meanwhile once: each record's last state (TON-337)", async () => {
+    const stored = memoryStoredCopy();
+    const first = await openClient(53, 0, { stored });
+    const kept = await saved(first, { title: "A" });
+    await first.stop();
+    const meanwhile = Array.from({ length: 30 }, (_, index) => album({ title: `Album ${index}` }));
+    for (const args of meanwhile) {
+      // oxlint-disable-next-line no-await-in-loop
+      await postAs(53, { mutationId: uuidv7(), name: "album.create", args });
+    }
+    for (const [from, to] of [
+      ["A", "B"],
+      ["B", "C"],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop
+      await postAs(53, {
+        mutationId: uuidv7(),
+        name: "album.update",
+        args: { id: kept.id, title: to },
+        base: { title: from },
+      });
+    }
+
+    const again = await openClient(53, 0, { stored });
+    const writes: number[] = [];
+    again.albums.subscribeChanges((changes) => writes.push(changes.length));
+    const catchingUp: (number | undefined)[] = [];
+    again.engine.onCatchUp(() => catchingUp.push(again.engine.catchingUp));
+    await until(() => again.engine.status === "live", 3_000, "the stream live");
+    // 30 albums added and one renamed twice: one write, with the rename's last title.
+    expect(writes).toEqual([31]);
+    // The workspace was told of all 32 changes before they were applied, and of the end once they were.
+    expect(catchingUp.slice(-2)).toEqual([32, undefined]);
+    expect(again.albums.get(kept.id)?.title).toBe("C");
+    expect(meanwhile.every((args) => again.albums.has(args.id))).toBe(true);
+    expect(stored.seq).toBe(33);
   });
 
   test("a copy the server can't continue is replaced by a bootstrap, even at a lower seq", async () => {
@@ -693,6 +734,35 @@ describe("tabs sharing one stream (TS-23)", () => {
     await until(() => first.albums.has(args.id), 3_000, "the leader to show it");
     expect(first.network.streamsOpened + second.network.streamsOpened).toBe(1);
     expect(second.engine.status).toBe("live");
+  });
+
+  test("a reconnect's catch-up reaches the other tab as one write too (TON-337)", async () => {
+    const browser = memoryBrowser();
+    const persistence = memoryPersistence();
+    const leader = await openTab(54, browser, persistence);
+    await until(() => leader.engine.status === "live", 3_000, "the leader live");
+    const follower = await openTab(54, browser, persistence);
+    await until(() => follower.engine.status === "live", 3_000, "the follower live");
+    expect(leader.engine.leading).toBe(true);
+
+    leader.network.faults.noStream = true;
+    leader.network.cutStreams();
+    const meanwhile = Array.from({ length: 10 }, (_, index) => album({ title: `Album ${index}` }));
+    for (const args of meanwhile) {
+      // oxlint-disable-next-line no-await-in-loop
+      await postAs(54, { mutationId: uuidv7(), name: "album.create", args });
+    }
+    const writes: number[] = [];
+    follower.albums.subscribeChanges((changes) => writes.push(changes.length));
+    leader.network.faults.noStream = false;
+
+    await until(
+      () => meanwhile.every((args) => follower.albums.has(args.id)),
+      3_000,
+      "the relayed catch-up",
+    );
+    expect(writes).toEqual([10]);
+    expect(follower.engine.seq).toBe(10);
   });
 
   test("when the streaming tab closes, the other streams from its cursor and misses nothing", async () => {

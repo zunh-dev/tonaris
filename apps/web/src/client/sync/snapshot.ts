@@ -76,17 +76,21 @@ export function snapshotCollection<
             void commit();
             markReady();
           },
-          apply(change) {
-            if (!isOurs(change)) return;
-            const key = keyOfChange(change);
-            // The row after the change; null when it deleted the row.
-            const row = change.data;
+          apply(changes) {
+            // Each row as the last of its changes left it, null when that deleted it: the batch is one write of the
+            // net difference, however many changes it holds (TON-337).
+            const after = new Map<string, RowOf<C> | null>();
+            for (const change of changes)
+              if (isOurs(change)) after.set(keyOfChange(change), change.data ?? null);
+            if (after.size === 0) return;
             begin();
-            if (row === null || row === undefined) {
-              if (synced.delete(key)) write({ type: "delete", key });
-            } else {
-              write({ type: synced.has(key) ? "update" : "insert", value: row });
-              synced.add(key);
+            for (const [key, row] of after) {
+              if (row === null) {
+                if (synced.delete(key)) write({ type: "delete", key });
+              } else {
+                write({ type: synced.has(key) ? "update" : "insert", value: row });
+                synced.add(key);
+              }
             }
             void commit();
           },

@@ -111,7 +111,22 @@ body:has([data-install-banner]) :is([data-page-scroll="main"], [data-install-roo
   }
 }
 
+/*
+ * The catch-up notice (DS-81, TON-337) fades in over 200ms after 400ms, so a short catch-up never shows it. Opacity
+ * animates off the main thread, so it still appears while the page is busy applying the changes.
+ */
+@keyframes catch-up-appear {
+  to {
+    opacity: 1;
+  }
+}
+
 @layer components {
+  .catch-up-delayed {
+    opacity: 0;
+    animation: catch-up-appear 200ms 400ms forwards;
+  }
+
   .save-state-delayed {
     opacity: 0;
     animation: save-state-appear 0s 300ms forwards;

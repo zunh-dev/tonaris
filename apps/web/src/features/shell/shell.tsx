@@ -45,6 +45,7 @@ import { SearchPalette } from "@/features/search/search-palette";
 import { LostShareEdits } from "@/features/sharing/editable-share";
 import { InvitationToasts } from "@/features/sharing/invitation-toasts";
 import { ShareDialog } from "@/features/sharing/share-dialog";
+import { CatchUpNotice } from "@/features/sync/catch-up-notice";
 import { OfflineBanner } from "@/features/sync/offline-banner";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -227,6 +228,7 @@ export function Shell({ account, children }: { account: Account; children: React
       <IconDialog />
       <ShareDialog />
       <InvitationToasts accountId={account.id} />
+      <CatchUpNotice />
       <LostShareEdits />
       {narrow && <PullToRefresh />}
       <InstallBanner signedIn />

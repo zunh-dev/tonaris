@@ -19,11 +19,13 @@ export function createChangesElsewhere({
   const listeners = new Map<string, Set<() => void>>();
   const unregister = engine.register({
     reset() {},
-    apply(change) {
-      if (change.mutationId !== null && states.get(change.mutationId)) return;
+    apply(changes) {
       // A change's ID is its record's key in the collection: an album's or a container's ID, or an entry's
-      // `listId:albumId`.
-      for (const listener of listeners.get(change.id) ?? []) listener();
+      // `listId:albumId`. A record changed several times in one batch is highlighted once.
+      const keys = new Set<string>();
+      for (const change of changes)
+        if (change.mutationId === null || !states.get(change.mutationId)) keys.add(change.id);
+      for (const key of keys) for (const listener of listeners.get(key) ?? []) listener();
     },
   });
 
