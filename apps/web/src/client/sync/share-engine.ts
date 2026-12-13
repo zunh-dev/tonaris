@@ -287,6 +287,13 @@ export function createShareEngine({
       return cursor;
     },
 
+    // A share is read whole, never replayed, so it has no catch-up to report (TON-337).
+    onCatchUp: () => () => {},
+
+    get catchingUp(): number | undefined {
+      return undefined;
+    },
+
     onRead(listener: (read: ShareRead) => void): () => void {
       readListeners.add(listener);
       return () => readListeners.delete(listener);

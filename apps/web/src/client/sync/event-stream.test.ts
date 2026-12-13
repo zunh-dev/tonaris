@@ -56,4 +56,15 @@ describe("readEventStream", () => {
     }
     expect(chunks).toBe(2);
   });
+
+  test("says when a chunk's events are all taken, before the next chunk's (TON-337)", async () => {
+    const seen: string[] = [];
+    for await (const event of readEventStream(
+      body(["data: a\n\ndata: b\n\n", "data: c\n\n"]),
+      () => {},
+      () => seen.push("|"),
+    ))
+      seen.push(event.data);
+    expect(seen).toEqual(["a", "b", "|", "c", "|"]);
+  });
 });

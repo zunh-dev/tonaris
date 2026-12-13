@@ -1,10 +1,15 @@
 // The read side of the sync protocol for one signed-in client (TS-23, TS-24, TS-28): bootstrap once, then stream
-// the account's changes from that `seq`, handing each one to the registered stores, and reconnect with the cursor
-// whenever the stream drops. Because the stream replays from the cursor, there is nothing to buffer: the snapshot
-// is current at its `seq`, and the stream continues from exactly there.
+// the account's changes from that `seq`, handing them to the registered stores, and reconnect with the cursor
+// whenever the stream drops. Because the stream replays from the cursor, the snapshot is current at its `seq`, and the
+// stream continues from exactly there.
+// The stores take changes in batches, never one by one (TON-337): each batch is one write per collection, and one
+// rebuild of what the views show. What a connection replays is held back until its `live` event, then applied as one
+// batch, so a workspace opened after thousands of changes elsewhere catches up at once rather than freezing; while it
+// is held back, `catchingUp` counts it, for the workspace to say so. After `live`, a network chunk's changes are one
+// batch.
 // With a tab coordinator, the account's tabs share one stream (TS-23). Every tab bootstraps itself; the leader
-// streams and relays each change, its status and `reset` to the others, which apply relayed changes in `seq` order
-// and bootstrap again after a gap. When the leader goes, another tab leads and streams from its own cursor.
+// streams and relays each batch it applies, its status and `reset` to the others, which apply relayed changes in `seq`
+// order and bootstrap again after a gap. When the leader goes, another tab leads and streams from its own cursor.
 // With the browser's copy of the collection (stored-copy.ts, TON-288), a tab's first load is the copy, if there is one,
 // and the stream continues from its `seq`; every bootstrap and change after that is written to the copy.
 // The status is `live` once the stream has replayed what was saved before it connected, which it says with a `live`
@@ -21,8 +26,11 @@ import type { TabCoordinator, TabMessage } from "./tabs";
 export type SyncConsumer = {
   /** Replaces everything with a snapshot: on the first bootstrap, and after a `reset`. */
   reset(snapshot: Bootstrap): void;
-  /** Applies one committed change, in `seq` order. */
-  apply(change: Change): void;
+  /**
+   * Applies committed changes, in `seq` order: what arrived together, as the changes saved since a workspace was last
+   * open (TON-337). A record changed more than once ends as its last change left it.
+   */
+  apply(changes: readonly Change[]): void;
 };
 
 /** How the client reaches the API: the browser's fetch with credentials, or a test's. */
@@ -54,6 +62,11 @@ export type SyncEngineOptions = {
    * workspace reads as offline (`connection.ts`).
    */
   leaderSilenceMs?: number;
+  /**
+   * Lets the page paint before a catch-up is applied, so the notice that says so is on screen while the page is busy
+   * (`nextPaint`). Tests leave it out.
+   */
+  paint?: () => Promise<void>;
 };
 
 export type SyncEngine = ReturnType<typeof createSyncEngine>;
@@ -71,9 +84,13 @@ export function createSyncEngine({
   tabs,
   heartbeatMs = 3_000,
   leaderSilenceMs = 10_000,
+  paint = () => Promise.resolve(),
 }: SyncEngineOptions) {
   const consumers = new Set<SyncConsumer>();
   const statusListeners = new Set<(status: ConnectionStatus) => void>();
+  const catchUpListeners = new Set<() => void>();
+  /** While a connection replays what was saved before it, the changes it has held back so far (TON-337). */
+  let catchingUp: number | undefined;
   const leadListeners = new Set<() => void>();
   /** Whether this tab streams for the others; always, without tabs. */
   let leading = false;
@@ -105,6 +122,12 @@ export function createSyncEngine({
   /** Whether the copy is still to be tried: once, for the first load; later loads must reach the server. */
   let fromCopy = stored !== undefined;
 
+  const setCatchingUp = (next: number | undefined) => {
+    if (next === catchingUp) return;
+    catchingUp = next;
+    for (const listener of catchUpListeners) listener();
+  };
+
   const setStatus = (next: ConnectionStatus) => {
     if (next === status) return;
     status = next;
@@ -120,10 +143,13 @@ export function createSyncEngine({
     for (const waiter of reached) waiter.resolve();
   };
 
-  const apply = (change: Change) => {
-    for (const consumer of consumers) consumer.apply(change);
-    advance(change.seq);
-    stored?.apply(change);
+  /** Applies a batch of changes, in `seq` order, to every store and the browser's copy. */
+  const apply = (changes: readonly Change[]) => {
+    const last = changes.at(-1);
+    if (!last) return;
+    for (const consumer of consumers) consumer.apply(changes);
+    advance(last.seq);
+    for (const change of changes) stored?.apply(change);
   };
 
   /** The session has ended: nothing of it stays in the browser's copy. */
@@ -138,15 +164,18 @@ export function createSyncEngine({
     poke?.();
   };
 
-  /** A change the leader relayed, applied in `seq` order. */
-  function applyRelayed(change: Change): void {
+  /** Changes the leader relayed, applied in `seq` order: those this tab doesn't have yet, if they continue its cursor. */
+  function applyRelayed(changes: readonly Change[]): void {
     if (cursor === undefined) {
-      relayed?.push(change);
+      // One at a time: a catch-up can hold more changes than a call takes arguments.
+      if (relayed) for (const change of changes) relayed.push(change);
       return;
     }
-    if (change.seq <= cursor) return;
-    if (change.seq !== cursor + 1) rebootstrap();
-    else apply(change);
+    const after = cursor;
+    const fresh = changes.filter((change) => change.seq > after);
+    if (fresh.length === 0) return;
+    if (fresh.every((change, index) => change.seq === after + 1 + index)) apply(fresh);
+    else rebootstrap();
   }
 
   function onMessage(message: TabMessage): void {
@@ -156,7 +185,7 @@ export function createSyncEngine({
       return;
     }
     if (message.type !== "hello") heardAt = performance.now();
-    if (message.type === "change") applyRelayed(message.change);
+    if (message.type === "changes") applyRelayed(message.changes);
     else if (message.type === "reset") rebootstrap();
     // A leader that stops says so; this tab will lead next, so it keeps its own status.
     else if (message.type === "status" && message.status !== "stopped") followStatus(message);
@@ -205,7 +234,10 @@ export function createSyncEngine({
     await bootstrap(signal);
   }
 
-  /** Streams from the cursor until the connection ends; `reset` clears the cursor so the loop bootstraps. */
+  /**
+   * Streams from the cursor until the connection ends; `reset` clears the cursor so the loop bootstraps. The replay is
+   * held back until `live`, then applied as one batch; after it, each network chunk's changes are (TON-337).
+   */
   async function stream(signal: AbortSignal): Promise<void> {
     const connection = new AbortController();
     const stop = () => connection.abort();
@@ -214,6 +246,22 @@ export function createSyncEngine({
     const heard = () => {
       clearTimeout(silence);
       silence = setTimeout(() => connection.abort(new StreamClosed("silent")), silenceMs);
+    };
+    /** Changes received and not yet applied, in `seq` order, continuing the cursor. */
+    let held: Change[] = [];
+    /** Whether this connection's replay is done. */
+    let live = false;
+    const flush = () => {
+      if (held.length === 0) return;
+      const changes = held;
+      held = [];
+      apply(changes);
+      tabs?.post({ type: "changes", changes });
+    };
+    /** A chunk's events are all read: after `live`, they are applied; before it, the catch-up has grown. */
+    const chunkRead = () => {
+      if (live) flush();
+      else if (held.length > 0) setCatchingUp(held.length);
     };
     try {
       heard();
@@ -225,25 +273,41 @@ export function createSyncEngine({
       if (response.status === 401) throw new SignedOut();
       if (!response.ok || !response.body) throw new Error(`stream answered ${response.status}`);
       attempt = 0;
-      for await (const event of readEventStream(response.body, heard)) {
+      for await (const event of readEventStream(response.body, heard, chunkRead)) {
         if (event.event === "reset") {
+          // The bootstrap after it replaces what was held back.
+          held = [];
           cursor = undefined;
           stored?.clear();
           tabs?.post({ type: "reset" });
           return;
         }
-        // The replay is done: the stores hold every change saved before this connection (TON-288).
-        if (event.event === "live") setStatus("live");
+        // The replay is done: applied at once, the stores hold every change saved before this connection (TON-288).
+        if (event.event === "live") {
+          live = true;
+          if (held.length > 0) {
+            setCatchingUp(held.length);
+            await paint();
+            // Stopped or cut meanwhile: what was received is still applied, below, but the stream isn't live.
+            if (connection.signal.aborted) return;
+          }
+          flush();
+          setCatchingUp(undefined);
+          setStatus("live");
+          continue;
+        }
         if (event.event !== "change") continue;
         const change = changeSchema.parse(JSON.parse(event.data));
-        const at = cursor ?? 0;
+        const at = held.at(-1)?.seq ?? cursor ?? 0;
         if (change.seq <= at) continue;
         // The server sends the log in order; a gap means this connection can't be trusted.
         if (change.seq !== at + 1) throw new Error(`stream skipped from ${at} to ${change.seq}`);
-        apply(change);
-        tabs?.post({ type: "change", change });
+        held.push(change);
       }
     } finally {
+      // A connection that ends mid-replay keeps what it received: the next one replays from after it.
+      flush();
+      setCatchingUp(undefined);
       clearTimeout(silence);
       signal.removeEventListener("abort", stop);
       connection.abort();
@@ -301,7 +365,7 @@ export function createSyncEngine({
           attempt = 0;
           const buffered = relayed;
           relayed = undefined;
-          for (const change of buffered) applyRelayed(change);
+          applyRelayed(buffered);
           // The leader answers with its status; until then, its silence counts from here.
           heardAt = performance.now();
           tabs?.post({ type: "hello" });
@@ -445,11 +509,42 @@ export function createSyncEngine({
       return status;
     },
 
+    /** Calls `listener` whenever `catchingUp` changes; returns the unsubscribe function. */
+    onCatchUp(listener: () => void): () => void {
+      catchUpListeners.add(listener);
+      return () => catchUpListeners.delete(listener);
+    },
+
+    /**
+     * While the stream replays the changes saved since this client's cursor, how many it has received; undefined
+     * otherwise (TON-337). They are applied together once the replay is done.
+     */
+    get catchingUp(): number | undefined {
+      return catchingUp;
+    },
+
     /** The last `seq` received, or undefined before the first bootstrap. */
     get seq(): number | undefined {
       return cursor;
     },
   };
+}
+
+/**
+ * Resolves once the browser has painted what is pending, as the catch-up notice before the page gets busy (TON-337).
+ * A hidden page paints nothing, so it resolves at once there, and soon if the page is hidden meanwhile.
+ */
+export function nextPaint(): Promise<void> {
+  if (document.hidden) return Promise.resolve();
+  return new Promise((resolve) => {
+    const fallback = setTimeout(resolve, 100);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        clearTimeout(fallback);
+        resolve();
+      }, 0),
+    );
+  });
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
