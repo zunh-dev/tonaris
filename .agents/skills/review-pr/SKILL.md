@@ -11,7 +11,7 @@ There are three axes, reported separately so one can't hide another: code can fo
 
 ## 1. Pin the change
 
-- A PR: `gh pr view <n> --json number,title,body,headRefName,baseRefName` and `gh pr diff <n>`. To run anything against it, check it out in a worktree in the scratchpad: `git fetch origin <branch>`, then `git worktree add <scratchpad>/review-<n> FETCH_HEAD` and `bun install --frozen-lockfile` there.
+- A PR: `gh pr view <n> --json number,title,body,headRefName,baseRefName` and `gh pr diff <n>`. To run anything against it, check it out in a worktree in a temporary directory outside the repository: `git fetch origin <branch>`, then `git worktree add <tmp>/review-<n> FETCH_HEAD` and `bun install --frozen-lockfile` there.
 - A branch: `git diff main...HEAD` and `git log --oneline main..HEAD`.
 
 Stop if the diff is empty or the ref doesn't resolve.
@@ -28,11 +28,11 @@ With no spec at all, the Spec axis reports "no spec" and the other two still run
 
 ## 3. Run the three reviewers in parallel
 
-Start three Agent calls in one message (`general-purpose`). Give each the diff command, the commit list, the spec sources from step 2 as paths or text, and its brief. Each answers in under 400 words. Each finding gets a `file:line`, what goes wrong, a concrete scenario, and how far it was proven: **said**, **pointed** (a real `file:line`), **walked** (step by step), or **ran** (a command and its output).
+Start three subagents in parallel with fresh context (or run the three passes separately if your agent cannot run parallel subagents). Give each the diff command, the commit list, the spec sources from step 2 as paths or text, and its brief. Each answers in under 400 words. Each finding gets a `file:line`, what goes wrong, a concrete scenario, and how far it was proven: **said**, **pointed** (a real `file:line`), **walked** (step by step), or **ran** (a command and its output).
 
 - **Spec:** "Report what the spec asks that the diff misses or only half does; what the diff does that nobody asked for; and what looks implemented but behaves differently from the spec. Quote the spec line for each. Also check the docs: the design or tech spec should record what was built ('as built in TON-n'), and a changed product promise must change the PRD first, with a change-log entry."
-- **Standards:** "Check the diff against `.claude/skills/review-pr/repo-rules.md` and the code smells listed at its end. A broken repository rule can be a hard finding; a smell is always a judgment call, so label it 'possible <smell>'. Skip whatever oxlint, oxfmt, tsc or `bun run check` already enforces."
-- **Correctness and blast radius:** "Find bugs in the changed code, and what the change breaks outside the diff: other callers, the sync stream and mutation contract, MCP tools sharing the command, the web store, migrations meeting existing data, the OpenAPI contract, the server-rendered pages under the CSP. Editor, viewer and agent paths must reveal nothing outside a share (X-01, FR-07). Find the one fact the change is safe because of, and prove it by running real code (a `bun test` file, a script). If you can't, say 'unproven'. Keep any repro in the scratchpad, not in the repository."
+- **Standards:** "Check the diff against `.agents/skills/review-pr/repo-rules.md` and the code smells listed at its end. A broken repository rule can be a hard finding; a smell is always a judgment call, so label it 'possible <smell>'. Skip whatever oxlint, oxfmt, tsc or `bun run check` already enforces."
+- **Correctness and blast radius:** "Find bugs in the changed code, and what the change breaks outside the diff: other callers, the sync stream and mutation contract, MCP tools sharing the command, the web store, migrations meeting existing data, the OpenAPI contract, the server-rendered pages under the CSP. Editor, viewer and agent paths must reveal nothing outside a share (X-01, FR-07). Find the one fact the change is safe because of, and prove it by running real code (a `bun test` file, a script). If you can't, say 'unproven'. Keep any repro in a temporary directory outside the repository."
 
 **Done when** all three have answered.
 

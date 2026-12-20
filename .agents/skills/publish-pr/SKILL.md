@@ -30,7 +30,7 @@ A Conventional Commit in plain words about what changes for the person, with the
 
 ## 4. Write the body
 
-Write it to a file in the scratchpad, in this shape:
+Write it to a temporary file outside the repository, in this shape:
 
 ```markdown
 Closes TON-<n>
@@ -43,8 +43,6 @@ Verified: <what ran and what it showed, in one line>.
 Not verified: <what nobody checked, such as by hand in the app, or "nothing beyond the above">.
 
 OpenSpec change: `<name>`, archived in this PR.   (or: OpenSpec change: none (<Type>).)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
 
 What earns a place:
@@ -58,7 +56,7 @@ What goes elsewhere: decisions and their reasons go in the Linear issue; detail 
 
 ## 5. Count
 
-`bun run pr:budget <file> --type <bug|chore|spike|feature|design>`. It counts the prose without the `Closes` line, the OpenSpec line and the footer. It fails over the budget, without a `Closes TON-n` line, or on an em dash, and warns about headings and filler.
+`bun run pr:budget <file> --type <bug|chore|spike|feature|design>`. It counts the prose without the `Closes` line, the OpenSpec line and any optional `🤖 Generated with …` footer. It fails over the budget, without a `Closes TON-n` line, or on an em dash, and warns about headings and filler.
 
 When it fails, cut whole points and keep sentences whole. Fragments and arrows are not the fix.
 

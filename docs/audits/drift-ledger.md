@@ -1,6 +1,6 @@
 # Drift ledger
 
-The record of the drift audits (the `audit-drift` skill in `.claude/skills/`): what each run looked at, what it found, and what the creator decided. A finding keeps its ID forever, and a decision here isn't asked again unless its evidence changes.
+The record of the drift audits (the `audit-drift` skill in `.agents/skills/`): what each run looked at, what it found, and what the creator decided. A finding keeps its ID forever, and a decision here isn't asked again unless its evidence changes.
 
 States: `open`, `filed TON-n`, `fixed (TON-n)`, `accepted: <reason>`, `not drift: <reason>`.
 

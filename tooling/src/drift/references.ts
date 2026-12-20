@@ -7,9 +7,11 @@
 // - Text limits counted in UTF-16 units: `z.string()…max(` in packages/domain and `maxLength=` in apps/web, where a
 //   person's text is counted in code points (`textSchema`, `clipLength`; DRIFT-103). Machine strings, such as tokens,
 //   codes and links, say so with an `ASCII` comment.
+// - Skill and instruction links: every skill in `.agents/skills/` is symlinked into `.claude/skills/` and
+//   `.grok/skills/`, and `CLAUDE.md` links to `AGENTS.md`.
 // Run with `bun run check:refs`; `bun run check` runs it too, so these can't drift again.
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readlinkSync } from "node:fs";
 import path from "node:path";
 
 import { errorCodes } from "@tonaris/domain";
@@ -17,7 +19,7 @@ import { errorCodes } from "@tonaris/domain";
 import { loadWorkspace, type PackageJson } from "../workspace-check";
 
 export type Finding = {
-  kind: "id" | "path" | "script" | "change" | "code" | "length";
+  kind: "id" | "path" | "script" | "change" | "code" | "length" | "skill";
   where: string;
   detail: string;
 };
@@ -73,15 +75,16 @@ export function utf16Limits(file: string, text: string): Finding[] {
 /** Where references are looked for. Code is searched for IDs and paths; prose also for `bun run` commands. */
 const codeRoots = ["apps/api/src", "apps/web/src", "apps/web/e2e", "packages", "tooling/src"];
 const proseFiles = [
+  "AGENTS.md",
   "README.md",
   "docs/*.md",
   "docs/runbooks/*.md",
   "openspec/specs/*/spec.md",
-  ".claude/skills/*.md",
-  ".claude/skills/*/*.md",
+  ".agents/skills/*.md",
+  ".agents/skills/*/*.md",
 ];
 /** Files written by tools rather than people: OpenSpec's generated skills. */
-const generatedProse = /^\.claude\/skills\/openspec-/;
+const generatedProse = /^\.agents\/skills\/openspec(?:\/|-)/;
 const pathPrefixes = [
   "apps/",
   "packages/",
@@ -89,8 +92,11 @@ const pathPrefixes = [
   "docs/",
   "openspec/",
   ".github/",
+  ".agents/",
   ".claude/",
+  ".grok/",
 ];
+const linkedSkillDirs = [".claude/skills", ".grok/skills"] as const;
 
 /** IDs a document defines, plus the ones it retired: IDs are never reused, so a retired one stays known. */
 export function definedIds(markdown: string): Set<string> {
@@ -153,6 +159,90 @@ export function specErrorCodes(techSpec: string): string[] | undefined {
     for (const match of names.matchAll(/`([a-z_]+)`/g)) if (match[1]) codes.push(match[1]);
   }
   return codes;
+}
+
+function isSymlinkTo(filePath: string, expectedTarget: string): boolean {
+  try {
+    return lstatSync(filePath).isSymbolicLink() && readlinkSync(filePath) === expectedTarget;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks that `CLAUDE.md` links to `AGENTS.md` and that every canonical skill in `.agents/skills/` is
+ * symlinked into `.claude/skills/` and `.grok/skills/` with no unshared copies or broken links.
+ */
+export function checkSkillLinks(rootDir: string): Finding[] {
+  const findings: Finding[] = [];
+  if (existsSync(path.join(rootDir, "AGENTS.md"))) {
+    const claudeMd = path.join(rootDir, "CLAUDE.md");
+    if (!isSymlinkTo(claudeMd, "AGENTS.md")) {
+      findings.push({
+        kind: "skill",
+        where: "CLAUDE.md",
+        detail: "must be a symlink to AGENTS.md",
+      });
+    }
+  }
+
+  const canonicalDir = path.join(rootDir, ".agents/skills");
+  if (!existsSync(canonicalDir)) {
+    findings.push({
+      kind: "skill",
+      where: ".agents/skills",
+      detail: "canonical skills directory does not exist",
+    });
+    return findings;
+  }
+
+  const canonicalNames = new Set<string>();
+  for (const entry of readdirSync(canonicalDir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
+    const full = path.join(canonicalDir, entry.name);
+    if (entry.isDirectory() && existsSync(path.join(full, "SKILL.md"))) {
+      canonicalNames.add(entry.name);
+    } else if (entry.name === "THIRD_PARTY_NOTICES.md") {
+      canonicalNames.add(entry.name);
+    }
+  }
+
+  for (const linkedDir of linkedSkillDirs) {
+    const fullLinkedDir = path.join(rootDir, linkedDir);
+    if (!existsSync(fullLinkedDir)) {
+      findings.push({
+        kind: "skill",
+        where: linkedDir,
+        detail: "linked skills directory does not exist",
+      });
+      continue;
+    }
+
+    for (const name of [...canonicalNames].toSorted()) {
+      const expectedTarget = `../../.agents/skills/${name}`;
+      const linkPath = path.join(fullLinkedDir, name);
+      if (!isSymlinkTo(linkPath, expectedTarget) || !existsSync(linkPath)) {
+        findings.push({
+          kind: "skill",
+          where: `${linkedDir}/${name}`,
+          detail: `must be a symlink to ${expectedTarget}`,
+        });
+      }
+    }
+
+    for (const entry of readdirSync(fullLinkedDir, { withFileTypes: true })) {
+      if (entry.name.startsWith(".")) continue;
+      if (!canonicalNames.has(entry.name)) {
+        findings.push({
+          kind: "skill",
+          where: `${linkedDir}/${entry.name}`,
+          detail:
+            "not in .agents/skills/; keep skills canonical in .agents/skills/ and symlink them",
+        });
+      }
+    }
+  }
+  return findings;
 }
 
 /** Where TS-27's list and the domain's `errorCodes` disagree. */
@@ -268,6 +358,8 @@ export async function checkReferences(rootDir: string): Promise<Finding[]> {
       detail: 'no "Error `code`s:" list found',
     });
   } else findings.push(...errorCodeDrift(listed, errorCodes));
+
+  findings.push(...checkSkillLinks(rootDir));
 
   const changes = path.join(rootDir, "openspec/changes");
   for (const entry of readdirSync(changes, { withFileTypes: true })) {
