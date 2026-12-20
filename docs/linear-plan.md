@@ -1,6 +1,6 @@
-# Tonaris — Linear seed plan
+# Tonaris — Linear seed plan (historical)
 
-This file seeds the initial Linear structure from the tech spec's delivery plan ([TS-131](tech-spec.md)). Once the structure exists in Linear, **Linear is the source of truth** and this file can be deleted.
+This file seeded the initial Linear structure from the tech spec's delivery plan ([TS-131](tech-spec.md)). On 21 December 2026 all Tonaris issues migrated from Linear (`TON-1` to `TON-337`) to GitHub Issues on `zunhdev/tonaris`; each migrated issue records its original `TON-<n>` key for lookup. This file stays only as a historical map of the M0–M11 seed keys.
 
 **Created in Linear on 17 October 2026** (team `TON`).
 

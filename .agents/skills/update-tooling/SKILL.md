@@ -30,7 +30,7 @@ A new Postgres major is the creator's call, because it means upgrading the hoste
 
 ## 2. Apply
 
-On the branch of a Linear Chore (team TON, labels Chore and infra):
+On the branch of a GitHub Chore (`--type Chore`, label `area:infra`):
 
 1. Write each target into every place in the table. Then `grep -rn '<old version>' --include='*.md' --include='*.yml' --include='*.yaml' --include='*.toml' --include=Dockerfile .` to catch any other mention.
 2. `mise install`, then confirm that `bun --version` prints the target inside the repository.

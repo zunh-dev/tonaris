@@ -1,6 +1,6 @@
 ---
 name: audit-drift
-description: Audit Tonaris for drift between its specs, architecture and code, plus code smells and mistakes that keep recurring. Record every finding in docs/audits/drift-ledger.md, and turn the creator's confirmed findings into Linear issues. Run only when the creator asks for a drift audit.
+description: Audit Tonaris for drift between its specs, architecture and code, plus code smells and mistakes that keep recurring. Record every finding in docs/audits/drift-ledger.md, and turn the creator's confirmed findings into GitHub issues. Run only when the creator asks for a drift audit.
 ---
 
 # Audit drift
@@ -43,17 +43,17 @@ Check every finding yourself. Open both sides of the evidence. Drop what doesn't
 
 Show the new findings as one numbered table: ID, kind, finding, evidence, size, recommendation. Then decide them with an interactive multiple-choice prompt (or in chat if your agent has none), recommended option first:
 
-- Up to 8 findings: one question per finding, with the options **File a Linear issue**, **Fix in this audit's PR** (only for small, safe fixes), **Accept as is** (ask for the reason in the same question's notes) and **Not drift**.
+- Up to 8 findings: one question per finding, with the options **File a GitHub issue**, **Fix in this audit's PR** (only for small, safe fixes), **Accept as is** (ask for the reason in the same question's notes) and **Not drift**.
 - More than 8: first ask whether to take every recommendation, or to go through them one by one.
 
 ## 7. Act
 
-- **File:** first look for a matching issue (Linear's `list_issues` with a query). Otherwise create one in team TON (Linear's `save_issue`): label Chore, or Bug when behavior is wrong, plus an area label (web, api, docs, infra); no project unless one fits. Write a readable description citing the `DRIFT` ID, with the evidence under a collapsible `+++ Agent notes` section.
+- **File:** first look for a matching issue (`gh issue list --state all --search "<query>"`). Otherwise create one with `gh issue create`: `--type Chore`, or `--type Bug` when behavior is wrong, plus an area label (`area:web`, `area:api`, `area:domain`, `area:docs`, `area:infra`); no milestone unless one fits. Write a readable description citing the `DRIFT` ID, with the evidence under a collapsible `<details><summary>Agent notes</summary>` section.
 - **Fix:** make the small fixes in the audit's own PR.
 - **Accept** and **Not drift:** record the reason in the ledger.
 
 ## 8. Record
 
-Update the ledger: a row in Runs (date, commit, scope, counts), each finding's row and state (`open`, `filed TON-n`, `fixed (TON-n)`, `accepted: <reason>`, `not drift: <reason>`), and the full area's "Last full read". Commit it on the branch of a Linear Chore, "Drift audit, <date>", and publish with the **publish-pr** skill.
+Update the ledger: a row in Runs (date, commit, scope, counts), each finding's row and state (`open`, `filed #n`, `fixed (#n)`, `accepted: <reason>`, `not drift: <reason>`), and the full area's "Last full read". Commit it on the branch of a GitHub Chore (`--type Chore`, `area:docs`, "Drift audit, <date>"), and publish with the **publish-pr** skill.
 
 *Draws on pstack's `correct`, Matt Pocock's `improve-codebase-architecture`, Anthony Fu's `antfu-issue-triage` and HumanLayer's `design-control-loop` (MIT); see `../THIRD_PARTY_NOTICES.md`.*

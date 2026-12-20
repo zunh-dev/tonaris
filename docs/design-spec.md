@@ -13,7 +13,7 @@ This spec defines how Tonaris looks, reads, and behaves on screen: visual system
 ## How to read this document
 
 - **IDs.** Each design decision is `DS-NN`. IDs are stable: they are never renumbered or reused. Numbers are grouped by section, with gaps left for additions.
-- **Traceability.** Each decision cites the PRD rules it implements (`FR-`, `X-`, `Q-`). Linear issues and OpenSpec changes reference DS IDs alongside FR IDs, for example "Implements FR-01.16 via DS-56".
+- **Traceability.** Each decision cites the PRD rules it implements (`FR-`, `X-`, `Q-`). GitHub issues and OpenSpec changes reference DS IDs alongside FR IDs, for example "Implements FR-01.16 via DS-56".
 - **No restating.** PRD rules are cited, not repeated. If this spec and the PRD disagree, the PRD wins, and this spec gets fixed.
 - **Open (design)** marks a choice that needs the creator's input. Section 17 logs every such question and its decision.
 - **Shared state names.** The save states (*pending*, *confirmed*, *failed*, *conflict*, *unconfirmed*) and connection states (*connected*, *reconnecting*, *offline*) are a contract with the tech spec. Use these exact names in code, copy keys, and tests.

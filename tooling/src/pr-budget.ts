@@ -1,6 +1,6 @@
 // Counts a PR description against its word budget (the publish-pr skill). The creator's limits, set on
 // 13 November 2026 (TON-202): 80 words for a Bug, Chore or Spike, 120 for a Feature or Design.
-// The `Closes TON-n` line, the OpenSpec line and any optional agent footer aren't counted.
+// The `Closes #n` line, the OpenSpec line and any optional agent footer aren't counted.
 //   bun run pr:budget <file> --type bug        a body written to a file
 //   bun run pr:budget --pr 194 --type bug      an open or merged PR's body
 
@@ -19,7 +19,7 @@ export type Report = {
 };
 
 const uncountedLines = [
-  /^(?:closes|fixes|refs) TON-\d+/i,
+  /^(?:closes|fixes|refs) (?:#\d+|TON-\d+)/i,
   /^OpenSpec change:/i,
   /^🤖 Generated with/,
   /^<!--.*-->$/,
@@ -67,7 +67,7 @@ export function checkBody(body: string, type: IssueType): Report {
   const warnings: string[] = [];
 
   if (words > budget) errors.push(`${words} words, over the ${type} budget of ${budget}`);
-  if (!/^closes TON-\d+/im.test(body)) errors.push("no `Closes TON-n` line");
+  if (!/^closes #\d+/im.test(body)) errors.push("no `Closes #n` line");
   if (body.includes("—")) errors.push("em dash (—): use a period or a comma");
   if (/^#{1,6}\s/m.test(body))
     warnings.push("headings: a body this short reads better without them");

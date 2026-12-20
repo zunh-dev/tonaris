@@ -1,15 +1,15 @@
 ---
 name: publish-pr
-description: Run the pre-push checks, push the branch and open its pull request with a short, plain description that passes `bun run pr:budget` (80 words for a Bug, Chore or Spike, 120 for a Feature or Design). Use when asked to open, create or publish a PR, and at the end of implementing a Linear issue.
+description: Run the pre-push checks, push the branch and open its pull request with a short, plain description that passes `bun run pr:budget` (80 words for a Bug, Chore or Spike, 120 for a Feature or Design). Use when asked to open, create or publish a PR, and at the end of implementing a GitHub issue.
 ---
 
 # Publish a PR
 
-A reviewer should understand the PR in under a minute: what changes for the person using Tonaris, why, and how it was checked. Everything else lives in the Linear issue, the OpenSpec change or the docs. The creator set the budget on 13 November 2026 (TON-202).
+A reviewer should understand the PR in under a minute: what changes for the person using Tonaris, why, and how it was checked. Everything else lives in the GitHub issue, the OpenSpec change or the docs. The creator set the budget on 13 November 2026 (TON-202).
 
 ## 1. Gather
 
-- The Linear issue: its key is in the branch name (`zunh/ton-<n>-…`). Read its type label (Bug, Chore, Spike, Feature or Design), its title and its rule IDs.
+- The GitHub issue: its number is in the branch name (`zunh/gh-<n>-…`). Read it with `gh issue view <n> --comments` (and `--json issueType` if needed): its Issue Type (`Bug`, `Chore`, `Spike`, `Feature` or `Design`), its title and its rule IDs.
 - `git log --oneline main..HEAD` and `git diff --stat main...HEAD`.
 
 ## 2. Check before pushing
@@ -26,14 +26,14 @@ CI doesn't run the tests (they're too costly on the free plan), so the local run
 
 ## 3. Write the title
 
-A Conventional Commit in plain words about what changes for the person, with the issue key: `fix: an editor's agent can delete inside a share (TON-200)`. Lowercase type, no period, at most about 80 characters. The squash merge makes it the commit message on `main`.
+A Conventional Commit in plain words about what changes for the person, with the issue number: `fix: an editor's agent can delete inside a share (#200)`. Lowercase type, no period, at most about 80 characters. The squash merge makes it the commit message on `main`.
 
 ## 4. Write the body
 
 Write it to a temporary file outside the repository, in this shape:
 
 ```markdown
-Closes TON-<n>
+Closes #<n>
 
 <One or two sentences: what changes for the person, and why. Cite the main rule ID if there is one.>
 
@@ -52,11 +52,11 @@ What earns a place:
 - Tests as one line ("new browser tests cover moving and deleting inside a share"), never test by test.
 - Write in plain words (the **plain-writing** skill): no headings, no em dashes, no "This PR".
 
-What goes elsewhere: decisions and their reasons go in the Linear issue; detail for agents goes under its Agent notes; behavior as built goes in the docs. Copy wording isn't an open item; the creator reviews all copy in the running product.
+What goes elsewhere: decisions and their reasons go in the GitHub issue; detail for agents goes under its Agent notes (`<details><summary>Agent notes</summary>`); behavior as built goes in the docs. Copy wording isn't an open item; the creator reviews all copy in the running product.
 
 ## 5. Count
 
-`bun run pr:budget <file> --type <bug|chore|spike|feature|design>`. It counts the prose without the `Closes` line, the OpenSpec line and any optional `🤖 Generated with …` footer. It fails over the budget, without a `Closes TON-n` line, or on an em dash, and warns about headings and filler.
+`bun run pr:budget <file> --type <bug|chore|spike|feature|design>`. It counts the prose without the `Closes` line, the OpenSpec line and any optional `🤖 Generated with …` footer. It fails over the budget, without a `Closes #n` line, or on an em dash, and warns about headings and filler.
 
 When it fails, cut whole points and keep sentences whole. Fragments and arrows are not the fix.
 

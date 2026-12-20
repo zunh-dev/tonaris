@@ -21,7 +21,7 @@ This document is the source of truth for Tonaris's purpose, scope, user-visible 
 | Prefix | Meaning | Example |
 | --- | --- | --- |
 | `FR-NN` | Functional area | FR-07 Sharing |
-| `FR-NN.M` | Individual functional rule, the unit referenced by design, tech, Linear, and OpenSpec work | FR-07.9 Sharing on moves |
+| `FR-NN.M` | Individual functional rule, the unit referenced by design, tech, GitHub issues, and OpenSpec work | FR-07.9 Sharing on moves |
 | `X-NN` | Cross-cutting rule that applies to every FR | X-05 Rejections change nothing |
 | `Q-NN` | Quality requirement | Q-04 Service disaster recovery |
 | `AC-NN` | Representative acceptance check | AC-30 Delete, recover, re-add albums |
@@ -980,7 +980,7 @@ The assistive-technology, browser, and device matrix is defined in the tech spec
 
 **Q-10 Experience direction.** A coherent custom design system, minimal and fast, with a dark theme for the first version. Linear is the reference for clarity, polish, look and feel, and responsiveness. Details are in the design spec.
 
-**Project workflow.** Linear for project management, GitHub for source hosting, and OpenSpec for spec-driven development. Deployment hosting is chosen in the tech spec.
+**Project workflow.** GitHub Issues and GitHub for project management and source hosting (migrated from Linear on 21 December 2026), and OpenSpec for spec-driven development. Deployment hosting is chosen in the tech spec.
 
 ## 7. Acceptance checks
 
@@ -1140,7 +1140,7 @@ Provider investigation may require new product decisions. Bring conflicts back h
 
 - This baseline supports design, technical feasibility work, and delivery planning. It does not establish that all provider integrations are permitted. Investigate G1–G3 early.
 - No **Pending approval** items remain. The performance targets were approved on 29 October 2026 (Q-01), and the backup objectives and historical-backup deletion treatment on 30 October 2026 (Q-04). Budget and hosting are creator-owned and are not tracked here.
-- The design spec, tech spec, Linear issues, and OpenSpec changes reference rule IDs. OpenSpec capability specs grow change by change from these rules; this document is not bulk-converted.
+- The design spec, tech spec, GitHub issues, and OpenSpec changes reference rule IDs. OpenSpec capability specs grow change by change from these rules; this document is not bulk-converted.
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log

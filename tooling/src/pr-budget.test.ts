@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { checkBody, countedText, countWords } from "./pr-budget";
 
 const body = [
-  "Closes TON-200",
+  "Closes #200",
   "",
   "An editor's agent can now delete inside a share.",
   "",
@@ -20,7 +20,7 @@ const body = [
 describe("countedText", () => {
   test("leaves out the Closes line, the OpenSpec line, any agent footer and Markdown syntax", () => {
     const text = countedText(body);
-    expect(text).not.toContain("TON-200");
+    expect(text).not.toContain("#200");
     expect(text).not.toContain("OpenSpec");
     expect(text).not.toContain("Generated");
     expect(text).not.toContain("https://");
@@ -50,8 +50,8 @@ describe("checkBody", () => {
     const long = `${body}\n${"word ".repeat(60)}`;
     expect(checkBody(long, "bug").errors).toEqual(["86 words, over the bug budget of 80"]);
     expect(checkBody(long, "feature").errors).toEqual([]);
-    expect(checkBody(body.replace("Closes TON-200", ""), "chore").errors).toEqual([
-      "no `Closes TON-n` line",
+    expect(checkBody(body.replace("Closes #200", ""), "chore").errors).toEqual([
+      "no `Closes #n` line",
     ]);
     expect(checkBody(`${body}\nOne thing — another.`, "bug").errors).toEqual([
       "em dash (—): use a period or a comma",

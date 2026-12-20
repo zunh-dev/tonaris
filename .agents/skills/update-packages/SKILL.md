@@ -26,7 +26,7 @@ taze drops a package without a word when a metadata request fails. Compare its l
 - **Security fixes:** for each hit, the newest version that is past the cooldown and fixes it, or the fixing version itself if that is younger: `bunx --bun taze --maturity-period 0 --include <name> -w`. Note whether the advisory touches a feature we use (Better Auth's phone and organization plugins, for example, we don't), but upgrade either way.
 - **Transitive advisories** from `bun audit`: try `bun audit fix --dry-run`. If a fix needs a parent upgrade, upgrade the parent. If the parent's newest release still rules the fix out, pin the fixed version in the root `overrides`, smoke-test the parent, and record it in TS-07. Drop an override once the parent allows the fix. With no fix released, list it with its dependency path; one reached only through a dev tool, such as shadcn's CLI, weighs less.
 - **Patch and minor releases:** apply together.
-- **Majors and pre-release steps:** one at a time, after reading the release notes or migration guide; link them in the Linear issue. 0.x minors count as majors (oxfmt).
+- **Majors and pre-release steps:** one at a time, after reading the release notes or migration guide; link them in the GitHub issue. 0.x minors count as majors (oxfmt).
 - **Pinned pre-releases** (Elysia, Drizzle, TanStack DB): TS-04 bumps Elysia at most every two weeks unless for security or when the creator asks, after reading its changelog. A pre-release can carry security fixes with no advisory, so also read its commits since our version: `gh api "repos/<owner>/<repo>/commits?sha=<branch>&since=<date of our version>" --jq '.[].commit.message'`, looking for security, hardening, CVE or GHSA. The pre-releases aren't built from `main`: Elysia 2 is on `kiana` (with `CHANGELOG.md`), Drizzle 1.0 on `beta`, TanStack DB on `main`. If a branch shows no commits since a newer release, look for the right one.
 
 Keep each family on one version: `better-auth` and `@better-auth/*`; `elysia` and `@elysia/*` (Eden in both apps); `drizzle-orm` and `drizzle-kit` (db and tooling); `@tanstack/db` and `@tanstack/react-db`; `tailwindcss` and `@tailwindcss/vite`; `@sentry/bun` and `@sentry/browser`; the MCP server and client; `lucide-react` in web and ui; `zod` everywhere; `oxlint` and `oxlint-tsgolint`.
@@ -35,7 +35,7 @@ Ask the creator only when an upgrade would change what the product does, or woul
 
 ## 3. Apply
 
-Work on the branch of a Linear Chore (team TON, labels Chore and infra, "Dependency updates, <date>").
+Work on the branch of a GitHub Chore (`--type Chore`, label `area:infra`, "Dependency updates, <date>").
 
 1. Write the new pins: `bunx --bun taze -w --include <names>`, group by group, then `bun install`.
 2. Follow-up steps some upgrades need:
@@ -52,5 +52,5 @@ Work on the branch of a Linear Chore (team TON, labels Chore and infra, "Depende
 ## 4. Record and publish
 
 - Where `docs/tech-spec.md` names a version as current (its stack review, "Better Auth 1.7.12 since TON-22"), update it.
-- Put the full table (package, old, new, why, advisory) in the Linear issue under Agent notes.
+- Put the full table (package, old, new, why, advisory) in the GitHub issue under Agent notes (`<details><summary>Agent notes</summary>`).
 - Publish with the **publish-pr** skill. The PR names the advisories fixed (GHSA IDs), the majors, and anything held back. It points to the issue for the full table.
