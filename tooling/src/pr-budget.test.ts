@@ -18,13 +18,17 @@ const body = [
 ].join("\n");
 
 describe("countedText", () => {
-  test("leaves out the Closes line, the OpenSpec line, the footer and Markdown syntax", () => {
+  test("leaves out the Closes line, the OpenSpec line, any agent footer and Markdown syntax", () => {
     const text = countedText(body);
     expect(text).not.toContain("TON-200");
     expect(text).not.toContain("OpenSpec");
     expect(text).not.toContain("Generated");
     expect(text).not.toContain("https://");
     expect(text).toContain("delete_items covers shared lists. See the spec.");
+
+    const withoutFooter = body.replace(/\n\n🤖 Generated with.*$/, "");
+    expect(countedText(withoutFooter).trim()).toBe(text.trim());
+    expect(checkBody(withoutFooter, "bug")).toEqual(checkBody(body, "bug"));
   });
 });
 

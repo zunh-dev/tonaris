@@ -1,6 +1,6 @@
 // Counts a PR description against its word budget (the publish-pr skill). The creator's limits, set on
 // 13 November 2026 (TON-202): 80 words for a Bug, Chore or Spike, 120 for a Feature or Design.
-// The `Closes TON-n` line, the OpenSpec line and the Claude Code footer aren't counted.
+// The `Closes TON-n` line, the OpenSpec line and any optional agent footer aren't counted.
 //   bun run pr:budget <file> --type bug        a body written to a file
 //   bun run pr:budget --pr 194 --type bug      an open or merged PR's body
 

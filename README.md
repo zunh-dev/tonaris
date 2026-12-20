@@ -72,7 +72,7 @@ Production builds, the Docker images and the deploy steps are in [docs/deploy.md
 
 Tooling: oxlint (`.oxlintrc.json`), oxfmt (`.oxfmtrc.json`; Markdown is not auto-formatted), TypeScript 7 with a shared `tsconfig.base.json` that each package extends. Recommended editor extensions are listed in `.vscode/extensions.json`.
 
-New dependencies are added with `bun add <name>` inside the package that uses them; `bunfig.toml` makes Bun write the exact version. Updates follow TS-07, through the `update-packages` and `update-tooling` skills (see [Claude Code skills](#claude-code-skills)):
+New dependencies are added with `bun add <name>` inside the package that uses them; `bunfig.toml` makes Bun write the exact version. Updates follow TS-07, through the `update-packages` and `update-tooling` skills (see [Agent setup and skills](#agent-setup-and-skills)):
 
 ```sh
 bun run deps:check              # newer versions, through taze (taze.config.ts: 7-day cooldown, majors listed)
@@ -160,23 +160,24 @@ Notes:
 
 Feature and Design issues each get exactly one [OpenSpec](https://github.com/Fission-AI/OpenSpec) change, in the same branch and PR as the code. Chore, Spike, and Bug issues get none.
 
-In Claude Code:
+In your coding agent (Antigravity, Codex, Grok Build, Claude Code, or any agent that reads `.agents/skills/`):
 
-1. `/openspec-propose <what to build>` creates `openspec/changes/<name>/` with a proposal, spec deltas, a design, and tasks. Add `x-linear: TON-<n>` to the change's `.openspec.yaml`, using exactly that key, because `--strict` rejects any other unknown key.
-2. `/openspec-apply-change` implements the tasks.
-3. Once review is done, `/openspec-archive-change` is the PR's last commit. It moves the change to `openspec/changes/archive/` and merges its deltas into `openspec/specs/`.
+1. Run `openspec-propose` (`/openspec-propose` or `$openspec-propose` in Codex) to create `openspec/changes/<name>/` with a proposal, spec deltas, a design, and tasks. Add `x-linear: TON-<n>` to the change's `.openspec.yaml`, using exactly that key, because `--strict` rejects any other unknown key.
+2. Run `openspec-apply-change` to implement the tasks.
+3. Once review is done, run `openspec-archive-change` as the PR's last commit. It moves the change to `openspec/changes/archive/` and merges its deltas into `openspec/specs/`.
 
 Notes:
 
 - `openspec/config.yaml` gives every change the project context and per-artifact rules (TS-133).
-- The CLI is pinned as a devDependency. Outside Claude Code, run it as `bunx --bun openspec …`.
-- In Claude Code, a SessionStart hook in `.claude/settings.json` puts `node_modules/.bin` on PATH, so OpenSpec's skills can call `openspec` directly. That needs Node 20.19 or later on PATH; `bun run check:specs` works without Node.
-- OpenSpec's skills live in `.agents/skills/`, and `.claude/skills/openspec-*` links to them (OpenSpec 2.0, TON-304).
-- After upgrading `@fission-ai/openspec`, run `bunx --bun openspec update` and commit the regenerated `.agents/skills/openspec*` files and links.
+- The CLI is pinned as a devDependency and runs on Bun through `tooling/bin/openspec` (no Node needed, TS-05). `mise.toml` and `.claude/settings.json` put `tooling/bin` on `PATH`; otherwise run `./tooling/bin/openspec …` or `bunx --bun openspec …`.
+- OpenSpec's skills live in `.agents/skills/`, and `.claude/skills/` and `.grok/skills/` link to them (OpenSpec 2.0, TON-304).
+- After upgrading `@fission-ai/openspec`, run `bunx --bun openspec update` and commit the regenerated `.agents/skills/openspec*` files and their links in `.claude/skills/` and `.grok/skills/`.
 
-### Claude Code skills
+### Agent setup and skills
 
-Besides OpenSpec's, `.claude/skills/` holds the repository's own skills (TON-202). Claude Code uses them when a request matches, or you can call one by name, such as `/publish-pr`.
+Project instructions live in `AGENTS.md`, with `CLAUDE.md` linked to it so Antigravity, Codex, Grok Build, Claude Code and other agents read the same rules.
+
+All skills (OpenSpec's and the repository's own, TON-202) live in `.agents/skills/` and are linked into `.claude/skills/` (Claude Code) and `.grok/skills/` (Grok Build). `bun run check:refs` checks that the links stay in step. Invoke a skill by request or by name, such as `/publish-pr` (or `$publish-pr` in Codex).
 
 | Skill | What it does |
 | --- | --- |
@@ -190,7 +191,14 @@ Besides OpenSpec's, `.claude/skills/` holds the repository's own skills (TON-202
 | `mobile-polish` | Phone-browser symptoms, their causes and fixes |
 | `plain-writing` | Rules for plain, specific prose in PRs, issues and docs |
 
-Some are adapted from public MIT collections; see `.claude/skills/THIRD_PARTY_NOTICES.md`.
+Some are adapted from public MIT collections; see `.agents/skills/THIRD_PARTY_NOTICES.md`.
+
+Issue tracking in team `TON` uses Linear's official MCP server (`https://mcp.linear.app/mcp`), configured per user in your home directory rather than committed to the repository:
+
+- **Antigravity** (`~/.gemini/config/mcp_config.json`): `agy mcp add --type http linear https://mcp.linear.app/mcp`
+- **Codex** (`~/.codex/config.toml`): `codex mcp add linear --url https://mcp.linear.app/mcp`, then `codex mcp login linear`
+- **Grok Build** (`~/.grok/config.toml`): `grok mcp add --scope user --transport http linear https://mcp.linear.app/mcp`, then `grok mcp login linear`
+- **Claude Code** (`~/.claude.json`, or the `claude.ai` Linear connector): `claude mcp add --scope user --transport http linear https://mcp.linear.app/mcp`
 
 ## Working conventions
 

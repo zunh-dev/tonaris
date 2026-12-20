@@ -11,7 +11,11 @@
 **/.DS_Store
 .git
 .github
+.agents
 .claude
+.grok
+AGENTS.md
+CLAUDE.md
 .vscode
 docs
 openspec

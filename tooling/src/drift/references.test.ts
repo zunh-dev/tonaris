@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
   bunRunCommands,
   checkReferences,
+  checkSkillLinks,
   definedIds,
   errorCodeDrift,
   repositoryPath,
@@ -84,8 +87,40 @@ describe("specErrorCodes", () => {
   });
 });
 
+describe("checkSkillLinks", () => {
+  test("passes when AGENTS.md and all canonical skills are linked, and flags drift", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "tonaris-skill-links-"));
+    try {
+      writeFileSync(path.join(dir, "AGENTS.md"), "# Agents\n");
+      symlinkSync("AGENTS.md", path.join(dir, "CLAUDE.md"));
+      mkdirSync(path.join(dir, ".agents/skills/demo"), { recursive: true });
+      writeFileSync(path.join(dir, ".agents/skills/demo/SKILL.md"), "---\nname: demo\n---\n");
+      writeFileSync(path.join(dir, ".agents/skills/THIRD_PARTY_NOTICES.md"), "# Notices\n");
+      for (const linked of [".claude/skills", ".grok/skills"]) {
+        mkdirSync(path.join(dir, linked), { recursive: true });
+        symlinkSync("../../.agents/skills/demo", path.join(dir, linked, "demo"));
+        symlinkSync(
+          "../../.agents/skills/THIRD_PARTY_NOTICES.md",
+          path.join(dir, linked, "THIRD_PARTY_NOTICES.md"),
+        );
+      }
+      expect(checkSkillLinks(dir)).toEqual([]);
+
+      // Unshared skill only in .claude/skills and a missing link in .grok/skills.
+      mkdirSync(path.join(dir, ".claude/skills/only-claude"), { recursive: true });
+      rmSync(path.join(dir, ".grok/skills/demo"));
+      expect(checkSkillLinks(dir).map((finding) => finding.where)).toEqual([
+        ".claude/skills/only-claude",
+        ".grok/skills/demo",
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("repository", () => {
-  test("has no IDs, paths, scripts, OpenSpec changes or error codes that point nowhere", async () => {
+  test("has no IDs, paths, scripts, OpenSpec changes, skill links or error codes that point nowhere", async () => {
     expect(await checkReferences(rootDir)).toEqual([]);
   });
 });

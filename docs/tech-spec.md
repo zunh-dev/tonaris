@@ -197,8 +197,10 @@ packages/providers/        link parsing, MusicBrainz/CAA clients, provider adapt
 tooling/                   seed + workload generator, export validator, MCP verification, M1 spikes
   bin/openspec             the OpenSpec CLI on Bun
 openspec/                  OpenSpec specs and changes (TS-132)
-.agents/skills/            OpenSpec's skills (TS-132)
-.claude/                   Claude Code: the repository's skills, links to OpenSpec's, SessionStart hook (TS-132)
+AGENTS.md, CLAUDE.md       shared coding-agent instructions (`CLAUDE.md` links to `AGENTS.md`)
+.agents/skills/            canonical OpenSpec and repository skills (TS-132)
+.claude/                   Claude Code: links to `.agents/skills/`, SessionStart PATH hook (TS-132)
+.grok/skills/              Grok Build: links to `.agents/skills/` (TS-132)
 docs/                      PRD, design spec, tech spec, audits, runbooks
 ```
 
@@ -209,7 +211,7 @@ docs/                      PRD, design spec, tech spec, audits, runbooks
 **TS-07 Dependency policy (Decided; Q-06; updates through skills since 13 November 2026, TON-202).**
 
 - Every version is pinned exactly in the manifests and `bun.lock`. No `latest` or ranges. `bun run check:workspace` enforces this, and keeps Bun's release in `.bun-version`, `packageManager`, `@types/bun` and the Docker images in step.
-- **Updates** are Chore PRs made with two Claude Code skills in `.claude/skills/`:
+- **Updates** are Chore PRs made with two agent skills in `.agents/skills/`:
   - `update-packages`: npm packages and the GitHub Actions pins, found with taze (`bun run deps:check`, configured in `taze.config.ts`);
   - `update-tooling`: Bun, and the Postgres and Mailpit images.
 - **Cooldown.** A release waits 7 days before it is used, unless it fixes a security advisory.
@@ -2265,8 +2267,8 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
 - **Do not bulk-convert the PRD.** OpenSpec's guidance is that this produces stale specs. Capabilities grow change by change, and each requirement names its source FR ID.
 - **Tooling:**
   - The CLI is a root devDependency pinned exactly (`@fission-ai/openspec`, TS-07). `bun run check:specs` runs `openspec validate --all --strict`.
-  - `openspec init --tools claude --profile core` generated the `/opsx:*` commands and `openspec-*` skills in `.claude/`. OpenSpec 2.0 dropped the commands and moved the skills to `.agents/skills/`, linked from `.claude/skills/` (TON-304). OpenSpec 2.2 added an `openspec` router skill (TON-327).
-  - Those files call a bare `openspec`, so a SessionStart hook in `.claude/settings.json` puts `tooling/bin` on PATH for Claude Code sessions. Its `openspec` runs the CLI on Bun (TS-05).
+  - `openspec init --tools agents,antigravity,codex,grok,claude --profile core` keeps the OpenSpec skills in `.agents/skills/` and links them into `.claude/skills/` and `.grok/skills/` (OpenSpec 2.0, TON-304; router skill added in OpenSpec 2.2, TON-327).
+  - Those files call a bare `openspec`, so `mise.toml` and `.claude/settings.json` put `tooling/bin` on `PATH` (and `AGENTS.md` points agents at `./tooling/bin/openspec` when `PATH` was not extended). Its `openspec` runs the CLI on Bun (TS-05).
   - After an upgrade, `bunx --bun openspec update` regenerates the files and the result is committed.
 - Capability names are kebab-case and describe lasting behavior:
 

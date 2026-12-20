@@ -11,7 +11,7 @@ The rules (TS-07): every version is pinned exactly; a release waits 7 days befor
 
 ## 1. Measure
 
-Run all three and keep their output in the scratchpad:
+Run all three and keep their output in a temporary directory outside the repository:
 
 - `bun run deps:advisories`: the advisories each dependency's own GitHub repository publishes, for direct dependencies and the root `overrides`. Other transitive packages aren't covered. These reach GitHub's shared database late or never (Better Auth's on 3 November 2026 never did), so `bun audit` and Dependabot miss them.
 - `bun audit`: GitHub's reviewed database, transitive dependencies included.
@@ -42,7 +42,7 @@ Work on the branch of a Linear Chore (team TON, labels Chore and infra, "Depende
    - `@playwright/test`: `bunx --bun playwright install chromium`.
    - `elysia`, `@elysia/*` or `zod`: `bun run openapi:generate`, then read the diff of `apps/api/openapi/v1.json`. Only additions are allowed (TS-09).
    - `drizzle-*`: `bun run db:check`. Merged migrations are never edited.
-   - `@fission-ai/openspec`: `bunx --bun openspec update`, and commit the regenerated `.agents/skills/openspec*` files and their links in `.claude/skills/`.
+   - `@fission-ai/openspec`: `bunx --bun openspec update`, and commit the regenerated `.agents/skills/openspec*` files and their links in `.claude/skills/` and `.grok/skills/`.
 3. `bun run format` twice (oxfmt doesn't always finish in one pass), then `bun run check`. When an upgrade breaks something, read its notes and fix forward. If the fix isn't small, put that package back on its old pin and list it as held back, with the reason.
 4. `bun run build`, the native production bundles.
 5. Run `bun run deps:advisories` and `bun audit` again. The hits you fixed must be gone. Explain each one left: no fix released yet, dev tool only, and so on.

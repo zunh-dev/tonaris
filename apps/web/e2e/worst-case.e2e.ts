@@ -1,5 +1,5 @@
 // Worst-case text at every width (DRIFT-025): the break-ui catalog's longest and least Latin names and titles
-// (.claude/skills/break-ui/catalog.md), at 1440, 412 and 320 px, on the list, the album panel and sheet, the album
+// (.agents/skills/break-ui/catalog.md), at 1440, 412 and 320 px, on the list, the album panel and sheet, the album
 // panel's edit mode, the Add albums dialog and the account menu. Text must stay inside its boxes, be cut off only with
 // an ellipsis, and never overlap other text (support/text-fit.ts). Each of these broke once and was found by hand
 // (TON-152, TON-156, TON-165, TON-180).
