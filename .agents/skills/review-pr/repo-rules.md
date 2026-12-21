@@ -42,7 +42,7 @@ The rules a change must follow, beyond what `bun run check` enforces. Each cites
 
 ## Specs and delivery
 
-- A Feature or Design issue has exactly one OpenSpec change with `x-linear: TON-<n>`, archived as the PR's last commit. Bug, Chore and Spike issues have none (TS-132).
+- A Feature or Design issue has exactly one OpenSpec change with `x-issue: <n>`, archived as the PR's last commit. Bug, Chore and Spike issues have none (TS-132).
 - A MODIFIED requirement stays under 500 characters; add a new requirement rather than growing an old one.
 - A changed product promise updates the PRD first, with a change-log entry, then the design and tech specs.
 - A new workspace package that the web app imports needs its manifest copied in `apps/web/Dockerfile`.

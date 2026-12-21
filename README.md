@@ -14,6 +14,9 @@ The first version (milestones M0–M11) is built, and the creator is testing it 
 | [Design spec](docs/design-spec.md) | Design system, information architecture, screens, and interaction flows | `DS-` |
 | [Tech spec](docs/tech-spec.md) | Stack, architecture, data, sync, MCP, operations, verification, and delivery plan | `TS-` |
 | [Deploying](docs/deploy.md) | Production builds, Docker images, settings and deploy steps, for any host | — |
+| [Native apps evaluation](docs/native-apps-evaluation.md) | Decisions and scope evaluation for the native iOS and Android apps (N0–N3) | — |
+| [Native apps releasing](docs/native-apps-releasing.md) | Store setup, signing and test tracks for first native releases | — |
+| [Shared editing exploration](docs/shared-editing-exploration.md) | Exploration notes and code decisions behind shared editing | — |
 | [Audits](docs/audits/) | Dated requirement audits and the decisions taken in them | — |
 | [Spikes](docs/spikes/) | Dated feasibility spike reports (M1), with their evidence in `tooling/fixtures/` | — |
 
@@ -162,7 +165,7 @@ Feature and Design issues each get exactly one [OpenSpec](https://github.com/Fis
 
 In your coding agent (Antigravity, Codex, Grok Build, Claude Code, or any agent that reads `.agents/skills/`):
 
-1. Run `openspec-propose` (`/openspec-propose` or `$openspec-propose` in Codex) to create `openspec/changes/<name>/` with a proposal, spec deltas, a design, and tasks. Add `x-linear: TON-<n>` to the change's `.openspec.yaml`, using exactly that key, because `--strict` rejects any other unknown key.
+1. Run `openspec-propose` (`/openspec-propose` or `$openspec-propose` in Codex) to create `openspec/changes/<name>/` with a proposal, spec deltas, a design, and tasks. Add `x-issue: <n>` to the change's `.openspec.yaml`, using exactly that key, because `--strict` rejects any other unknown key (archived changes from before the GitHub migration keep `x-linear: TON-<n>`).
 2. Run `openspec-apply-change` to implement the tasks.
 3. Once review is done, run `openspec-archive-change` as the PR's last commit. It moves the change to `openspec/changes/archive/` and merges its deltas into `openspec/specs/`.
 
@@ -185,7 +188,7 @@ All skills (OpenSpec's and the repository's own, TON-202) live in `.agents/skill
 | `update-tooling` | Upgrades Bun, and the Postgres and Mailpit images, with every pin in step |
 | `publish-pr` | Runs the pre-push checks and opens the PR. Its description must pass `bun run pr:budget`: at most 80 words for a Bug, Chore or Spike, 120 for a Feature or Design |
 | `review-pr` | Reviews a PR on three axes (spec, repository rules, correctness beyond the diff), using fresh reviewers whose findings need evidence |
-| `audit-drift` | On request, finds drift between the specs, architecture and code, and repeated mistakes. Records it in [docs/audits/drift-ledger.md](docs/audits/drift-ledger.md) and files the confirmed findings in Linear |
+| `audit-drift` | On request, finds drift between the specs, architecture and code, and repeated mistakes. Records it in [docs/audits/drift-ledger.md](docs/audits/drift-ledger.md) and files the confirmed findings as GitHub issues |
 | `diagnose` | Builds a loop that fails on a bug before guessing at causes, using the lessons of the flaky-test hunts |
 | `break-ui` | Fills a screen with realistic worst-case data, then reports what breaks |
 | `mobile-polish` | Phone-browser symptoms, their causes and fixes |
@@ -193,17 +196,12 @@ All skills (OpenSpec's and the repository's own, TON-202) live in `.agents/skill
 
 Some are adapted from public MIT collections; see `.agents/skills/THIRD_PARTY_NOTICES.md`.
 
-Issue tracking in team `TON` uses Linear's official MCP server (`https://mcp.linear.app/mcp`), configured per user in your home directory rather than committed to the repository:
-
-- **Antigravity** (`~/.gemini/config/mcp_config.json`): `agy mcp add --type http linear https://mcp.linear.app/mcp`
-- **Codex** (`~/.codex/config.toml`): `codex mcp add linear --url https://mcp.linear.app/mcp`, then `codex mcp login linear`
-- **Grok Build** (`~/.grok/config.toml`): `grok mcp add --scope user --transport http linear https://mcp.linear.app/mcp`, then `grok mcp login linear`
-- **Claude Code** (`~/.claude.json`, or the `claude.ai` Linear connector): `claude mcp add --scope user --transport http linear https://mcp.linear.app/mcp`
+Issue tracking uses GitHub Issues on this repository (`zunhdev/tonaris`) through the `gh` CLI (no external MCP server is required). Milestones group delivery phases, native GitHub Issue Types classify `Feature`, `Design`, `Bug`, `Chore` and `Spike`, labels use `area:*`, `cap:*`, `gate:*` and `priority:*`, and blocking relationships use GitHub's native issue dependencies (`gh issue list --state open --search "-is:blocked"`).
 
 ## Working conventions
 
-- **IDs are stable.** Linear issues and OpenSpec changes cite the rule IDs they implement, such as `FR-07.9`, `DS-12`, or `TS-08`.
+- **IDs are stable.** GitHub issues and OpenSpec changes cite the rule IDs they implement, such as `FR-07.9`, `DS-12`, or `TS-08`.
 - **Change promises in the requirements first.** When product behavior changes, update the requirements before the design or tech spec, and add a change-log entry.
 - **OpenSpec grows change by change.** Capability specs in `openspec/specs/` build up as changes are archived; the requirements are not bulk-converted. See [Spec changes](#spec-changes-openspec) and the tech spec's delivery section (TS-132).
 
-Work is planned in Linear (team `TON`); [docs/linear-plan.md](docs/linear-plan.md) maps the seed plan's keys to its issues.
+Work is planned in GitHub Issues (migrated from Linear team `TON` on 21 December 2026); [docs/linear-plan.md](docs/linear-plan.md) keeps the historical M0–M11 seed map.

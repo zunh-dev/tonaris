@@ -20,7 +20,7 @@ Stop if the diff is empty or the ref doesn't resolve.
 
 In this order, collect what the change is supposed to do:
 
-1. The Linear issue from `Closes TON-<n>`, with its description and comments (Linear's `get_issue` and `list_comments`).
+1. The GitHub issue from `Closes #<n>` (or `Closes TON-<n>` on historical PRs), with its description and comments (`gh issue view <n> --comments`).
 2. The OpenSpec change in the diff (`openspec/changes/…` or its archive): proposal, design, tasks and spec deltas.
 3. The rule IDs cited in the issue, the PR and the change (`FR-`, `DS-`, `TS-`, `X-`, `Q-`, `AC-`), read in `docs/`.
 
@@ -30,7 +30,7 @@ With no spec at all, the Spec axis reports "no spec" and the other two still run
 
 Start three subagents in parallel with fresh context (or run the three passes separately if your agent cannot run parallel subagents). Give each the diff command, the commit list, the spec sources from step 2 as paths or text, and its brief. Each answers in under 400 words. Each finding gets a `file:line`, what goes wrong, a concrete scenario, and how far it was proven: **said**, **pointed** (a real `file:line`), **walked** (step by step), or **ran** (a command and its output).
 
-- **Spec:** "Report what the spec asks that the diff misses or only half does; what the diff does that nobody asked for; and what looks implemented but behaves differently from the spec. Quote the spec line for each. Also check the docs: the design or tech spec should record what was built ('as built in TON-n'), and a changed product promise must change the PRD first, with a change-log entry."
+- **Spec:** "Report what the spec asks that the diff misses or only half does; what the diff does that nobody asked for; and what looks implemented but behaves differently from the spec. Quote the spec line for each. Also check the docs: the design or tech spec should record what was built ('as built in #n'), and a changed product promise must change the PRD first, with a change-log entry."
 - **Standards:** "Check the diff against `.agents/skills/review-pr/repo-rules.md` and the code smells listed at its end. A broken repository rule can be a hard finding; a smell is always a judgment call, so label it 'possible <smell>'. Skip whatever oxlint, oxfmt, tsc or `bun run check` already enforces."
 - **Correctness and blast radius:** "Find bugs in the changed code, and what the change breaks outside the diff: other callers, the sync stream and mutation contract, MCP tools sharing the command, the web store, migrations meeting existing data, the OpenAPI contract, the server-rendered pages under the CSP. Editor, viewer and agent paths must reveal nothing outside a share (X-01, FR-07). Find the one fact the change is safe because of, and prove it by running real code (a `bun test` file, a script). If you can't, say 'unproven'. Keep any repro in a temporary directory outside the repository."
 

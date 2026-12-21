@@ -1,6 +1,6 @@
 ---
 name: plain-writing
-description: Rewrite prose in plain, specific English without AI tells, for PR descriptions, Linear issues and comments, docs and specs. Use when writing or editing text a person will read, or when asked to make text plainer, shorter or less AI-sounding.
+description: Rewrite prose in plain, specific English without AI tells, for PR descriptions, GitHub issues and comments, docs and specs. Use when writing or editing text a person will read, or when asked to make text plainer, shorter or less AI-sounding.
 ---
 
 # Plain writing

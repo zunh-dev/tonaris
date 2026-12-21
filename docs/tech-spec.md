@@ -10,7 +10,7 @@
 
 ## How to read this document
 
-- **`TS-NN` IDs are stable.** They are never renumbered or reused. Each decision cites the product rules it implements. Linear issues and OpenSpec changes cite `TS-` IDs alongside `FR-` IDs.
+- **`TS-NN` IDs are stable.** They are never renumbered or reused. Each decision cites the product rules it implements. GitHub issues and OpenSpec changes cite `TS-` IDs alongside `FR-` IDs.
 - **Status of a decision:**
   - **Decided**: build it this way.
   - **Proposed**: the recommended direction. It needs a creator decision or a spike result before it is implemented.
@@ -2213,11 +2213,11 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
 
 ---
 
-## 15. Delivery and workflow (Linear and OpenSpec)
+## 15. Delivery and workflow (GitHub Issues and OpenSpec)
 
-**TS-130 ID conventions (Decided).**
+**TS-130 ID conventions (Decided; migrated from Linear to GitHub Issues on 21 December 2026).**
 
-- Every Linear issue description has a **Trace** block:
+- Every GitHub issue description has a **Trace** block:
 
   ```
   Implements: FR-07.9, FR-07.14
@@ -2226,18 +2226,22 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
   Verifies:   AC-20
   ```
 
-- Commits and PR titles include the issue key (`TON-123`), so Linear's GitHub integration links them.
+- Commits and PR titles include the issue number (`#123`), and PR bodies start with `Closes #123` so GitHub links and closes them automatically. Earlier commits and issues keep their historical `TON-123` keys.
 - Product, design, and tech IDs are never renumbered.
 
-**TS-131 Linear structure (Decided; created in Linear on 17 October 2026, [seed plan](linear-plan.md)).**
+**TS-131 Issue tracker structure (Decided; seeded in Linear on 17 October 2026 in [seed plan](linear-plan.md), migrated to GitHub Issues on 21 December 2026).**
 
-- One team, **Tonaris** (`TON`).
-- **Projects = delivery milestones.** Each project description holds the goal, dependencies, and exit checks.
+- One repository, `zunhdev/tonaris`.
+- **Milestones = delivery phases.** Each milestone description holds the initiative, summary, and links to planning docs in `docs/`.
+- **GitHub Issue Types:** `Feature`, `Design`, `Bug`, `Chore`, `Spike` (set via `gh issue create --type <Type>` and searchable via `type:<Type>`).
+- **GitHub Planning Statuses:** `Backlog`, `Todo`, `In progress`, `In review`, `Done`, `Not planned`, `Duplicate`.
+- **Dependencies and hierarchy:** native GitHub `blocked by` issue dependencies (`gh issue list --state open --search "-is:blocked"`) and native sub-issues.
 - **Labels:**
+  - `area:web|api|domain|infra|docs|ios|android`;
   - `cap:<capability>`, one per OpenSpec capability (TS-132);
-  - `type:feature|spike|bug|chore|design`;
-  - `gate:G1|G2|G3`.
-- Cycles of 2 weeks are optional.
+  - `gate:G1|G2|G3`;
+  - `priority:urgent|high|medium|low`.
+- **Agent notes:** put agent-facing implementation context in a collapsible `<details><summary>Agent notes</summary>` block.
 
 | Milestone | Scope (rules) | Depends on | Exit checks |
 | --- | --- | --- | --- |
@@ -2256,10 +2260,10 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
 
 **TS-132 OpenSpec workflow (Decided).** OpenSpec 2.0 (since TON-304) runs its OPSX workflows as skills, set up by `config.yaml` ([OpenSpec](https://github.com/Fission-AI/OpenSpec)).
 
-- **One unit of work:** every Linear issue maps to one branch and one PR. Feature and Design issues also map to exactly one OpenSpec change. Chore, Spike, and Bug issues have none, and their PRs say so.
-- **Linking:** the change's `.openspec.yaml` carries `x-linear: TON-123`.
+- **One unit of work:** every GitHub issue maps to one branch and one PR. Feature and Design issues also map to exactly one OpenSpec change. Chore, Spike, and Bug issues have none, and their PRs say so.
+- **Linking:** the change's `.openspec.yaml` carries `x-issue: 123` (archived changes from before the GitHub migration keep `x-linear: TON-123`).
   - OpenSpec ignores keys matching `x-…`, so `--strict` accepts them.
-  - Any other unknown key, such as `linear:`, is a warning, which `--strict` turns into a failure.
+  - Any other unknown key, such as `issue:`, is a warning, which `--strict` turns into a failure.
 - **Lifecycle:** `openspec-propose` → `openspec-apply-change` → review → `openspec-archive-change` as the PR's last commit → merge.
   - Archiving moves the change to `openspec/changes/archive/` and merges its deltas into `openspec/specs/`.
   - Because the archive is part of the same PR, `main` never holds a half-finished change.
@@ -2309,7 +2313,7 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
   - the stack;
   - the invariants: domain commands shared by HTTP and MCP, `mutationId` plus base values, no Start server functions for data, the web app as an API client, additive-only `/v1`, and one shared `normalize()`.
 - **`rules`:**
-  - **`proposal`:** only Feature and Design issues get a change. Name the Linear issue and the FR IDs implemented, and record the issue as `x-linear` (TS-132).
+  - **`proposal`:** only Feature and Design issues get a change. Name the GitHub issue (`#<n>`) and the FR IDs implemented, and record the issue as `x-issue` (TS-132).
   - **`specs`:** one requirement per FR rule touched, with the FR ID in the requirement text; scenarios mirror AC checks.
   - **`tasks`:** tests for every requirement scenario.
 - **Checked against OpenSpec 1.14.3:**

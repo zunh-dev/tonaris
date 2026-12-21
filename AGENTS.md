@@ -32,9 +32,13 @@ CI does not run the test suite on PRs, so run the local gate before pushing:
 
 All repository and OpenSpec skills live in `.agents/skills/` (linked from `.claude/skills/` for Claude Code and `.grok/skills/` for Grok Build).
 
-- Feature and Design Linear issues get one OpenSpec change with `x-linear: TON-<n>` in `.openspec.yaml`, archived as the PR's last commit (TS-132). Bug, Chore and Spike issues get none.
+- Feature and Design GitHub issues get one OpenSpec change with `x-issue: <n>` in `.openspec.yaml`, archived as the PR's last commit (TS-132). Bug, Chore and Spike issues get none.
 - OpenSpec's generated skills invoke bare `openspec`. `mise.toml` and `.claude/settings.json` put `tooling/bin` on `PATH` so `openspec` runs on Bun (`tooling/bin/openspec`). If your shell does not have `openspec` on `PATH`, run `./tooling/bin/openspec` or `bunx --bun openspec` instead.
 
-## Linear MCP
+## GitHub Issues
 
-Work is tracked in Linear (team `TON`), using Linear's official MCP server (`https://mcp.linear.app/mcp`). Configure it at the user level (in your home directory rather than the repository) for each coding agent: see `README.md`.
+Work is tracked in GitHub Issues on this repository (`zunhdev/tonaris`), using `gh` CLI (see `README.md` and TS-130 to TS-132).
+
+- Read an issue and its comments with `gh issue view <n> --comments`.
+- Find ready open work with `gh issue list --state open --search "-is:blocked"`.
+- Issue Types are `Feature`, `Design`, `Bug`, `Chore` and `Spike` (`gh issue create --type <Type>`). Labels follow `area:*`, `cap:*`, `gate:*` and `priority:*`. Milestones group delivery phases. Put agent-facing details under `<details><summary>Agent notes</summary>`.
