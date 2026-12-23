@@ -77,5 +77,6 @@ export async function bootstrapResponse(
     headers.set("content-encoding", "gzip");
     headers.set("vary", "accept-encoding");
   }
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- bun-types 1.5 Headers interface vs undici-types class
   return new Response(new Blob(sent), { headers });
 }

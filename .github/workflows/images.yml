@@ -52,7 +52,8 @@ concurrency:
 jobs:
   images:
     name: Docker images
-    runs-on: ubuntu-24.04
+    # Blacksmith 4-vCPU x64 ($0.008/min): builds both images and runs four containers under 1 billed minute on x64.
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 20
     services:
       postgres:
@@ -67,7 +68,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       mailpit:
-        image: axllent/mailpit:v1.34.1
+        image: axllent/mailpit:v1.35.1
         ports: ["1025:1025", "8025:8025"]
         options: >-
           --health-cmd "/mailpit readyz"

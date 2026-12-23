@@ -21,7 +21,8 @@ concurrency:
 jobs:
   static:
     name: Static checks
-    runs-on: ubuntu-24.04
+    # Blacksmith 2-vCPU x64 ($0.004/min): finishes under 1 billed minute on bare metal at half the cost of 4 vCPU.
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,8 +51,8 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
-          OASDIFF_VERSION: 1.33.0
-          OASDIFF_SHA256: 43a4e328e2d13ba1552d760aa68d2485c75c5621f309f6ff64ae895188345247
+          OASDIFF_VERSION: 1.46.0
+          OASDIFF_SHA256: f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9
         run: |
           git fetch --depth=1 origin "$BASE_REF"
           if ! git show FETCH_HEAD:apps/api/openapi/v1.json > "$RUNNER_TEMP/base.json" 2>/dev/null; then
@@ -86,7 +87,7 @@ jobs:
   #
   # test:
   #   name: Tests
-  #   runs-on: ubuntu-24.04
+  #   runs-on: blacksmith-4vcpu-ubuntu-2404
   #   timeout-minutes: 20
   #   # The same services as local development (TS-06), here as containers on the runner.
   #   services:
@@ -102,7 +103,7 @@ jobs:
   #         --health-timeout 5s
   #         --health-retries 20
   #     mailpit:
-  #       image: axllent/mailpit:v1.34.1
+  #       image: axllent/mailpit:v1.35.1
   #       ports: ["1025:1025", "8025:8025"]
   #       options: >-
   #         --health-cmd "/mailpit readyz"

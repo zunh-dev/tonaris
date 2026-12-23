@@ -54,6 +54,7 @@ export function ResizeHandle({
       aria-valuemin={widths.min}
       aria-valuemax={widths.max}
       aria-valuenow={width}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable ARIA window splitter
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={(event) => {
