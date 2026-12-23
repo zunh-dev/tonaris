@@ -19,7 +19,7 @@ Separate native apps: Swift 6 and SwiftUI on iOS 26 and later, Kotlin and Jetpac
 3. **N2 Android app:** follows iOS, ends with members on Google Play's closed test.
 4. **N3 Native public release:** not planned yet. The apps stay on the test tracks until it is.
 
-**Start with** [#522 (TON-237)](https://github.com/zunhdev/tonaris/issues/522)**,** the developer accounts: identity checks take days.
+**Start with** [#522 (TON-237)](https://github.com/zunh-dev/tonaris/issues/522)**,** the developer accounts: identity checks take days.
 
 ---
 
@@ -44,7 +44,7 @@ The creator answered the open questions while planning projects N0 to N3.
  9. **Order:** iOS first, then Android.
 10. **Push notifications:** not in this plan. Nothing in the chosen scope needs them.
 
-Added while planning: the stores' reviewers can't receive email codes, so one review account signs in with a fixed code set on the API ([#545 (TON-261)](https://github.com/zunhdev/tonaris/issues/545)).
+Added while planning: the stores' reviewers can't receive email codes, so one review account signs in with a fixed code set on the API ([#545 (TON-261)](https://github.com/zunh-dev/tonaris/issues/545)).
 
 ## In short
 
@@ -57,7 +57,7 @@ Added while planning: the stores' reviewers can't receive email codes, so one re
 
 * **One API for every client.** It became a separate service because native apps were planned (TS-01). The sync protocol is written up in `docs/api/sync-protocol.md` and doesn't assume a browser. Writes can be retried safely, the live change stream resumes from where it left off, and there's a test suite a native client can be checked against (TS-28).
 * **The phone layout already works like a native app.** DS-110 uses drill-down screens, a top bar with Back, bottom sheets and full-screen search. That maps almost directly onto iOS and Android navigation.
-* **Many recent phone fixes go away natively.** [#422 (TON-135)](https://github.com/zunhdev/tonaris/issues/422) (iOS 26 top-edge blur), [#424 (TON-137)](https://github.com/zunhdev/tonaris/issues/424) (Android stuck sync leader), [#426 (TON-139)](https://github.com/zunhdev/tonaris/issues/426) (pull to refresh) and [#444 (TON-157)](https://github.com/zunhdev/tonaris/issues/444) (scroll restore) were all workarounds for phone browsers. Native apps get this behaviour from the system.
+* **Many recent phone fixes go away natively.** [#422 (TON-135)](https://github.com/zunh-dev/tonaris/issues/422) (iOS 26 top-edge blur), [#424 (TON-137)](https://github.com/zunh-dev/tonaris/issues/424) (Android stuck sync leader), [#426 (TON-139)](https://github.com/zunh-dev/tonaris/issues/426) (pull to refresh) and [#444 (TON-157)](https://github.com/zunh-dev/tonaris/issues/444) (scroll restore) were all workarounds for phone browsers. Native apps get this behaviour from the system.
 
 ## Work needed before either app (server side, done once)
 
@@ -77,7 +77,7 @@ Added while planning: the stores' reviewers can't receive email codes, so one re
 * **Scope: a lot. This is the real rethink.** X-04 makes edits desktop-only "in the browser", and the PRD leaves native apps unspecified (section 2.2).
   * A browse-only native app offers little over the installed web app. You'd mainly get instant and offline opening, and a smoother feel.
   * The most useful native feature for a music saver is the **share sheet**: in Spotify, tap Share → Tonaris, and the album is saved. That's an edit (`album.capture`). Its follow-up questions (which album was meant, missing details) would need a design that fits a small share sheet.
-  * *Since 14 November 2026:* [#521 (TON-236)](https://github.com/zunhdev/tonaris/issues/521) brings share-sheet saving into Unsorted to the web app first. Android's installed app can take shared links (Web Share Target), but Safari on iPhone can't, so on iPhone it needs a Shortcut or this initiative's share extension.
+  * *Since 14 November 2026:* [#521 (TON-236)](https://github.com/zunh-dev/tonaris/issues/521) brings share-sheet saving into Unsorted to the web app first. Android's installed app can take shared links (Web Share Target), but Safari on iPhone can't, so on iPhone it needs a Shortcut or this initiative's share extension.
 * **Offline use.** PRD section 2.3 says online only. A native app keeps the collection in a local database anyway, so offline browsing and search come almost free. Offline writes are where conflicts and the full set of write states (pending, failed, conflict, unconfirmed) reach the phone.
 
 ### The size depends on scope

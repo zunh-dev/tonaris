@@ -196,7 +196,7 @@ All skills (OpenSpec's and the repository's own, TON-202) live in `.agents/skill
 
 Some are adapted from public MIT collections; see `.agents/skills/THIRD_PARTY_NOTICES.md`.
 
-Issue tracking uses GitHub Issues on this repository (`zunhdev/tonaris`) through the `gh` CLI (no external MCP server is required). Milestones group delivery phases, native GitHub Issue Types classify `Feature`, `Design`, `Bug`, `Chore` and `Spike`, labels use `area:*`, `cap:*`, `gate:*` and `priority:*`, and blocking relationships use GitHub's native issue dependencies (`gh issue list --state open --search "-is:blocked"`).
+Issue tracking uses GitHub Issues on this repository (`zunh-dev/tonaris`) through the `gh` CLI (no external MCP server is required). Milestones group delivery phases, native GitHub Issue Types classify `Feature`, `Design`, `Bug`, `Chore` and `Spike`, labels use `area:*`, `cap:*`, `gate:*` and `priority:*`, and blocking relationships use GitHub's native issue dependencies (`gh issue list --state open --search "-is:blocked"`).
 
 ## Working conventions
 

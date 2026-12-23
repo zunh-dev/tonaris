@@ -1,5 +1,5 @@
 // Album lists to import (FR-02.13, DS-48, TS-137): a JSON document listing albums with their values and links, as
-// album-covers prints it (https://github.com/zunhdev/album-covers) or as anyone writes it by hand or with an agent.
+// album-covers prints it (https://github.com/zunh-dev/album-covers) or as anyone writes it by hand or with an agent.
 // Help documents the format (`add-albums/import-an-album-list`); this module is its definition. A document is
 // checked whole before anything is offered: its shape against the schema, then each album as Tonaris would save it,
 // and any problem refuses the whole list with a reason that names the album. Fields the format doesn't name are

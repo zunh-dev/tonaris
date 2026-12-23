@@ -37,7 +37,7 @@ All repository and OpenSpec skills live in `.agents/skills/` (linked from `.clau
 
 ## GitHub Issues
 
-Work is tracked in GitHub Issues on this repository (`zunhdev/tonaris`), using `gh` CLI (see `README.md` and TS-130 to TS-132).
+Work is tracked in GitHub Issues on this repository (`zunh-dev/tonaris`), using `gh` CLI (see `README.md` and TS-130 to TS-132).
 
 - Read an issue and its comments with `gh issue view <n> --comments`.
 - Find ready open work with `gh issue list --state open --search "-is:blocked"`.

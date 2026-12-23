@@ -1,6 +1,6 @@
 # Shared editing: exploration
 
-Migrated from Linear document `Shared editing: exploration` (historical exploration notes from 10 November 2026; shared editing shipped in milestone [Shared editing](https://github.com/zunhdev/tonaris/milestone/14)).
+Migrated from Linear document `Shared editing: exploration` (historical exploration notes from 10 November 2026; shared editing shipped in milestone [Shared editing](https://github.com/zunh-dev/tonaris/milestone/14)).
 
 Notes from the creator's exploration session on 10 November 2026. They explain the decisions in the project description and what the code looks like today. The issues hold the work.
 
@@ -50,12 +50,12 @@ These were the tricky parts, and each got a decision:
 * **Read access through sharing** is resolved by recursive CTEs in `packages/db/src/access.ts` (`readableContainers`, `canReadContainer`). A domain mirror, held equal by property tests, lives in `packages/domain/src/sharing.ts`. The effective edit role follows the same pattern.
 * **Grants** (`share_grants` in `packages/db/src/schema/sharing.ts`) have a container, a grantee and a status, but no role.
 * **Sync:** `packages/db/src/sync.ts` runs each mutation under `lockAccount` for the acting account and appends to that account's `change_log`. Editors' writes must lock and log the owner's account. Then the owner's devices update as they already do, and the share's viewers get `shared-invalidate` (TS-23).
-* **The shared view** (`apps/web/src/features/sharing/shared-view.tsx`) is a read-only snapshot from `GET /v1/shared/{id}`, read again after each invalidation. The owner's editing tools are built on the person's own synced store, which 39 files read through `useCollectionData`. This is the largest part of the work, so the spike ([#471 (TON-187)](https://github.com/zunhdev/tonaris/issues/471)) decides the approach first.
+* **The shared view** (`apps/web/src/features/sharing/shared-view.tsx`) is a read-only snapshot from `GET /v1/shared/{id}`, read again after each invalidation. The owner's editing tools are built on the person's own synced store, which 39 files read through `useCollectionData`. This is the largest part of the work, so the spike ([#471 (TON-187)](https://github.com/zunh-dev/tonaris/issues/471)) decides the approach first.
 * **MCP write tools** (`apps/api/src/mcp/write-tools.ts`) wrap the app's commands as batches, so they get editor rules from the commands. A batch must act on one owner's collection.
 
 ## Risks
 
-* **Privilege escalation.** This is the first time one person writes to another's collection. A command that misses its "inside the share" check lets an editor change private content. Every command gets editor tests, and [#477 (TON-193)](https://github.com/zunhdev/tonaris/issues/477) reviews all paths.
+* **Privilege escalation.** This is the first time one person writes to another's collection. A command that misses its "inside the share" check lets an editor change private content. Every command gets editor tests, and [#477 (TON-193)](https://github.com/zunh-dev/tonaris/issues/477) reviews all paths.
 * **Leaks to editors.** Refusals, move previews and capture's "already in" hints could reveal private lists or other people. They answer as if nothing exists outside the share.
 * **Restores.** A backup restored after a role was lowered could bring edit rights back. A lowered role goes into the revocation ledger (TS-113).
 * **Sync scope.** If the editor's view becomes a synced store, content moving into or out of the share needs care. The spike weighs a simple reset (reading the share again) against per-entity changes.
