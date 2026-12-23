@@ -4,7 +4,7 @@ Linear: TON-336 (Feature). Implements FR-02.13 and AC-54. Tech: TS-137. Done whe
 
 ## Why
 
-The creator's [album-covers](https://github.com/zunhdev/album-covers) prints an artist's Tidal or Spotify albums as JSON, with each album's title, date, type, link and cover: everything an album in Tonaris needs. Adding them today means pasting each link, waiting for MusicBrainz, and fixing what it got wrong. Other people can write the same list by hand or with an AI agent, if Tonaris documents the format.
+The creator's [album-covers](https://github.com/zunh-dev/album-covers) prints an artist's Tidal or Spotify albums as JSON, with each album's title, date, type, link and cover: everything an album in Tonaris needs. Adding them today means pasting each link, waiting for MusicBrainz, and fixing what it got wrong. Other people can write the same list by hand or with an AI agent, if Tonaris documents the format.
 
 ## What Changes
 

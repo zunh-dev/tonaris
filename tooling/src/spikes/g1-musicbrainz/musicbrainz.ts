@@ -11,7 +11,7 @@ import { z } from "zod";
 
 import type { Fetcher } from "./links";
 
-export const userAgent = "Tonaris/0.1 ( https://github.com/zunhdev/tonaris )";
+export const userAgent = "Tonaris/0.1 ( https://github.com/zunh-dev/tonaris )";
 const baseUrl = "https://musicbrainz.org/ws/2";
 const cachedSchema = z.object({ status: z.number(), body: z.unknown() });
 

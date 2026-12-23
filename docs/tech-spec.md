@@ -1860,7 +1860,7 @@ Findings and their fixes. None high or critical remains open:
   - 5 s for the whole exchange, body included;
   - a 5 MB cap on the decoded body;
   - `image/*` only for the proxy (`contentTypes`).
-- **Requests** carry an honest User-Agent, `Tonaris/0.1 ( https://github.com/zunhdev/tonaris )`, unless the caller sets one.
+- **Requests** carry an honest User-Agent, `Tonaris/0.1 ( https://github.com/zunh-dev/tonaris )`, unless the caller sets one.
 - **Failures** are `SafeFetchError`s with a reason: `url`, `address`, `dns`, `redirects`, `timeout`, `size`, `content_type` or `network`. Their messages leave out the query string (TS-41).
 
 The API service's `https://api.tonaris.app/img/{hmac}/{b64url(url)}?w=…` serves artwork only for URLs the server itself signed when it serialized the album. The proxy:
@@ -2231,7 +2231,7 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
 
 **TS-131 Issue tracker structure (Decided; seeded in Linear on 17 October 2026 in [seed plan](linear-plan.md), migrated to GitHub Issues on 21 December 2026).**
 
-- One repository, `zunhdev/tonaris`.
+- One repository, `zunh-dev/tonaris`.
 - **Milestones = delivery phases.** Each milestone description holds the initiative, summary, and links to planning docs in `docs/`.
 - **GitHub Issue Types:** `Feature`, `Design`, `Bug`, `Chore`, `Spike` (set via `gh issue create --type <Type>` and searchable via `type:<Type>`).
 - **GitHub Planning Statuses:** `Backlog`, `Todo`, `In progress`, `In review`, `Done`, `Not planned`, `Duplicate`.

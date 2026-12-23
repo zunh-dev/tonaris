@@ -15,18 +15,18 @@ Tonaris delivers its apps through the stores only. Every build goes up to Apple 
 
 | Step | Issue | When | Waiting time |
 | -- | -- | -- | -- |
-| 1. Developer accounts | [#522 (TON-237)](https://github.com/zunhdev/tonaris/issues/522) | Now | Identity checks: one to several days |
-| 2. Privacy notice covers the apps | [#527 (TON-242)](https://github.com/zunhdev/tonaris/issues/527) | Before step 3 | None |
-| 3. Register the apps with Apple and Google | [#544 (TON-260)](https://github.com/zunhdev/tonaris/issues/544), [#561 (TON-277)](https://github.com/zunhdev/tonaris/issues/561) | After 1 and 2 | Minutes |
-| 4. Builds to your own phone | [#546 (TON-262)](https://github.com/zunhdev/tonaris/issues/546), [#562 (TON-278)](https://github.com/zunhdev/tonaris/issues/562) | As soon as sign-in works, then all through development | Minutes per build |
-| 5. Open to members | [#547 (TON-263)](https://github.com/zunhdev/tonaris/issues/547), [#563 (TON-279)](https://github.com/zunhdev/tonaris/issues/563) | When the app is finished and checked | Apple: about a day; Google: a few days the first time |
+| 1. Developer accounts | [#522 (TON-237)](https://github.com/zunh-dev/tonaris/issues/522) | Now | Identity checks: one to several days |
+| 2. Privacy notice covers the apps | [#527 (TON-242)](https://github.com/zunh-dev/tonaris/issues/527) | Before step 3 | None |
+| 3. Register the apps with Apple and Google | [#544 (TON-260)](https://github.com/zunh-dev/tonaris/issues/544), [#561 (TON-277)](https://github.com/zunh-dev/tonaris/issues/561) | After 1 and 2 | Minutes |
+| 4. Builds to your own phone | [#546 (TON-262)](https://github.com/zunh-dev/tonaris/issues/546), [#562 (TON-278)](https://github.com/zunh-dev/tonaris/issues/562) | As soon as sign-in works, then all through development | Minutes per build |
+| 5. Open to members | [#547 (TON-263)](https://github.com/zunh-dev/tonaris/issues/547), [#563 (TON-279)](https://github.com/zunh-dev/tonaris/issues/563) | When the app is finished and checked | Apple: about a day; Google: a few days the first time |
 
 ## Words you'll meet
 
 * **Bundle ID / application ID:** the app's permanent name inside the stores: `app.tonaris` on both. It can never be changed after the first upload.
 * **Signing:** proof that a build comes from you. On iPhone, Xcode manages the certificates and profiles itself. On Android, Google keeps the key that signs what people install (Play App Signing), and you keep an **upload key** that proves uploads come from you.
 * **App Privacy (Apple) and Data safety (Google):** forms describing what data the app collects. Answered from the privacy notice.
-* **Review account:** an account the stores' reviewers sign in with ([#545 (TON-261)](https://github.com/zunhdev/tonaris/issues/545)), because they can't receive our email codes.
+* **Review account:** an account the stores' reviewers sign in with ([#545 (TON-261)](https://github.com/zunh-dev/tonaris/issues/545)), because they can't receive our email codes.
 * **Tracks (Google):** internal, closed, open and production. Tonaris uses internal (you) and closed (members). Production is N3.
 
 ## Who does what

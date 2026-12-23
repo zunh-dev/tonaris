@@ -323,7 +323,7 @@ This is enforced for manual entry, capture, MCP, and edits.
 - The album keeps its canonical title and original release year: a link to "Bleach (Deluxe Edition)" saves *Bleach* (1989).
 - Edition details aren't captured in this version. Custom fields can record them.
 
-**FR-02.13 Album lists.** A user pastes an album list, a JSON document of albums with their values and links, into Add albums, or onto a list, which opens Add albums with it (decided 12 December 2026, TON-336). The format is Tonaris's own, documented in Help: [album-covers](https://github.com/zunhdev/album-covers) prints it for an artist's Tidal or Spotify albums, and people or their agents may write it by any means.
+**FR-02.13 Album lists.** A user pastes an album list, a JSON document of albums with their values and links, into Add albums, or onto a list, which opens Add albums with it (decided 12 December 2026, TON-336). The format is Tonaris's own, documented in Help: [album-covers](https://github.com/zunh-dev/album-covers) prints it for an artist's Tidal or Spotify albums, and people or their agents may write it by any means.
 
 - The whole list is checked before anything is offered: its shape, and each album against FR-02.6, FR-03.4 and the link rules (FR-02.1). A list that doesn't fit is refused with a reason that names the album.
 - Its albums are offered as a checklist, all chosen. Albums already in the destination list are marked.

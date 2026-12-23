@@ -61,8 +61,8 @@ The API writes every deletion-class event here as it happens: account deletions,
 
 ### 3. Render: the Blueprint
 
-1. Sign in to the [Render Dashboard](https://dashboard.render.com) with GitHub, so Render can see `zunhdev/tonaris`. Add a card under your workspace's **Billing**.
-2. **New** → **Blueprint**. Select **Connect** next to `zunhdev/tonaris`; if it isn't listed, give Render's GitHub app access to it first. Name it `tonaris`, keep the branch `main`, and leave the Blueprint path as `render.yaml`.
+1. Sign in to the [Render Dashboard](https://dashboard.render.com) with GitHub, so Render can see `zunh-dev/tonaris`. Add a card under your workspace's **Billing**.
+2. **New** → **Blueprint**. Select **Connect** next to `zunh-dev/tonaris`; if it isn't listed, give Render's GitHub app access to it first. Name it `tonaris`, keep the branch `main`, and leave the Blueprint path as `render.yaml`.
 3. Render asks for the values that `render.yaml` leaves out (`sync: false`):
 
    | Setting | Service | Value |

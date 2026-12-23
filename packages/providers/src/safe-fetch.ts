@@ -16,7 +16,7 @@ import { checkServerIdentity, type PeerCertificate } from "node:tls";
 import { isPublicAddress } from "./addresses";
 
 /** Who is asking, honestly: MusicBrainz asks for a contact, and TS-41's store pages for an honest agent. */
-export const userAgent = "Tonaris/0.1 ( https://github.com/zunhdev/tonaris )";
+export const userAgent = "Tonaris/0.1 ( https://github.com/zunh-dev/tonaris )";
 export const safeFetchTimeoutMs = 5_000;
 export const safeFetchMaxBytes = 5 * 1024 * 1024;
 export const safeFetchMaxRedirects = 3;
