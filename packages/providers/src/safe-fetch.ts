@@ -277,6 +277,7 @@ export function createSafeFetch({
       }
       const result = new Response(
         response.body && !nullBodyStatuses.has(response.status) ? limited(response.body, at) : null,
+        // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- bun-types 1.5 Headers interface vs undici-types class
         { status: response.status, statusText: response.statusText, headers: answered },
       );
       Object.defineProperty(result, "url", { value: at.href });

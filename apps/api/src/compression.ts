@@ -58,7 +58,8 @@ export function compression() {
       if (!body || body.bytes.byteLength < minBytes) {
         // A Response's body was read to measure it, so it goes out rebuilt.
         return body && responseValue instanceof Response
-          ? new Response(body.bytes, { status: body.status, headers: body.headers })
+          ? // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- bun-types 1.5 Headers interface vs undici-types class
+            new Response(body.bytes, { status: body.status, headers: body.headers })
           : undefined;
       }
       body.headers.set("content-encoding", "gzip");
@@ -66,6 +67,7 @@ export function compression() {
       body.headers.delete("content-length");
       return new Response(Bun.gzipSync(body.bytes), {
         ...(body.status === undefined ? {} : { status: body.status }),
+        // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- bun-types 1.5 Headers interface vs undici-types class
         headers: body.headers,
       });
     },

@@ -147,7 +147,7 @@ describe("resolveShortLink", () => {
   });
 
   test("refuses a redirect off the allowlist", async () => {
-    expect(
+    await expect(
       resolveShortLink("https://spotify.link/abc", async () => redirect("https://example.com/")),
     ).rejects.toThrow("example.com isn't on the allowlist");
   });

@@ -109,6 +109,7 @@ function challengeResponse(
       error: { code: -32000, message: challenge.message },
       id: null,
     }),
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- bun-types 1.5 Headers interface vs undici-types class
     { status: challenge.statusCode, headers },
   );
 }

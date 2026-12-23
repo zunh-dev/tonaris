@@ -117,6 +117,7 @@ export function harness(testCase: DescribeCase, source: Source) {
       void response.body?.cancel().catch(() => {});
       const location = response.headers.get("location");
       source.record[url] = { status: response.status, ...(location ? { location } : {}) };
+      // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- bun-types 1.5 Headers interface vs undici-types class
       return new Response(null, { status: response.status, headers: response.headers });
     }
     const body: unknown = await response.json();
