@@ -195,7 +195,17 @@ test("a viewer's sort and order are their own; the owner's view stays as it was"
   ).toMatchObject({ status: "confirmed" });
   const annas = await snapshotOf(anna);
   expect(annas.views).toEqual([
-    { viewKey: doom, sortMode: "name", sortDir: "desc", grouped: null, layout: "grid" },
+    {
+      viewKey: doom,
+      sortMode: "name",
+      sortDir: "desc",
+      grouped: null,
+      layout: "grid",
+      gatefold: null,
+      headerAlbumId: null,
+      headerQuiet: null,
+      headerPosition: null,
+    },
   ]);
   expect(annas.positions).toEqual([{ viewKey: doom, itemId: album, key: "a0" }]);
   const owners = await snapshotOf(denis);

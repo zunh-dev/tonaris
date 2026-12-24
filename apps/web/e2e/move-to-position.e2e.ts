@@ -24,7 +24,7 @@ const command = (page: Page) =>
     .getByRole("option", { name: /Move to position/ });
 
 async function chooseSort(page: Page, sort: string): Promise<void> {
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Display", exact: true }).click();
   const radio = page
     .getByRole("dialog", { name: "View options" })
     .getByRole("radiogroup", { name: "Sort" })

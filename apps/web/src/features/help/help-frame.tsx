@@ -153,7 +153,7 @@ export function HelpFrame({
               Help
             </Link>
             <span className="flex-1" />
-            <SearchButton onOpen={() => openSearch()} />
+            {contents && <SearchButton onOpen={() => openSearch()} />}
             <PhoneContents current={current} />
             <span className="max-md:hidden">
               <EntryLink />

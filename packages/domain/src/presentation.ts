@@ -22,6 +22,7 @@ export type Presentation<Mode = ListSortMode | FolderSortMode> = {
   sortDir: SortDirection;
   grouped: boolean;
   layout: ViewLayout;
+  gatefold?: boolean;
 };
 
 export function presentationOf(
@@ -66,6 +67,10 @@ export function presentationOf(
     sortDir: (chosen ? prefs?.sortDir : undefined) ?? defaults.listSortDir,
     grouped: prefs?.grouped ?? defaults.grouped,
     layout: prefs?.layout ?? defaults.layout,
+    // A prior explicit Grid or Rows choice beats a later Gatefold default.
+    ...((prefs?.gatefold ?? (prefs?.layout == null && defaults.gatefold))
+      ? { gatefold: true }
+      : {}),
   };
 }
 
@@ -80,5 +85,10 @@ export function defaultsFrom(kind: ViewKind, presentation: Presentation): Partia
     };
   }
   const listSortMode = listSortModes.find((mode) => mode === sortMode);
-  return { ...(listSortMode ? { listSortMode, listSortDir: sortDir } : {}), grouped, layout };
+  return {
+    ...(listSortMode ? { listSortMode, listSortDir: sortDir } : {}),
+    grouped,
+    layout,
+    gatefold: presentation.gatefold ?? false,
+  };
 }

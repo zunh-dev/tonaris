@@ -3,7 +3,7 @@
 // above its row, so a column of rows draws it unbroken. The row must be `relative`.
 
 const levelOffset = 11;
-const levelStep = 12;
+const levelStep = 10;
 
 export function TreeGuides({ level }: { level: number }) {
   if (level < 2) return null;
@@ -13,7 +13,7 @@ export function TreeGuides({ level }: { level: number }) {
       aria-hidden
       data-slot="tree-guide"
       className="pointer-events-none absolute -top-px bottom-0 w-px bg-subtle"
-      // Under the chevron of the level `depth + 1` (`indent`: 4 + (level − 1) × 12 px, and the chevron is 14 px).
+      // Under the chevron of the level `depth + 1` (`indent`: 4 + (level − 1) × 10 px, and the chevron is 14 px).
       style={{ left: `${levelOffset + depth * levelStep}px` }}
     />
   ));

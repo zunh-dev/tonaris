@@ -20,6 +20,10 @@
 
 ---
 
+## Web redesign (#630)
+
+For TS-09, TS-16 and TS-24, keep the existing two layout values. Add an optional Gatefold preference to the personal view and account defaults. Older clients can display the underlying layout. Folders never use Gatefold. Store the optional header album ID, vertical position from 0 to 100 and color-only flag on personal view preferences. Resolve artwork from current membership only. Use the first available cover when the chosen one disappears. The existing sync, conflict and export paths include the choice. The guest keeps it for the visit. The public sample uses only bundled illustrations and fictional data. Keep the server-rendered entry and its links usable without hydration (TS-101).
+
 ## 1. Stack review
 
 The proposed stack is a sound fit for a fast, single-developer, Linear-style app. Its weaknesses are four:

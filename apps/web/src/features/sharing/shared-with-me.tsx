@@ -113,7 +113,7 @@ function SharedRow({ entry, onChanged }: { entry: SharedEntry; onChanged: () => 
           </Button>
         ) : entry.via.invitation ? (
           <Button
-            variant="secondary"
+            variant="ghost"
             disabled={busy || offline}
             aria-expanded={confirming}
             onClick={() => setConfirming(true)}

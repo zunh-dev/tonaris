@@ -293,7 +293,6 @@ function AlbumItem({
             className="w-full"
             letterClassName="text-display"
           />
-          <ReleaseLabel label={label} />
         </span>
         <span data-slot="card-title" className="line-clamp-2 break-words text-fg-primary">
           {album.title}
@@ -306,6 +305,7 @@ function AlbumItem({
         </span>
         <span data-slot="card-foot" className="text-small text-fg-tertiary">
           {shown}
+          <ReleaseLabel label={label} />
           <ReleaseLabelText label={label} />
           {links.length > 0 && (
             <>

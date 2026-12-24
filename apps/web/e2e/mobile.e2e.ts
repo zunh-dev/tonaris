@@ -178,6 +178,10 @@ test("a phone browses by drilling down, and opens an album in a sheet", async ({
   await expect(sheet.getByRole("region", { name: "Properties" })).toContainText(
     "Original release year",
   );
+  // Check contrast at rest, once the sheet has reached full opacity.
+  await sheet.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+  });
   expect(await axe(page)).toEqual([]);
   await sheet.getByRole("button", { name: "Close album" }).click();
   await expect(sheet).toHaveCount(0);

@@ -6,6 +6,7 @@
 /* Self-hosted: Vite bundles the woff2 file into the app's own assets (DS-13). */
 @import "@fontsource-variable/inter";
 @import "./tokens.css";
+@import "./gatefold.css";
 
 /*
  * The focus ring (DS-14): a solid 2px `focus` outline when the keyboard has the focus, outside the control or, for

@@ -766,6 +766,10 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
       sortDir: "desc",
       grouped: null,
       layout: null,
+      gatefold: null,
+      headerAlbumId: null,
+      headerPosition: null,
+      headerQuiet: null,
     };
     expect(stream.events.map((event) => event.data)).toEqual([
       expect.objectContaining({ entity: "view", id: doom.id, op: "insert", data: prefs }),

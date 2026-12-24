@@ -1,8 +1,4 @@
-// The demo collection's covers (TON-308): the landing page's ten (features/landing/covers.tsx), read from the page
-// where they're drawn, and seventeen more here in the same house style, set 1, "Label series" (DS-120): a flat
-// ground, one geometric motif, the artist and title at the top left, and a catalogue number. Invented, like their
-// albums (tooling/src/demo/collection.ts), so no real artwork appears in the Help pages.
-
+// Ten fictional public covers and seventeen more for the Help collection.
 type Design = {
   title: string;
   artist: string;

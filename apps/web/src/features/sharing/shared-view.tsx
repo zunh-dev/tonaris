@@ -15,6 +15,7 @@ import { coversIn } from "@/features/collection/container-covers";
 import { effectiveColor } from "@/features/collection/container-palette";
 import { useCollectionData } from "@/features/collection/data";
 import { DescriptionText } from "@/features/collection/description-text";
+import { Gatefold } from "@/features/collection/gatefold";
 import { sections as sectionsOf, sortAlbums, sortContainers } from "@/features/collection/order";
 import { shareHref, shareLocation } from "@/features/collection/place";
 import { ancestorsOf, buildTree } from "@/features/collection/tree";
@@ -217,6 +218,14 @@ function ListBody({ list, snapshot }: { list: Container; snapshot: SharedSnapsho
   const albums = useMemo(() => albumsIn(snapshot, list.id), [snapshot, list.id]);
   const linksOf = useMemo(() => linksByAlbum(snapshot), [snapshot]);
   const { presentation, sections, manual, moves } = useAlbumArrangement(albums, list.id);
+  if (presentation.gatefold)
+    return (
+      <Gatefold
+        key={list.id}
+        albums={sections.flatMap((section) => section.albums)}
+        links={linksOf}
+      />
+    );
   return (
     <AlbumSections
       list={list}

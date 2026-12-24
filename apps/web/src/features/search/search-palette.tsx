@@ -507,7 +507,7 @@ function PaletteBody({
     <>
       {/* A field with room around it for DS-115's ring, with the icon inside, as "Find a list" has (TON-182). Its
           text lines up with the results' names. */}
-      <div className="relative shrink-0 border-b border-subtle p-3">
+      <div className="relative flex shrink-0 items-center gap-2 border-b border-subtle p-3">
         <Search
           strokeWidth={1.5}
           aria-hidden
@@ -530,8 +530,15 @@ function PaletteBody({
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          className="h-9 pl-8"
+          className="h-9 min-w-0 flex-1 pl-8 max-md:h-11"
         />
+        <button
+          type="button"
+          className="h-11 shrink-0 px-2 text-fg-primary focus-ring md:hidden"
+          onClick={close}
+        >
+          Close
+        </button>
       </div>
       {nothing && (
         <p className="px-4 py-6 text-center text-fg-tertiary">

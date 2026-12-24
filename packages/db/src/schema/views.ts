@@ -2,7 +2,7 @@
 // FR-11.7). Person and account columns reference `user` with NO ACTION, like owner columns (TS-74).
 
 import { sql } from "drizzle-orm";
-import { boolean, check, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, integer, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 
 import {
   folderSortModes,
@@ -31,6 +31,10 @@ export const viewPrefs = table(
     sortMode: text({ enum: sortModes }),
     sortDir: text({ enum: sortDirections }),
     grouped: boolean(),
+    gatefold: boolean(),
+    headerAlbumId: uuid(),
+    headerPosition: integer(),
+    headerQuiet: boolean(),
     layout: text({ enum: viewLayouts }),
     ...timestamps,
   },
@@ -59,6 +63,7 @@ export const accountSettings = table(
     folderSortMode: text({ enum: folderSortModes }).notNull(),
     folderSortDir: text({ enum: sortDirections }).notNull(),
     grouped: boolean().notNull(),
+    gatefold: boolean().notNull().default(false),
     layout: text({ enum: viewLayouts }).notNull(),
     /** Folders' and the root's layout (TON-174): cards by default, for defaults saved before it too. */
     folderLayout: text({ enum: viewLayouts }).notNull().default("grid"),

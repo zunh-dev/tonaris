@@ -132,30 +132,16 @@ function coverImages(browser: Browser): Promise<Map<string, Buffer>> {
     await page.goto(`${webOrigin}/welcome`);
     await page.evaluate(() => document.fonts.ready);
     const size = 600;
-    // The landing page's covers, by the title in their second line, then the ones drawn here; the page is emptied
-    // after, so each cover is drawn alone at the top left, with the page's fonts and classes.
-    const markup = await page.evaluate(
-      ({ landing, drawn, size: side }) => {
-        const found: Record<string, string> = {};
-        for (const svg of document.querySelectorAll<SVGSVGElement>('svg[viewBox="0 0 200 200"]')) {
-          const key = landing[svg.querySelectorAll("text")[1]?.textContent ?? ""];
-          if (!key || found[key]) continue;
-          const copy = svg.cloneNode(true);
-          if (!(copy instanceof SVGSVGElement)) continue;
-          copy.setAttribute("width", String(side));
-          copy.setAttribute("height", String(side));
-          copy.removeAttribute("class");
-          copy.classList.add("block", "font-sans");
-          found[key] = copy.outerHTML;
-        }
-        document.body.replaceChildren();
-        return { ...found, ...drawn };
-      },
-      { landing: landingCovers, drawn: demoCovers(size), size },
-    );
-    const missing = Object.keys(coverTitles).filter((key) => !(key in markup));
-    if (missing.length > 0) throw new Error(`No cover drawn for ${missing.join(", ")}`);
+    const markup = demoCovers(size);
     const images = new Map<string, Buffer>();
+    await Promise.all(
+      Object.values(landingCovers).map(async (key) => {
+        const file = path.join(import.meta.dirname, "../public/art", key + ".webp");
+        images.set(key, await readFile(file));
+      }),
+    );
+    const missing = Object.keys(coverTitles).filter((key) => !(key in markup) && !images.has(key));
+    if (missing.length) throw new Error(`Missing covers: ${missing.join(", ")}`);
     for (const [key, svg] of Object.entries(markup)) {
       // One at a time, in the one place the picture is taken from.
       // oxlint-disable-next-line no-await-in-loop

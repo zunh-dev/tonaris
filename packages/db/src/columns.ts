@@ -52,6 +52,10 @@ export const viewPrefsColumns = {
   sortMode: viewPrefs.sortMode,
   sortDir: viewPrefs.sortDir,
   grouped: viewPrefs.grouped,
+  gatefold: viewPrefs.gatefold,
+  headerAlbumId: viewPrefs.headerAlbumId,
+  headerPosition: viewPrefs.headerPosition,
+  headerQuiet: viewPrefs.headerQuiet,
   layout: viewPrefs.layout,
 };
 
@@ -61,6 +65,7 @@ export const defaultsColumns = {
   folderSortMode: accountSettings.folderSortMode,
   folderSortDir: accountSettings.folderSortDir,
   grouped: accountSettings.grouped,
+  gatefold: accountSettings.gatefold,
   layout: accountSettings.layout,
   folderLayout: accountSettings.folderLayout,
 };

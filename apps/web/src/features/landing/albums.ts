@@ -1,7 +1,4 @@
-// The invented albums the landing page's pictures show (TON-155, DS-120), in the order of the list "Late night". None
-// is a real album: the Cover Art Archive's images are copyrighted by their owners, so the covers are drawn for these
-// instead (covers.tsx), with catalogue numbers TN 001 to TN 010.
-
+// Fictional catalogue for the public demo. The self-hosted covers use these same keys.
 export type AlbumId =
   | "tide"
   | "bus"

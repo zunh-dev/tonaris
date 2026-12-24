@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2df68795-8486-4f5c-87f8-81c6794bb9e2",
+  "prevIds": [
+    "b2a36555-f6b5-4bbf-8ed6-8f67aef7a22a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "account_settings",
+        "gatefold"
+      ],
+      "writes": [
+        "s|col|public.account_settings.gatefold",
+        "n|col|public.account_settings.gatefold",
+        "e|col|public.account_settings.gatefold"
+      ],
+      "reads": [
+        "n|tbl|public.account_settings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "view_prefs",
+        "gatefold"
+      ],
+      "writes": [
+        "s|col|public.view_prefs.gatefold",
+        "n|col|public.view_prefs.gatefold",
+        "e|col|public.view_prefs.gatefold"
+      ],
+      "reads": [
+        "n|tbl|public.view_prefs",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "account_settings",
+        "name": "gatefold",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "view_prefs",
+        "name": "gatefold",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

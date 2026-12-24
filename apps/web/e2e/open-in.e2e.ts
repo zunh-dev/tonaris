@@ -180,7 +180,7 @@ test("a list's cards and rows name the album's services, each opening it and not
   await expect(inspector).toHaveCount(0);
 
   // Cards: the last line, after the year.
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Display", exact: true }).click();
   const options = page.getByRole("dialog", { name: "View options" });
   await options
     .getByRole("radiogroup", { name: "Layout" })

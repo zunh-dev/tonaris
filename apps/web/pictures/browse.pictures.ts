@@ -58,3 +58,14 @@ test("the keyboard shortcuts", async ({ browser }) => {
   await expect(sheet).toBeVisible();
   await shot(page, "browse-shortcuts", { of: sheet, pad: 16 });
 });
+test("Gatefold in Late night", async ({ browser }) => {
+  const page = await open(browser, "owner");
+  await page.setViewportSize({ width: 1320, height: 960 });
+  await visit(page, "/c");
+  await visit(page, `/l/${idOf(await ids(page), "Late night")}`);
+  await page.getByRole("button", { name: "Gatefold", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Gatefold" })).toBeVisible();
+  await shot(page, "browse-gatefold");
+  await page.getByRole("button", { name: "Grid", exact: true }).click();
+  await expect(page.getByRole("grid")).toBeVisible();
+});

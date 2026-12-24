@@ -246,7 +246,7 @@ export async function foldersAsRows(page: Page): Promise<void> {
 
 /** Switches the view to `layout` in its View options (DS-49). */
 export async function chooseLayout(page: Page, layout: "Rows" | "Grid"): Promise<void> {
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Display", exact: true }).click();
   const options = page.getByRole("dialog", { name: "View options" });
   const radio = options
     .getByRole("radiogroup", { name: "Layout" })

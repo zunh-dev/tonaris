@@ -35,7 +35,7 @@ const groupHeaders = (page: Page, name: string) => grid(page, name).getByRole("b
 const viewOptions = (page: Page) => page.getByRole("dialog", { name: "View options" });
 
 async function openViewOptions(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Display", exact: true }).click();
   await expect(viewOptions(page)).toBeVisible();
   return viewOptions(page);
 }
@@ -349,7 +349,17 @@ test("a Grid kept on the device becomes the view's saved layout", async ({ page 
     const response = await page.request.get(`${apiUrl}/v1/sync/bootstrap`);
     const { views } = bootstrapSchema.parse(await response.json());
     expect(views).toEqual([
-      { viewKey: doom.id, sortMode: null, sortDir: null, grouped: null, layout: "grid" },
+      {
+        viewKey: doom.id,
+        sortMode: null,
+        sortDir: null,
+        grouped: null,
+        layout: "grid",
+        gatefold: null,
+        headerAlbumId: null,
+        headerPosition: null,
+        headerQuiet: null,
+      },
     ]);
   }).toPass();
 });

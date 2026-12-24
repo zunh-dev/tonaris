@@ -10855,6 +10855,34 @@
                               null
                             ]
                           },
+                          "gatefold": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "headerAlbumId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "headerPosition": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "headerQuiet": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
                           "viewKey": {
                             "anyOf": [
                               {
@@ -10919,6 +10947,34 @@
                               "rows",
                               "grid",
                               null
+                            ]
+                          },
+                          "gatefold": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "headerAlbumId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "headerPosition": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "headerQuiet": {
+                            "type": [
+                              "boolean",
+                              "null"
                             ]
                           }
                         }
@@ -10987,6 +11043,9 @@
                               "grid"
                             ]
                           },
+                          "gatefold": {
+                            "type": "boolean"
+                          },
                           "folderLayout": {
                             "type": "string",
                             "enum": [
@@ -11039,6 +11098,9 @@
                               "rows",
                               "grid"
                             ]
+                          },
+                          "gatefold": {
+                            "type": "boolean"
                           },
                           "folderLayout": {
                             "type": "string",
@@ -14053,6 +14115,34 @@
                               null
                             ]
                           },
+                          "gatefold": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "headerAlbumId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "headerPosition": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "headerQuiet": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
                           "viewKey": {
                             "anyOf": [
                               {
@@ -14117,6 +14207,34 @@
                               "rows",
                               "grid",
                               null
+                            ]
+                          },
+                          "gatefold": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "headerAlbumId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "headerPosition": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "headerQuiet": {
+                            "type": [
+                              "boolean",
+                              "null"
                             ]
                           }
                         }
@@ -14185,6 +14303,9 @@
                               "grid"
                             ]
                           },
+                          "gatefold": {
+                            "type": "boolean"
+                          },
                           "folderLayout": {
                             "type": "string",
                             "enum": [
@@ -14237,6 +14358,9 @@
                               "rows",
                               "grid"
                             ]
+                          },
+                          "gatefold": {
+                            "type": "boolean"
                           },
                           "folderLayout": {
                             "type": "string",
@@ -17251,6 +17375,34 @@
                               null
                             ]
                           },
+                          "gatefold": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "headerAlbumId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "headerPosition": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "headerQuiet": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
                           "viewKey": {
                             "anyOf": [
                               {
@@ -17315,6 +17467,34 @@
                               "rows",
                               "grid",
                               null
+                            ]
+                          },
+                          "gatefold": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "headerAlbumId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "headerPosition": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "headerQuiet": {
+                            "type": [
+                              "boolean",
+                              "null"
                             ]
                           }
                         }
@@ -17383,6 +17563,9 @@
                               "grid"
                             ]
                           },
+                          "gatefold": {
+                            "type": "boolean"
+                          },
                           "folderLayout": {
                             "type": "string",
                             "enum": [
@@ -17435,6 +17618,9 @@
                               "rows",
                               "grid"
                             ]
+                          },
+                          "gatefold": {
+                            "type": "boolean"
                           },
                           "folderLayout": {
                             "type": "string",
@@ -20453,6 +20639,34 @@
                               null
                             ]
                           },
+                          "gatefold": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "headerAlbumId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "headerPosition": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          "headerQuiet": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
                           "viewKey": {
                             "anyOf": [
                               {
@@ -20567,6 +20781,9 @@
                             "rows",
                             "grid"
                           ]
+                        },
+                        "gatefold": {
+                          "type": "boolean"
                         },
                         "folderLayout": {
                           "type": "string",
@@ -21872,6 +22089,42 @@
                           }
                         ]
                       },
+                      "gatefold": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "headerAlbumId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "headerPosition": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "headerQuiet": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
                       "viewKey": {
                         "anyOf": [
                           {
@@ -22343,6 +22596,9 @@
                       "rows",
                       "grid"
                     ]
+                  },
+                  "gatefold": {
+                    "type": "boolean"
                   },
                   "folderLayout": {
                     "type": "string",
@@ -24379,6 +24635,42 @@
                           }
                         ]
                       },
+                      "gatefold": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "headerAlbumId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "headerPosition": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "headerQuiet": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
                       "viewKey": {
                         "anyOf": [
                           {
@@ -24454,6 +24746,42 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "gatefold": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "headerAlbumId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "headerPosition": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 100
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "headerQuiet": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
                       }
                     },
                     "additionalProperties": false
@@ -24523,6 +24851,9 @@
                           "grid"
                         ]
                       },
+                      "gatefold": {
+                        "type": "boolean"
+                      },
                       "folderLayout": {
                         "type": "string",
                         "enum": [
@@ -24576,6 +24907,9 @@
                           "rows",
                           "grid"
                         ]
+                      },
+                      "gatefold": {
+                        "type": "boolean"
                       },
                       "folderLayout": {
                         "type": "string",

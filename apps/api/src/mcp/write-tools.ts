@@ -520,12 +520,16 @@ export function registerWriteTools(
     {
       title: "Set how a view shows",
       description:
-        "Sets the user's choices for one view: its sort (mode and direction together), grouping by release type, and layout (rows or grid). Null forgets a choice, back to the account default. Folder views sort by name, created or manual, and take a layout but no grouping; lists and Unsorted sort by year, name or manual.",
+        "Sets the user's choices for one view: its sort (mode and direction together), grouping by release type, layout (rows or grid), and Gatefold for albums. Null forgets a choice, back to the account default. Folder views sort by name, created or manual, and take a layout but no grouping; lists and Unsorted sort by year, name or manual.",
       inputSchema: z.object({
         view: viewInput,
         sortMode: z.enum(sortModes).nullable().optional(),
         sortDir: z.enum(sortDirections).nullable().optional(),
         grouped: z.boolean().nullable().optional(),
+        gatefold: z.boolean().nullable().optional(),
+        headerAlbumId: z.uuid().nullable().optional(),
+        headerPosition: z.number().int().min(0).max(100).nullable().optional(),
+        headerQuiet: z.boolean().nullable().optional(),
         layout: z.enum(viewLayouts).nullable().optional(),
         idempotencyKey,
       }),

@@ -156,11 +156,25 @@ export async function viewPrefsBase(
   { personId, viewKey }: { personId: string; viewKey: string },
 ): Promise<ViewPrefsFields> {
   const found = await findViewPrefsIn(db, personId, viewKey);
-  if (!found) return { sortMode: null, sortDir: null, grouped: null, layout: null };
+  if (!found)
+    return {
+      sortMode: null,
+      sortDir: null,
+      grouped: null,
+      gatefold: null,
+      headerAlbumId: null,
+      headerPosition: null,
+      headerQuiet: null,
+      layout: null,
+    };
   return {
     sortMode: found.sortMode,
     sortDir: found.sortDir,
     grouped: found.grouped,
+    gatefold: found.gatefold,
+    headerAlbumId: found.headerAlbumId,
+    headerPosition: found.headerPosition,
+    headerQuiet: found.headerQuiet,
     layout: found.layout,
   };
 }

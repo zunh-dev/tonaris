@@ -9,23 +9,23 @@
 
 /* 1. Primitives */
 :root {
-  /* The neutrals lean toward the accent's hue (TON-167): dark indigo rather than graphite. */
-  --gray-160: oklch(0.16 0.021 274);
-  --gray-190: oklch(0.19 0.023 274);
-  --gray-220: oklch(0.22 0.026 274);
-  --gray-240: oklch(0.24 0.028 274);
-  --gray-260: oklch(0.26 0.026 274);
-  --gray-470: oklch(0.47 0.024 274);
-  --gray-530: oklch(0.53 0.03 274);
-  --gray-650: oklch(0.65 0.026 274);
-  --gray-770: oklch(0.77 0.02 274);
-  --gray-955: oklch(0.955 0.008 274);
-  --gray-140-a75: oklch(0.14 0.02 274 / 75%);
-  --gray-220-a94: oklch(0.22 0.026 274 / 94%);
+  /* Graphite surfaces leave the color to the artwork (#630). */
+  --gray-174: oklch(0.174 0.003 285);
+  --gray-207: oklch(0.207 0.003 285);
+  --gray-242: oklch(0.242 0.004 285);
+  --gray-275: oklch(0.275 0.004 285);
+  --gray-309: oklch(0.309 0.004 285);
+  --gray-470: oklch(0.47 0.005 285);
+  --gray-565: oklch(0.565 0.006 285);
+  --gray-710: oklch(0.71 0.007 285);
+  --gray-824: oklch(0.824 0.006 285);
+  --gray-963: oklch(0.963 0.004 85);
+  --gray-140-a75: oklch(0.14 0.003 285 / 75%);
+  --gray-242-a94: oklch(0.242 0.004 285 / 94%);
   --white-980: oklch(0.98 0 0);
   --white-a5: oklch(1 0 0 / 5%);
   --white-a11: oklch(1 0 0 / 11%);
-  --violet-280: oklch(0.28 0.05 276);
+  --gray-295: oklch(0.295 0.006 285);
   /* Folder and list colors (DS-27, TON-175): one lightness band, so each reads as clearly on the dark theme. */
   --red-700: oklch(0.7 0.16 25);
   --orange-750: oklch(0.75 0.15 55);
@@ -35,9 +35,9 @@
   --blue-710: oklch(0.71 0.13 250);
   --violet-710: oklch(0.71 0.15 295);
   --pink-730: oklch(0.73 0.15 350);
-  --violet-540: oklch(0.54 0.17 275);
-  --violet-660: oklch(0.66 0.17 275);
-  --violet-660-a12: oklch(0.66 0.17 275 / 12%);
+  --sand-925: oklch(0.925 0.006 85);
+  --mist-870: oklch(0.87 0.018 268);
+  --mist-870-a12: oklch(0.87 0.018 268 / 12%);
   --green-720: oklch(0.72 0.15 155);
   --amber-800: oklch(0.8 0.14 80);
   --red-660: oklch(0.66 0.19 25);
@@ -56,30 +56,31 @@
   --z-tooltip: 90;
 }
 
-/* 2. Semantic tokens: the dark theme (DS-11, DS-12; tuned against DS-14 on 18 October 2026, tinted in TON-167) */
+/* 2. Semantic tokens: the dark theme (DS-11, DS-12; graphite palette, #630) */
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-app: var(--gray-160);
-  --bg-panel: var(--gray-190);
-  --bg-raised: var(--gray-220);
-  --bg-hover: var(--gray-240);
-  --bg-selected: var(--violet-280);
+  --bg-app: var(--gray-174);
+
+  --bg-panel: var(--gray-207);
+  --bg-raised: var(--gray-242);
+  --bg-hover: var(--gray-275);
+  --bg-selected: var(--gray-295);
   /* Menus, popovers, the palette, tooltips, toasts (DS-16, TON-168): see-through as far as text allows over white. */
-  --bg-frosted: var(--gray-220-a94);
+  --bg-frosted: var(--gray-242-a94);
   /* A text field's fill (DS-20, TON-168): a light veil, so a field shows on the panel and in a dialog alike. */
   --bg-field: var(--white-a5);
   /* A label's ground on a cover (DS-22): dark enough for `fg.on-artwork` over a white cover. */
   --bg-on-artwork: var(--gray-140-a75);
-  --border-subtle: var(--gray-260);
-  --border-strong: var(--gray-530);
+  --border-subtle: var(--gray-309);
+  --border-strong: var(--gray-565);
   /* The faint light edge inside a cover (DS-23). */
   --border-artwork: var(--white-a11);
-  --fg-primary: var(--gray-955);
-  --fg-secondary: var(--gray-770);
-  --fg-tertiary: var(--gray-650);
+  --fg-primary: var(--gray-963);
+  --fg-secondary: var(--gray-824);
+  --fg-tertiary: var(--gray-710);
   --fg-disabled: var(--gray-470);
-  --fg-on-accent: var(--white-980);
+  --fg-on-accent: var(--gray-174);
   --fg-on-artwork: var(--white-980);
   /* A folder's or list's color (DS-27, TON-175): its icon, and the tint of its chips. */
   --folder-red: var(--red-700);
@@ -90,9 +91,9 @@
   --folder-blue: var(--blue-710);
   --folder-violet: var(--violet-710);
   --folder-pink: var(--pink-730);
-  --accent-solid: var(--violet-660);
-  --accent-fill: var(--violet-540);
-  --accent-soft: var(--violet-660-a12);
+  --accent-solid: var(--mist-870);
+  --accent-fill: var(--sand-925);
+  --accent-soft: var(--mist-870-a12);
   --status-success: var(--green-720);
   --status-warning: var(--amber-800);
   --status-danger: var(--red-660);
@@ -140,6 +141,8 @@
  * text sizes and shadows a class can name are these (DS-10, DS-13, DS-16).
  */
 @theme {
+  --font-display: "Iowan Old Style", Baskerville, Georgia, "Times New Roman", serif;
+  --control-height: 2.125rem;
   --color-*: initial;
   --text-*: initial;
   --shadow-*: initial;
@@ -290,4 +293,48 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+}
+/* Semantic foreground and ambient color for each illustration in the sample collection. */
+.public-site .promo {
+  --promo-shadow: oklch(0 0 0);
+}
+.public-site .promo[data-palette="0"] {
+  --tint: #c7d9ff;
+  --glow: #597cc5;
+}
+.public-site .promo[data-palette="1"] {
+  --tint: #ffdea7;
+  --glow: #db9344;
+}
+.public-site .promo[data-palette="2"] {
+  --tint: #b1e6f4;
+  --glow: #438ab7;
+}
+.public-site .promo[data-palette="3"] {
+  --tint: #ffd3e2;
+  --glow: #d76c8f;
+}
+.public-site .promo[data-palette="4"] {
+  --tint: #ffd8b5;
+  --glow: #dc7837;
+}
+.public-site .promo[data-palette="5"] {
+  --tint: #ccdfb3;
+  --glow: #699467;
+}
+.public-site .promo[data-palette="6"] {
+  --tint: #e7daca;
+  --glow: #a88869;
+}
+.public-site .promo[data-palette="7"] {
+  --tint: #b6e2d9;
+  --glow: #3a9d8b;
+}
+.public-site .promo[data-palette="8"] {
+  --tint: #ecdaba;
+  --glow: #ae925a;
+}
+.public-site .promo[data-palette="9"] {
+  --tint: #ded1ff;
+  --glow: #795add;
 }

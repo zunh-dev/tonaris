@@ -149,10 +149,13 @@ function withEditor(rows: TreeRow[], editor: Editor | undefined): Row[] {
 }
 
 const rowClass =
-  "relative flex h-7 min-w-0 items-center gap-1.5 rounded-md pr-2 text-fg-secondary outline-none hover:bg-hover hover:text-fg-primary focus-ring-inset aria-selected:bg-selected aria-selected:text-fg-primary";
+  "tree-entry relative isolate flex h-7.5 min-w-0 items-center gap-1.5 rounded-md pr-2 text-fg-secondary outline-none hover:text-fg-primary focus-ring-inset aria-selected:font-semibold aria-selected:text-fg-primary";
 
 /** The left padding that shows an item's level. */
-const indent = (level: number) => ({ paddingLeft: `${4 + (level - 1) * 12}px` });
+const indent = (level: number) => ({
+  paddingLeft: `${4 + (level - 1) * 10}px`,
+  "--level-inset": `${(level - 1) * 10}px`,
+});
 
 export function CollectionTree() {
   const data = useCollectionData();

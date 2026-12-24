@@ -399,6 +399,8 @@ Field names and option labels cannot be blank. User-configurable rules (ranges, 
 
 **FR-04.1 Modes.** In the desktop app, users switch between a viewing mode (browsing and opening albums without editing clutter) and an editing mode. Mobile web offers browsing only.
 
+**FR-04.3 Gatefold.** Lists and Unsorted offer Gatefold alongside Grid and Rows. It shows one album with its service links and a selector in the current order. On a computer, the person can choose a list or folder cover, adjust its crop, or use only its color. This personal choice follows the account. Switching albums keeps the header and panel palette stable. Gatefold gives the active cover its own light while the header is out of sight. Keyboard and touch navigation work on long lists. The same permissions and personal presentation rules apply (FR-04.2, FR-05.2, FR-11.7–FR-11.9). Folders and the root keep their two layouts.
+
 **FR-04.2 Mode safety.** The active mode is always clear, and a mode never grants write access: that comes only from owning the content or editing a share (FR-07.18). Leaving editing mode protects unsaved changes or clearly reports them. The controls and whether the mode persists are defined in the design spec.
 
 ### FR-05 — Sorting, grouping, and manual order
@@ -922,6 +924,8 @@ Restoring or re-adding an album reuses its slot, even at capacity.
 
 **FR-16.5 Ways into Help.** Help is a link away wherever people start: the landing page, sign-in, shared pages, the account menu, ⌘K and the shortcut sheet (decided 21 November 2026, TON-315). Where people hesitate, and only there, "Learn more" opens the part of Help about what's in front of them. From inside the app, Help opens in a new tab, so nothing there is lost.
 
+**FR-16.6 Public demo.** Visitors can explore an invented collection from the welcome page without signing in. The demo has no account data, external album destinations or writes. A tour follows an album from a pasted link to opening a service. Membership still requires an invitation.
+
 ## 6. Quality requirements
 
 **Q-01 Performance.** Interactions are fast and modern, in the style of Linear's optimistic updates: immediate feedback, visible pending saves, accurate outcomes, and preserved input and saved state on failure.
@@ -1144,6 +1148,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#630).** Added Gatefold to album views (FR-04.3) and an interactive public sample with invented albums (FR-16.6). Existing account choices and access rules stay in force.
 
 **Iteration 6 — 17 October 2026** ([audit](audits/2026-10-17-requirements-audit.md))
 

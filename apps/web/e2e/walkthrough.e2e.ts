@@ -89,7 +89,7 @@ test("the workspace by keyboard: pages, the palette and dialogs", async ({ page 
   // The palette, opened by its shortcut, keeps focus while open and gives it back on Escape.
   await page.goto(`/l/${jazz.id}`);
   await live(page);
-  const viewButton = page.getByRole("button", { name: "View", exact: true });
+  const viewButton = page.getByRole("button", { name: "Display", exact: true });
   await tabTo(page, viewButton);
   await page.keyboard.press("ControlOrMeta+k");
   const palette = page.getByRole("dialog", { name: "Search" });

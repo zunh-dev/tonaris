@@ -63,6 +63,15 @@ describe("a view's presentation (FR-11.7)", () => {
     ).toMatchObject({ sortMode: "manual", sortDir: "asc" });
   });
 
+  test("Gatefold follows the account until a personal layout wins", () => {
+    const defaults = { ...appViewDefaults, gatefold: true };
+    expect(presentationOf("albums", undefined, defaults).gatefold).toBe(true);
+    expect(presentationOf("albums", view({ layout: "grid" }), defaults).gatefold).toBeFalsy();
+    expect(presentationOf("containers", undefined, defaults).gatefold).toBeFalsy();
+    const single = presentationOf("albums", view({ gatefold: true }), appViewDefaults);
+    expect(defaultsFrom("albums", single).gatefold).toBe(true);
+  });
+
   test("saving as the default takes the choices of the view's kind", () => {
     const shown = presentationOf("albums", view({ grouped: true }), appViewDefaults);
     expect(defaultsFrom("albums", shown)).toEqual({
@@ -70,9 +79,23 @@ describe("a view's presentation (FR-11.7)", () => {
       listSortDir: "asc",
       grouped: true,
       layout: "rows",
+      gatefold: false,
     });
     expect(
       defaultsFrom("containers", presentationOf("containers", undefined, appViewDefaults)),
     ).toEqual({ folderSortMode: "manual", folderSortDir: "asc", folderLayout: "grid" });
   });
+});
+test("Gatefold follows an album preference, falls back for older clients and never takes over folders", () => {
+  const defaults = { ...appViewDefaults, gatefold: true };
+  expect(presentationOf("albums", undefined, defaults).gatefold).toBe(true);
+  expect(presentationOf("containers", undefined, defaults).gatefold).toBeUndefined();
+  expect(presentationOf("albums", view({ layout: "grid" }), defaults).gatefold).toBeUndefined();
+  const explicit = presentationOf(
+    "albums",
+    view({ layout: "grid", gatefold: true }),
+    appViewDefaults,
+  );
+  expect(explicit).toMatchObject({ layout: "grid", gatefold: true });
+  expect(defaultsFrom("albums", explicit).gatefold).toBe(true);
 });

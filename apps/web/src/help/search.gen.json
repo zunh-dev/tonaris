@@ -272,7 +272,7 @@
   "anchor": "add-albums-from-links",
   "keywords": "",
   "keys": "C cmd command ctrl control Enter",
-  "text": "Choose Add album in the sidebar, or press C. Paste the links into Links, one per line. Check List. It starts with the list you're viewing. Choose it to pick another list, or No list (goes to Unsorted). Choose Add, or press ⌘ Enter. One link per line. Every album goes into the list you choose. You can add up to 200 links at once. In Editing mode, a list also has Add album below its albums. To add an artist's albums with their details in one go, import an album list instead."
+  "text": "Choose Add album in the sidebar, or press C. In Edit mode you can also choose Add album above a list. Paste the links into Links, one per line. Check List. It starts with the list you're viewing. Choose it to pick another list, or No list (goes to Unsorted). Choose Add to followed by the list name (Add for Unsorted), or press ⌘ Enter. One link per line. Every album goes into the list you choose. You can add up to 200 links at once. In Editing mode, a list also has Add album below its albums. To add an artist's albums with their details in one go, import an album list instead."
  },
  {
   "id": "add-albums/paste-links#paste-straight-into-a-list",
@@ -767,7 +767,7 @@
   "anchor": "a-folders-page",
   "keywords": "",
   "keys": "V",
-  "text": "Open a folder and it shows what it holds as cards. A list's card shows its first three album covers, its name and how many albums it holds. A folder's card shows covers from the lists inside it. A folder's page shows each list as a card with its first covers. To see rows instead, choose View, or press V, then Rows under Layout. Rows also show the first line of each description. Tonaris remembers the choice for that folder. Covers or rows, sorting and grouping tells you more. On a phone, you can open folders and lists and look through them. Making, renaming and moving them needs a computer."
+  "text": "Open a folder and it shows what it holds as cards. A list's card shows its first three album covers, its name and how many albums it holds. A folder's card shows covers from the lists inside it. A folder's page shows each list as a card with its first covers. To see rows instead, choose Display, or press V, then Rows under Layout. Rows also show the first line of each description. Tonaris remembers the choice for that folder. Covers or rows, sorting and grouping tells you more. On a phone, you can open folders and lists and look through them. Making, renaming and moving them needs a computer."
  },
  {
   "id": "organize/one-album-many-lists",
@@ -921,7 +921,7 @@
   "anchor": "put-things-in-your-own-order",
   "keywords": "",
   "keys": "V option alt up arrow down shift cmd command ctrl control K",
-  "text": "Your own order is the Manual sort. Each list, each folder, the top level and Unsorted keep their own. Choose View, or press V, and set Sort to Manual. Select an album, folder or list in the view. Press ⌥ ↑ or ⌥ ↓ to move it up or down by one place. Press ⌥ ⇧ ↑ or ⌥ ⇧ ↓ to move it to the top or the bottom. With the mouse: in Editing mode, drag a card to where you want it. A line between the cards shows where it will go. In Rows, point at a row, then drag the handle at its left edge. To a numbered place: select the item, press ⌘ K, choose Move to position…, type the number and choose Move. Under another sort, nothing moves, and Tonaris offers Switch to manual order. Good to know: An album you add to a list goes at its end. An album arriving in Unsorted goes at its top. The sidebar shows the folders and lists in the order their folder's page shows them. Your order is yours alone. People you share a list with keep their own order of it."
+  "text": "Your own order is the Manual sort. Each list, each folder, the top level and Unsorted keep their own. choose Display, or press V, and set Sort to Manual. Select an album, folder or list in the view. Press ⌥ ↑ or ⌥ ↓ to move it up or down by one place. Press ⌥ ⇧ ↑ or ⌥ ⇧ ↓ to move it to the top or the bottom. With the mouse: in Editing mode, drag a card to where you want it. A line between the cards shows where it will go. In Rows, point at a row, then drag the handle at its left edge. To a numbered place: select the item, press ⌘ K, choose Move to position…, type the number and choose Move. Under another sort, nothing moves, and Tonaris offers Switch to manual order. Good to know: An album you add to a list goes at its end. An album arriving in Unsorted goes at its top. The sidebar shows the folders and lists in the order their folder's page shows them. Your order is yours alone. People you share a list with keep their own order of it."
  },
  {
   "id": "organize/move-and-rearrange#moving-something-you-share",
@@ -1056,26 +1056,37 @@
   "text": "The mode only changes what the screen shows. It sends nothing to Tonaris, and it never gives anyone more rights. A folder or list someone shares with you to view shows View only at the top, with no View and Edit switch. One shared with you to edit shows Can edit and the switch. Editing someone else's folder or list tells you more. On a phone, Tonaris is for looking through your collection, searching it and opening albums. There's no View and Edit switch, and an album's details show without anything to change. The same goes for a very narrow window on a computer."
  },
  {
+  "id": "organize/viewing-and-editing#album-views",
+  "slug": "organize/viewing-and-editing",
+  "page": "Viewing and Editing",
+  "section": "Organize",
+  "heading": "Album views",
+  "anchor": "album-views",
+  "keywords": "",
+  "keys": "V",
+  "text": "Choose Grid, Rows or Gatefold above a list. Press V for sorting, grouping and account defaults. To rearrange albums by hand, use Grid or Rows with Manual sort."
+ },
+ {
   "id": "browse/covers-or-rows",
   "slug": "browse/covers-or-rows",
   "page": "Covers or rows, sorting and grouping",
   "section": "Browse and find",
   "heading": "",
   "anchor": "",
-  "keywords": "Every folder, list and Unsorted has View options, opened with V, to show covers or rows, choose the order, and group albums by release type. grid view list view thumbnails album art sort order order by year alphabetical group by type EPs and singles chronological default view display settings",
+  "keywords": "Press V to change the order or layout. Lists and Unsorted also offer Gatefold and grouping by release type. grid view list view thumbnails album art sort order order by year alphabetical group by type EPs and singles chronological default view display settings",
   "keys": "V",
-  "text": "Every folder, list and Unsorted has View options, opened with V, to show covers or rows, choose the order, and group albums by release type. Open a folder, a list or Unsorted, then choose View, the button with sliders at the right end of its header. Or press V. Your choices change this view only, and Tonaris remembers them. View options sets how one folder or list looks."
+  "text": "Press V to change the order or layout. Lists and Unsorted also offer Gatefold and grouping by release type. Open a folder, a list or Unsorted, then choose Display, the button with sliders at the right end of its header. Or press V. Your choices change this view only, and Tonaris remembers them. View options sets how one folder or list looks."
  },
  {
-  "id": "browse/covers-or-rows#covers-or-rows",
+  "id": "browse/covers-or-rows#grid-rows-and-gatefold",
   "slug": "browse/covers-or-rows",
   "page": "Covers or rows, sorting and grouping",
   "section": "Browse and find",
-  "heading": "Covers or rows",
-  "anchor": "covers-or-rows",
+  "heading": "Grid, Rows and Gatefold",
+  "anchor": "grid-rows-and-gatefold",
   "keywords": "",
   "keys": "",
-  "text": "Under Layout: Rows shows one album a line: its cover, title, artist, year and release type, and its services when there's room. More albums fit on the screen. Grid shows each album as a card with a large cover, then its title, artist, year and services. A cover that isn't a plain studio album is labeled EP, Single, Compilation or Live. Folders have both layouts too. In Grid, each folder or list is a card fanning the first three covers inside it. In Rows, each shows its name, the first line of its description, and how much it holds."
+  "text": "Under Layout: Rows shows one album a line: its cover, title, artist, year and release type, and its services when there's room. More albums fit on the screen. Grid shows each album as a card with a large cover, then its title, artist, year and services. A label beside the year shows EP, Single, Compilation or Live when it applies. Gatefold shows one album at a time with its artwork, year and service links. Choose a cover below it or swipe across the main cover. On a long list, drag the position slider or choose Index and search by title, artist, year or position. Use the covers to move through a list. In Grid or Rows on a computer, switch to Edit and choose Header to pick artwork from the list or folder. Adjust the vertical position or choose Color only, then Done. Your choice follows your account. Auto returns to the first available cover. Folders have Grid and Rows. In Grid, each folder or list is a card fanning the first three covers inside it. In Rows, each shows its name, the first line of its description, and how much it holds."
  },
  {
   "id": "browse/covers-or-rows#sort-lists-and-unsorted",
@@ -1152,7 +1163,7 @@
   "anchor": "",
   "keywords": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. album details album info side panel details pane properties open album album page edit album close album resize panel",
   "keys": "",
-  "text": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. The album panel shows everything about one album. It opens beside the list, so you can keep looking through it. On a narrow window, it opens over the list instead. The panel shows the album you chose, and follows as you move to another."
+  "text": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. In Gatefold, choose the large cover to open the album panel. In Edit mode you can paste an artwork URL or choose Find beside the cover. The panel keeps the color of the list header as you move between albums. The album panel shows everything about one album. It opens beside the list, so you can keep looking through it. On a narrow window, it opens over the list instead. The panel shows the album you chose, and follows as you move to another."
  },
  {
   "id": "browse/album-panel#open-and-close-it",
@@ -1461,6 +1472,17 @@
   "keywords": "",
   "keys": "question mark",
   "text": "Press ?, or choose your name at the top of the sidebar, then Keyboard shortcuts. The same list is in Keyboard shortcuts."
+ },
+ {
+  "id": "browse/keyboard#in-gatefold",
+  "slug": "browse/keyboard",
+  "page": "Move around with the keyboard",
+  "section": "Browse and find",
+  "heading": "In Gatefold",
+  "anchor": "in-gatefold",
+  "keywords": "",
+  "keys": "",
+  "text": "With focus on the cover or a navigation button, press Left or Right to move through albums. Home and End take you to the first and last. Press / to search the index, then Enter to jump to the first match."
  },
  {
   "id": "fields/custom-fields",
@@ -1889,7 +1911,7 @@
   "anchor": "shared-with-me",
   "keywords": "",
   "keys": "V cmd command ctrl control K",
-  "text": "Shared with me in the sidebar lists what's shared with you, each with its owner's name, such as Summer 2026 · Mira. A pencil after it means you can edit it. Choose Shared with me itself to see them all, by owner, each marked \"by invitation\" or \"from a link\". A shared folder or list opens with \"View only · Shared by Mira\" at the top, or \"Can edit\" when you can edit it. Choose it to see more about Mira. What you see is always up to date: when Mira adds an album, it shows without reloading. How it looks is up to you. Choose View, or press V, to sort, group, or show covers. Your choices are saved for you on all your devices, and never change Mira's. A shared list opens view-only, with the owner's name at the top. Search finds shared albums, folders and lists too: press ⌘ K and look under Shared with me. This needs a connection."
+  "text": "Shared with me in the sidebar lists what's shared with you, each with its owner's name, such as Summer 2026 · Mira. A pencil after it means you can edit it. Choose Shared with me itself to see them all, by owner, each marked \"by invitation\" or \"from a link\". A shared folder or list opens with \"View only · Shared by Mira\" at the top, or \"Can edit\" when you can edit it. Choose it to see more about Mira. What you see is always up to date: when Mira adds an album, it shows without reloading. How it looks is up to you. choose Display, or press V, to sort, group, or show covers. Your choices are saved for you on all your devices, and never change Mira's. A shared list opens view-only, with the owner's name at the top. Search finds shared albums, folders and lists too: press ⌘ K and look under Shared with me. This needs a connection."
  },
  {
   "id": "share/shared-with-you#copy-one-into-your-collection",

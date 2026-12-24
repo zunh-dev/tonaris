@@ -9,12 +9,7 @@ import { violations } from "./support/workspace";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-const title = "Your albums, organized your way";
-const sections = [
-  "Paste a link. Tonaris does the typing.",
-  "Made for collections that outgrew the Library tab",
-  "Your collection, in your pocket",
-];
+const title = "Your albums, in one place.";
 
 test("a signed-out visit to the root arrives at the landing page, rendered on the server", async ({
   page,
@@ -25,17 +20,18 @@ test("a signed-out visit to the root arrives at the landing page, rendered on th
   expect(root.headers().location).toBe("/welcome");
 
   const html = await (await request.get("/welcome")).text();
-  expect(html).toMatch(new RegExp(`<h1[^>]*>${title}</h1>`));
-  for (const section of sections) expect(html).toContain(section);
+  expect(html).toContain("Your albums,");
+  expect(html).toContain("in one place.");
+  expect(html).toContain("/art/bluehour-wide.webp");
+  expect(html).toContain("Explore demo");
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  // The sections' headings, in order, among the page's others.
-  await expect(page.getByRole("heading", { level: 2 })).toContainText(sections);
-  // The workspace's picture is one image with a description.
-  await expect(page.getByRole("img", { name: /^The Tonaris workspace/ })).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Choose an album" }).getByRole("button"),
+  ).toHaveCount(10);
   expect(await violations(page, "body")).toEqual([]);
 });
 
@@ -85,6 +81,42 @@ async function inTheApp(page: Page) {
   expect(new URL(page.url()).pathname).not.toMatch(/^\/(welcome|sign-in)/);
 }
 
+test("the public sample follows the selected album and switches between layouts", async ({
+  page,
+}) => {
+  await page.goto("/welcome");
+  await page.getByRole("button", { name: "Paper Suns" }).click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("button", { name: "Saltwater Radio" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("link", { name: "Explore demo", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Saltwater Radio" })).toBeVisible();
+  async function checkLayout(name: string) {
+    const button = page.getByRole("button", { name, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+  }
+  await checkLayout("Grid");
+  await checkLayout("List");
+  await checkLayout("Gatefold");
+  await page.getByRole("button", { name: "Apple Music" }).click();
+  await expect(page.getByRole("status")).toContainText("fictional");
+  await page.getByRole("link", { name: "How it works" }).click();
+  await page.getByRole("button", { name: /^02.*Choose lists/ }).click();
+  await page.getByRole("button", { name: "On repeat" }).click();
+  await expect(page.getByRole("button", { name: "On repeat" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.goto("/welcome?page=features");
+  await page.getByRole("button", { name: "Sharing", exact: true }).first().click();
+  await expect(
+    page.getByRole("heading", { name: "Share one part of your collection." }),
+  ).toBeVisible();
+});
+
 test.describe("signed in", () => {
   test.use({ storageState: creatorState });
 
@@ -93,19 +125,17 @@ test.describe("signed in", () => {
   }) => {
     // The server's page is everyone's: Sign in, whoever asks.
     const html = await (await page.request.get("/welcome")).text();
-    expect(html).toContain(">Sign in</a>");
+    expect(html).toContain('href="/sign-in"');
     expect(html).not.toContain("Open Tonaris");
 
     await page.goto("/welcome");
-    // The header's, the hero's and the close's.
-    await expect(page.getByRole("link", { name: "Open Tonaris" })).toHaveCount(3);
+    // Both entry links follow the hydrated session.
+    await expect(page.getByRole("link", { name: "Open Tonaris" })).toHaveCount(2);
     await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
-    await expect(
-      page.getByText("You're signed in, so your collection is one click away."),
-    ).toBeVisible();
+    await expect(page.getByText("You’re signed in. Your collection is ready.")).toBeVisible();
     expect(await violations(page, "body")).toEqual([]);
 
-    await page.getByRole("main").getByRole("link", { name: "Open Tonaris" }).first().click();
+    await page.getByRole("banner").getByRole("link", { name: "Open Tonaris" }).first().click();
     await inTheApp(page);
   });
 

@@ -12,6 +12,7 @@ import {
   directionOptions,
   folderSortOptions,
   groupingOptions,
+  albumLayoutOptions,
   layoutOptions,
   listSortOptions,
 } from "@/features/collection/view-options";
@@ -52,6 +53,10 @@ export function PreferencesSettings() {
   const { defaults, ready, set } = useAccountDefaults();
   return (
     <div {...pageScroll("view")} className="flex max-w-2xl flex-col gap-8 overflow-y-auto p-6">
+      <p className="max-w-sm text-fg-secondary">
+        These defaults apply until you choose a different view for a folder or list. Choose Display
+        and then Use account defaults to reset it.
+      </p>
       <section aria-labelledby="list-defaults" className="flex max-w-sm flex-col gap-3">
         <h2 id="list-defaults" className="text-title text-fg-primary">
           Lists and Unsorted
@@ -93,10 +98,12 @@ export function PreferencesSettings() {
           {(_, id) => (
             <SegmentedControl
               aria-labelledby={id}
-              options={layoutOptions}
-              value={defaults.layout}
+              options={albumLayoutOptions}
+              value={defaults.gatefold ? "gatefold" : defaults.layout}
               disabled={!ready}
-              onValueChange={(layout) => set({ layout })}
+              onValueChange={(layout) =>
+                set(layout === "gatefold" ? { gatefold: true } : { layout, gatefold: false })
+              }
             />
           )}
         </Field>

@@ -10,13 +10,13 @@ export function PageTabs({ label, pages }: { label: string; pages: readonly Page
     <nav
       data-page-chrome
       aria-label={label}
-      className="flex shrink-0 gap-4 overflow-x-auto border-b border-subtle px-6"
+      className="flex shrink-0 gap-4 overflow-x-auto border-b border-subtle px-6 max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-0 max-md:px-4"
     >
       {pages.map((page) => (
         <Link
           key={page.to}
           to={page.to}
-          className="-mb-px flex h-9 items-center border-b-2 border-transparent text-fg-secondary focus-ring-flush outline-none hover:text-fg-primary aria-[current=page]:border-accent-solid aria-[current=page]:text-fg-primary"
+          className="-mb-px flex h-9 items-center border-b-2 border-transparent text-fg-secondary focus-ring-flush outline-none hover:text-fg-primary aria-[current=page]:border-accent-solid aria-[current=page]:text-fg-primary max-md:h-11"
         >
           {page.label}
         </Link>

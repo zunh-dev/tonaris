@@ -53,7 +53,8 @@ export function usePresentation(
         presentation.sortMode === fromDefaults.sortMode &&
         presentation.sortDir === fromDefaults.sortDir &&
         presentation.grouped === fromDefaults.grouped &&
-        presentation.layout === fromDefaults.layout,
+        presentation.layout === fromDefaults.layout &&
+        Boolean(presentation.gatefold) === Boolean(fromDefaults.gatefold),
 
       choose: (change) => {
         if (!client) return;
@@ -63,7 +64,11 @@ export function usePresentation(
           next.sortDir = change.sortDir ?? presentation.sortDir;
         }
         if (change.grouped !== undefined) next.grouped = change.grouped;
-        if (change.layout !== undefined) next.layout = change.layout;
+        if (change.layout !== undefined) {
+          next.layout = change.layout;
+          if (kind === "albums") next.gatefold = null;
+        }
+        if (change.gatefold !== undefined) next.gatefold = change.gatefold;
         sent(setViewChoice(client.views, viewKey, next));
       },
 

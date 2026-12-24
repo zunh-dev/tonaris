@@ -120,6 +120,10 @@ describe("a change's base (TS-21)", () => {
       sortDir: null,
       grouped: null,
       layout: null,
+      gatefold: null,
+      headerAlbumId: null,
+      headerQuiet: null,
+      headerPosition: null,
     });
 
     // Someone who neither owns nor edits it.

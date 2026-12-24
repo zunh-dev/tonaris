@@ -120,33 +120,33 @@ describe("DS-14 contrast targets", () => {
 
 describe("semantic tokens", () => {
   // DS-12, with border.strong, accent.fill and fg.on-accent as tuned against DS-14 on 18 October 2026, and the
-  // neutrals tinted toward the accent in TON-167.
+  // graphite scale and pale controls from #630.
   const expected: Record<string, string> = {
-    "bg-app": "0.16 0.021 274",
-    "bg-panel": "0.19 0.023 274",
-    "bg-raised": "0.22 0.026 274",
-    "bg-hover": "0.24 0.028 274",
-    "bg-selected": "0.28 0.05 276",
-    "bg-frosted": "0.22 0.026 274 / 0.94",
+    "bg-app": "0.174 0.003 285",
+    "bg-panel": "0.207 0.003 285",
+    "bg-raised": "0.242 0.004 285",
+    "bg-hover": "0.275 0.004 285",
+    "bg-selected": "0.295 0.006 285",
+    "bg-frosted": "0.242 0.004 285 / 0.94",
     "bg-field": "1 0 0 / 0.05",
-    "bg-on-artwork": "0.14 0.02 274 / 0.75",
-    "border-subtle": "0.26 0.026 274",
-    "border-strong": "0.53 0.03 274",
+    "bg-on-artwork": "0.14 0.003 285 / 0.75",
+    "border-subtle": "0.309 0.004 285",
+    "border-strong": "0.565 0.006 285",
     "border-artwork": "1 0 0 / 0.11",
-    "fg-primary": "0.955 0.008 274",
-    "fg-secondary": "0.77 0.02 274",
-    "fg-tertiary": "0.65 0.026 274",
-    "fg-disabled": "0.47 0.024 274",
-    "fg-on-accent": "0.98 0 0",
+    "fg-primary": "0.963 0.004 85",
+    "fg-secondary": "0.824 0.006 285",
+    "fg-tertiary": "0.71 0.007 285",
+    "fg-disabled": "0.47 0.005 285",
+    "fg-on-accent": "0.174 0.003 285",
     "fg-on-artwork": "0.98 0 0",
-    "accent-solid": "0.66 0.17 275",
-    "accent-fill": "0.54 0.17 275",
-    "accent-soft": "0.66 0.17 275 / 0.12",
+    "accent-solid": "0.87 0.018 268",
+    "accent-fill": "0.925 0.006 85",
+    "accent-soft": "0.87 0.018 268 / 0.12",
     "status-success": "0.72 0.15 155",
     "status-warning": "0.8 0.14 80",
     "status-danger": "0.66 0.19 25",
     "status-info": "0.72 0.11 240",
-    focus: "0.66 0.17 275",
+    focus: "0.87 0.018 268",
   };
 
   test("have the design spec's values", () => {
