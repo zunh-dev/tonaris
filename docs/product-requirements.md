@@ -610,7 +610,8 @@ Adding an album the owner already has reuses the owner's record (FR-02.9) withou
 
 1. a complete structured data file in a documented, versioned, self-describing format that programs and AI tools can parse exactly;
 2. a human-readable rendering of the same collection: the folder and list tree with each album's information;
-3. a short guide explaining the files, fields, and value conventions.
+3. a short guide explaining the files, fields, and value conventions;
+4. a self-contained viewer for browsing folders and lists, searching albums and reading their metadata offline, without a sign-in or network requests.
 
 The concrete formats are defined in the tech spec.
 
@@ -1154,6 +1155,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#663).** Added an offline collection viewer to the download (FR-08.2).
 
 **25 December 2026 (#662).** Added optional review of edits proposed by an AI agent (FR-10.10).
 

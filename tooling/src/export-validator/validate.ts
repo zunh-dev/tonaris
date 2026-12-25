@@ -1,5 +1,5 @@
 // The export validator (AC-41, TS-121): checks a Tonaris export archive the way a program receiving it would.
-// - The archive holds exactly the four files.
+// - The archive holds exactly the five files.
 // - `tonaris-export.json` passes the archive's own JSON Schema (2020-12), which allows no key it doesn't name, and
 //   that schema is the format's current one.
 // - Each album appears once, and every reference resolves: list entries, parents, fields and options, views and
@@ -13,6 +13,7 @@ import { strFromU8, unzipSync } from "fflate";
 
 import {
   exportFileNames,
+  renderViewer,
   exportFormatVersion,
   exportJsonSchema,
   exportSchema,
@@ -60,6 +61,8 @@ export function validateArchive(zip: Uint8Array): string[] {
   )
     problems.push(`tonaris-export.schema.json isn't format ${exportFormatVersion}'s schema.`);
   problems.push(...invariants(exported), ...excludedIn(data));
+  if (text("collection.html") !== renderViewer(exported))
+    problems.push("collection.html does not match the export.");
   if (text("collection.md").trim() === "") problems.push("collection.md is empty.");
   if (!text("README.md").includes(`(${exported.formatVersion})`))
     problems.push("README.md doesn't name the format's version.");

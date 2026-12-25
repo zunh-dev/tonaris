@@ -32,6 +32,18 @@ function tampered(
 }
 
 describe("validateArchive", () => {
+  test("a modified viewer fails even when the JSON is unchanged", () => {
+    expect(
+      validateArchive(
+        tampered(
+          () => {},
+          (files) => {
+            files["collection.html"] = "<html></html>";
+          },
+        ),
+      ),
+    ).toContain("collection.html does not match the export.");
+  });
   test("the seeded archive is valid", () => {
     expect(validateArchive(seededArchive())).toEqual([]);
   });

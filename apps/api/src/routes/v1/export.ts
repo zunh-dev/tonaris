@@ -1,6 +1,6 @@
 // The data export (FR-08.1, FR-08.5, FR-08.6; TS-80): `GET /v1/export` reads the signed-in owner's collection in one
 // read-only snapshot, builds `tonaris-export.json` with the provider policy applied (TS-15), and streams a ZIP of it,
-// its JSON Schema, `collection.md` and `README.md`. App-only: /v1 refuses MCP tokens (TS-62). Five exports an hour per
+// its JSON Schema, `collection.md`, `collection.html` and `README.md`. App-only: /v1 refuses MCP tokens (TS-62). Five exports an hour per
 // account (TS-18), counted in memory as the API runs as one instance (TS-104); a failed build counts nothing, so it
 // can be retried. Exporting never writes.
 
@@ -56,7 +56,7 @@ export function exportRoutes(
       detail: {
         summary: "Download your data",
         // The format and the hourly limit come from the domain, so the contract can't name stale ones (DRIFT-012).
-        description: `The signed-in owner's whole collection as a ZIP (FR-08, TS-80): \`tonaris-export.json\` (format ${exportFormatVersion}), \`tonaris-export.schema.json\`, \`collection.md\` and \`README.md\`, read in one consistent snapshot. Unsorted and Trash are included; sharing, Shared with me and the account's profile are not. ${maxExportsPerHour} exports an hour; over that, \`429\` with \`Retry-After\`.`,
+        description: `The signed-in owner's whole collection as a ZIP (FR-08, TS-80): \`tonaris-export.json\` (format ${exportFormatVersion}), \`tonaris-export.schema.json\`, \`collection.md\`, \`collection.html\` and \`README.md\`, read in one consistent snapshot. Unsorted and Trash are included; sharing, Shared with me and the account's profile are not. ${maxExportsPerHour} exports an hour; over that, \`429\` with \`Retry-After\`.`,
         tags: ["export"],
         operationId: "exportData",
         responses: {

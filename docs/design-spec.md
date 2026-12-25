@@ -2055,7 +2055,8 @@ Invalid, revoked, expired, already-used, or paused invitations each get one plai
 - **In the installed app's window:** "You're using Tonaris as an installed app."
 
 **DS-96 Data export** (Settings → Data). *(FR-08.1–FR-08.6)*
-- **Explanation:** "A ZIP with a JSON file (complete, for programs and AI tools), a Markdown file (readable outline of your collection) and a README."
+- **Explanation:** "The ZIP includes an offline viewer, a Markdown outline, JSON data with its schema and a README."
+- **Offline viewer** (`collection.html`). Show the export date, search and navigation for folders, lists, All albums, Unsorted and Trash. Open an album to read its metadata and descriptions. Show addresses as text. Use a single column on small screens.
 - **Included / not included:** a short two-column list (FR-08.3, FR-08.4).
 - **The "Download your data" button** has three states:
   - **Preparing:** indeterminate progress and "Preparing your export…", which can be navigated away from; the state persists in Activity.

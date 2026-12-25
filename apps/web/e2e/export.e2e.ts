@@ -2,19 +2,33 @@
 // what's in the archive and what isn't, and the button downloads a dated ZIP, then offers it again; the
 // account-deletion dialog offers the same download first.
 
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+
+import { unzipSync } from "fflate";
 
 import { accounts } from "./support/accounts";
 import { signIn } from "./support/sign-in";
 import { expect, test } from "./support/test";
-import { added, album, live, violations } from "./support/workspace";
+import { added, album, live, created, violations } from "./support/workspace";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test("Settings → Data downloads the archive, then offers it again", async ({ page }) => {
+test("Settings → Data downloads the archive, then offers it again", async ({
+  page,
+  browser,
+}, testInfo) => {
   await signIn(page, accounts.exporter);
   await live(page);
-  await added(page, [album("Dopesmoker", { artistCredit: "Sleep", originalYear: 1999 })]);
+  const group = await created(page, "Drone");
+  const hostile =
+    '</script><img src="https://invalid.example/image"><script>document.title="changed"</script>';
+  await added(
+    page,
+    [album("Dopesmoker", { artistCredit: "Sleep", originalYear: 1999 }), album(hostile)],
+    group.id,
+  );
+  await added(page, [album("Unfiled")]);
 
   await page.goto("/settings/data");
   const section = page.getByRole("region", { name: "Download your data" });
@@ -32,10 +46,40 @@ test("Settings → Data downloads the archive, then offers it again", async ({ p
     "tonaris-export.json",
     "tonaris-export.schema.json",
     "collection.md",
+    "collection.html",
     "README.md",
   ])
     expect(bytes.includes(name)).toBe(true);
 
+  const file = testInfo.outputPath("collection.html");
+  const viewer = unzipSync(bytes)["collection.html"];
+  if (!viewer) throw new Error("Missing viewer");
+  await writeFile(file, viewer);
+  const offline = await browser.newContext({
+    offline: true,
+    viewport: { width: 360, height: 720 },
+  });
+  try {
+    const copy = await offline.newPage();
+    const requests: string[] = [];
+    copy.on("request", (request) => {
+      if (!request.url().startsWith("file:")) requests.push(request.url());
+    });
+    await copy.goto(pathToFileURL(file).href);
+    await copy.getByRole("button", { name: "List · Drone" }).click();
+    await expect(copy.getByText(hostile)).toBeVisible();
+    await expect(copy.locator("img")).toHaveCount(0);
+    await copy.getByRole("searchbox").fill("sleep");
+    await copy.getByText("Dopesmoker").click();
+    await expect(copy.getByText("Release type")).toBeVisible();
+    await expect(copy.getByText(hostile)).toHaveCount(0);
+    await copy.getByRole("button", { name: "Unsorted" }).click();
+    await expect(copy.getByText("Unfiled")).toBeVisible();
+    await expect(copy).toHaveTitle("Collection · Tonaris");
+    expect(requests).toEqual([]);
+  } finally {
+    await offline.close();
+  }
   const again = section.getByRole("button", { name: "Download again" });
   await expect(again).toBeVisible();
   const repeated = page.waitForEvent("download");
