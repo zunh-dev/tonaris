@@ -10,7 +10,7 @@ The frame of the Tonaris web app: the desktop workspace layout, the route map, a
 Signed-in workspace pages SHALL use the three-pane layout of DS-30:
 - a sidebar, 240px wide by default, resizable and hideable;
 - a flexible main view;
-- an inspector that reserves space for a list in Edit mode from 1100 px wide (FR-04.4) and otherwise opens on demand.
+- an inspector that reserves space for an editable list in View and Edit from 1100 px wide (FR-04.4) and otherwise opens on demand.
 
 Each pane is a labelled landmark, so screen-reader users can move between them (Q-02).
 
@@ -25,6 +25,10 @@ Each pane is a labelled landmark, so screen-reader users can move between them (
 #### Scenario: An album opens in an editable list
 - **WHEN** an editor opens and closes an album in a wide list
 - **THEN** the same column shows List again without moving or resizing the grid
+
+#### Scenario: An album opens in View
+- **WHEN** a person opens and closes an album while viewing a list at least 1100 px wide
+- **THEN** the list keeps its width, the same albums remain in each row and the panel returns to List
 
 ### Requirement: Workspace routes render only in the browser
 Signed-in workspace routes (DS-32: `/c`, `/f/…`, `/l/…`, `/unsorted`, `/trash`, `/shared`, `/invitations`, `/settings/…`, `/admin/…`) SHALL NOT be rendered on the server (TS-03): the server sends the document shell and the browser renders the page, so the collection loads once per session from the client store rather than twice.
