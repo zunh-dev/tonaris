@@ -4,15 +4,16 @@
 // goes up to it, Home and End to the first and last rows; Tab leaves it.
 
 import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, House } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
 import { cn } from "@tonaris/ui/lib/utils";
 
-import { sectionDot, sectionsWithPages } from "./pages";
+import { sectionsWithPages, sectionText } from "./pages";
+import { sectionIcons } from "./section-icons";
 
 const rowClass =
-  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-base text-fg-secondary hover:bg-hover hover:text-fg-primary focus-ring-inset";
+  "flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-[0.875rem] text-fg-secondary hover:bg-hover hover:text-fg-primary focus-ring-inset";
 
 /** The rows in the contents, in the order they show. */
 const rowsOf = (nav: HTMLElement) => [...nav.querySelectorAll<HTMLElement>("[data-help-row]")];
@@ -68,7 +69,7 @@ export function HelpNav({ current, onNavigate }: { current?: string; onNavigate?
   const sections = sectionsWithPages();
   const currentSection = sections.find(({ pages }) => pages.some((page) => page.slug === current));
   const [open, setOpen] = useState<ReadonlySet<string>>(
-    () => new Set(currentSection ? [currentSection.section.id] : []),
+    () => new Set([currentSection?.section.id ?? "start-here"]),
   );
   const toggle = (id: string) =>
     setOpen((was) => {
@@ -92,11 +93,12 @@ export function HelpNav({ current, onNavigate }: { current?: string; onNavigate?
             activeProps={{ "aria-current": "page", className: "bg-selected text-fg-primary" }}
             onClick={onNavigate}
           >
-            Help home
+            <House aria-hidden className="size-4" strokeWidth={1.6} /> Help home
           </Link>
         </li>
         {sections.map(({ section, pages }) => {
           const expanded = open.has(section.id);
+          const Icon = sectionIcons[section.icon];
           return (
             <li key={section.id} data-help-section>
               <button
@@ -106,19 +108,20 @@ export function HelpNav({ current, onNavigate }: { current?: string; onNavigate?
                 className={cn(rowClass, expanded && "text-fg-primary")}
                 onClick={() => toggle(section.id)}
               >
+                <Icon
+                  aria-hidden
+                  strokeWidth={1.6}
+                  className={cn("size-4 shrink-0", sectionText[section.color])}
+                />
+                {section.title}
                 <ChevronRight
                   aria-hidden
                   strokeWidth={1.5}
                   className={cn(
-                    "size-3.5 shrink-0 text-fg-tertiary transition-transform",
+                    "ml-auto size-3.5 shrink-0 text-fg-tertiary motion-safe:transition-transform",
                     expanded && "rotate-90",
                   )}
                 />
-                <span
-                  aria-hidden
-                  className={cn("size-2 shrink-0 rounded-[2px]", sectionDot[section.color])}
-                />
-                {section.title}
               </button>
               {expanded && (
                 <ul className="mt-0.5 mb-1.5 ml-[15px] flex flex-col gap-0.5 border-l border-subtle pl-2">

@@ -169,7 +169,7 @@ export function HelpSearchPage({
   answer: HelpSearchAnswer | undefined;
 }) {
   return (
-    <HelpFrame contents={false}>
+    <HelpFrame>
       <div className="mx-auto flex max-w-[45rem] flex-col gap-8">
         <SearchForm query={query} />
         {answer === undefined ? (

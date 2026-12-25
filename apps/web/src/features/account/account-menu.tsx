@@ -42,6 +42,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@tonaris/ui/components/dropdown-menu";
 import { cn } from "@tonaris/ui/lib/utils";
@@ -139,6 +140,7 @@ export function AccountMenu({
               Admin
             </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
           {!compact && (
             <DropdownMenuItem onClick={openShortcuts}>
               <Keyboard strokeWidth={1.5} aria-hidden />
@@ -156,6 +158,7 @@ export function AccountMenu({
               Feedback and ideas
             </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
           {/* Always at hand, as YouTube's policies ask (TON-131); each opens in a new tab, leaving the workspace be. */}
           <DropdownMenuItem onClick={() => window.open("/terms", "_blank", "noopener")}>
             <FileText strokeWidth={1.5} aria-hidden />
@@ -165,6 +168,7 @@ export function AccountMenu({
             <FileText strokeWidth={1.5} aria-hidden />
             Privacy notice
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => void chooseSignOut()}>
             <LogOut strokeWidth={1.5} aria-hidden />
             Sign out

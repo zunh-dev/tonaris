@@ -1,0 +1,561 @@
+/* A bounded, read-only workspace. Selecting an album replaces the contents of the right column. */
+.sample {
+  display: grid;
+  grid-template-columns: minmax(192px, 18%) minmax(0, 1fr) minmax(234px, 21%);
+  grid-template-rows: 100%;
+  height: clamp(580px, 51vw, 650px);
+  position: relative;
+  border-radius: 17px;
+  border: 1px solid var(--border-artwork);
+  background: var(--bg-panel);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.45;
+  box-shadow:
+    0 30px 70px var(--shadow-color),
+    0 0 0 6px var(--bg-field);
+  scroll-margin: 16px;
+  isolation: isolate;
+}
+.sample:before {
+  content: "";
+  position: absolute;
+  inset: 5% 0 0 40%;
+  z-index: -1;
+  box-shadow: 0 0 120px 25px color-mix(in oklab, var(--folder-blue) 17%, transparent);
+  pointer-events: none;
+}
+.sample > * {
+  min-width: 0;
+  background: var(--bg-panel);
+}
+.sample .art {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 5px;
+  box-shadow: var(--shadow-artwork);
+}
+.sample svg.lucide {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.65;
+  flex: none;
+}
+.sample :is(p, h2, h3, h4, dl, dd) {
+  margin: 0;
+}
+.sample :is(button, summary) {
+  border-radius: 5px;
+  transition:
+    background-color 0.14s var(--ease-enter),
+    color 0.14s;
+}
+.sample :is(button, summary):hover {
+  background: var(--bg-hover);
+}
+.sample [aria-pressed="true"] {
+  background: var(--bg-selected);
+}
+.sample
+  :is(
+    button,
+    summary,
+    .sample-owner,
+    .sample-tools,
+    .sample-tools label,
+    .sample-tools > fieldset,
+    .sample-info h3,
+    .sample-landscape span,
+    .sample-landscape p
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.sample :is(.sample-tree, .sample-scroll, .sample-info) {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.sample-tree {
+  border-right: var(--line);
+  border-radius: 16px 0 0 16px;
+  padding: 17px 9px;
+  background: var(--bg-app);
+  color: var(--fg-secondary);
+}
+.sample-tree > span {
+  padding-left: 9px;
+}
+.sample-owner {
+  padding: 14px 9px;
+  border-bottom: var(--line);
+}
+.sample-owner span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-solid);
+}
+.sample-tree p {
+  font-size: 12px;
+  margin: 12px 9px 5px;
+  color: var(--fg-tertiary);
+}
+.sample-tree :is(button, summary) {
+  width: 100%;
+  height: clamp(29px, 2.52vw, 33px);
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.sample-tree summary::-webkit-details-marker {
+  display: none;
+}
+.sample-tree summary {
+  color: var(--fg-primary);
+  font-weight: 500;
+  gap: 6px;
+}
+.sample-tree details[open] summary svg:first-child {
+  transform: rotate(90deg);
+}
+.sample-tree details > div {
+  border-left: var(--line);
+  margin-left: 15px;
+  padding-left: 9px;
+}
+.sample-tree button span {
+  color: var(--fg-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sample-tree button[aria-pressed="true"] span {
+  font-weight: 560;
+  color: var(--fg-primary);
+}
+.sample-tree small {
+  margin-left: auto;
+  color: var(--fg-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sample-picker {
+  display: none;
+}
+.sample-main {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.sample-landscape {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  flex: none;
+  height: clamp(124px, 20cqw, 157px);
+  padding: 14px 20px 16px;
+  background: var(--bg-app);
+  color: var(--fg-on-artwork);
+  font-size: 12px;
+  border-bottom: var(--line);
+}
+.sample-landscape img,
+.sample-landscape:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+}
+.sample-landscape:after {
+  content: "";
+  background: linear-gradient(
+    95deg,
+    var(--bg-app),
+    color-mix(in srgb, var(--bg-app) 83%, transparent) 32%,
+    transparent 93%
+  );
+}
+.sample-landscape h2,
+.sample-gate h3 {
+  font: 400 clamp(35px, 8cqw, 60px)/1.14 var(--font-display);
+  letter-spacing: -0.05em;
+}
+.sample-landscape h2 {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+.sample-landscape i {
+  height: 1px;
+  background: currentColor;
+  width: 19px;
+  opacity: 0.65;
+}
+.sample-tools {
+  padding: 10px 16px;
+  font-size: 12px;
+  color: var(--fg-secondary);
+}
+.sample-tools label {
+  flex: 1;
+  min-width: 0;
+  padding: 0 5px;
+}
+.sample-tools input {
+  min-width: 0;
+  width: min(100%, 165px);
+  padding: 6px 0;
+  color: var(--fg-primary);
+}
+.sample-tools input::placeholder {
+  color: var(--fg-secondary);
+}
+.sample-tools > fieldset {
+  padding: 2px;
+  gap: 1px;
+  border-radius: 8px;
+  border: var(--line);
+}
+.sample-tools button {
+  height: 27px;
+  padding: 0 8px;
+  gap: 5px;
+}
+.sample-tools button[aria-pressed="true"] {
+  color: var(--fg-primary);
+}
+.sample-scroll {
+  padding: 10px 19px 24px;
+  flex: 1;
+}
+.sample-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 20px 14px;
+}
+.sample .sample-grid button {
+  display: block;
+  min-width: 0;
+  align-self: start;
+  margin: -5px;
+  padding: 5px;
+}
+.sample :is(.sample-grid, .sample-rows) :is(span, b, small) {
+  display: block;
+  font-size: 12px;
+  color: var(--fg-secondary);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sample :is(.sample-grid, .sample-rows) b {
+  font-size: 13px;
+  color: var(--fg-primary);
+  font-weight: 540;
+}
+.sample-grid b {
+  margin: 10px 0 3px;
+}
+.sample :is(.sample-grid, .sample-rows) small {
+  color: var(--fg-tertiary);
+  font-size: 11.5px;
+}
+.sample-grid button[aria-pressed="true"]:not(:focus-visible) img,
+.sample-gate [aria-pressed="true"] img {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+.sample .sample-rows button {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-rows: 1fr 1fr;
+  width: 100%;
+  padding: 7px;
+  gap: 0 12px;
+  border-top: var(--line);
+}
+.sample-rows img {
+  grid-row: span 2;
+}
+.sample-rows small {
+  grid-column: 3;
+  grid-row: 1/3;
+}
+.sample-main[data-layout="Gatefold"] .sample-landscape {
+  height: auto;
+  padding: 12px 20px;
+}
+.sample-main[data-layout="Gatefold"] .sample-landscape :is(span, p, img),
+.sample-main[data-layout="Gatefold"] .sample-landscape:after {
+  display: none;
+}
+.sample-main[data-layout="Gatefold"] .sample-landscape h2 {
+  font: 550 16px/1.35 var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.sample-main[data-layout="Gatefold"] .sample-scroll {
+  position: relative;
+  isolation: isolate;
+}
+.sample-wash {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+}
+.sample-wash .art {
+  filter: blur(40px);
+  opacity: 0.2;
+  transform: scale(1.3);
+}
+.sample-gate > :where(div:not(.sample-wash), fieldset) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5%;
+  padding: 14px 0;
+}
+.sample-gate > div:not(.sample-wash) > .art {
+  width: min(45%, 284px);
+}
+.sample-gate > div > div {
+  width: 45%;
+}
+.sample-gate h3 {
+  font-size: clamp(22px, 5.5cqw, 44px);
+  margin: 7px 0;
+}
+.sample-gate > div > div > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 16px;
+}
+.sample-gate button {
+  padding: 7px;
+}
+.sample-gate fieldset {
+  flex-wrap: wrap;
+  gap: 12px 10px;
+}
+.sample-gate fieldset button {
+  width: 42px;
+  padding: 1px;
+}
+.sample-info,
+.sample-inspector {
+  border-radius: 0 16px 16px 0;
+}
+.sample-inspector:focus-visible {
+  outline-offset: -3px;
+}
+.sample-info {
+  height: 100%;
+  padding: 0 17px;
+  border-left: var(--line);
+  color: var(--fg-secondary);
+}
+.sample-info h3 {
+  height: 50px;
+  color: var(--fg-primary);
+  font-weight: 550;
+}
+.sample-info > div,
+.sample-info dl {
+  padding: 18px 0;
+  border-top: var(--line);
+}
+.sample-info :is(strong, b, h4) {
+  color: var(--fg-primary);
+  font-weight: 550;
+  display: block;
+}
+.sample-info p {
+  margin-top: 5px;
+}
+.sample-info dl,
+.sample-bars {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 4px;
+  font-size: 12px;
+}
+.sample-info dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+.sample-info dd {
+  font: 400 23px/1.35 var(--font-display);
+  letter-spacing: -0.045em;
+  color: var(--fg-primary);
+}
+.sample-bars {
+  margin: 16px 0 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.sample-bars div {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  flex: 1;
+}
+.sample-bars svg {
+  color: var(--accent-solid);
+}
+.sample-info button {
+  width: 100%;
+  padding: 5px;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.sample-info button .art {
+  width: 37px;
+}
+.sample-info button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sample-info button svg:last-child {
+  margin-left: auto;
+}
+.sample-info h3 button {
+  margin: 0 0 0 auto;
+  width: 32px;
+  height: 32px;
+  justify-content: center;
+}
+.sample-info h3 button svg:last-child {
+  margin: 0;
+}
+.sample-detail .art {
+  width: min(145px, 75%);
+  margin-bottom: 14px;
+}
+.sample-detail h4 {
+  font-size: 16px;
+}
+@container (max-width:550px) {
+  .sample-tools button span {
+    display: none;
+  }
+  .sample-tools button {
+    width: 32px;
+    justify-content: center;
+  }
+  .sample-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width:420px) {
+  .sample-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sample-scroll {
+    padding: 7px 12px 20px;
+  }
+  .sample-tools {
+    gap: 4px;
+    padding: 8px;
+  }
+  .sample-tools input {
+    font-size: 16px;
+  }
+  .sample-tools button {
+    width: 29px;
+    height: 34px;
+  }
+  .sample-landscape {
+    padding: 13px;
+  }
+  .sample-gate fieldset button {
+    width: 32px;
+  }
+}
+@media (max-width: 1020px) {
+  .sample {
+    grid-template-columns: 196px minmax(0, 1fr);
+  }
+  .sample-main {
+    border-radius: 0 16px 16px 0;
+    overflow: hidden;
+  }
+  .sample-stats {
+    display: none;
+  }
+  .sample-inspector {
+    grid-area: 1/2;
+  }
+  .sample:has(.sample-inspector) .sample-main {
+    visibility: hidden;
+    grid-area: 1/2;
+  }
+  .sample-detail .art {
+    width: 144px;
+  }
+}
+@media (max-width: 700px) {
+  .sample {
+    grid-template-columns: 100%;
+    grid-template-rows: 46px minmax(0, 1fr);
+    height: clamp(490px, 72dvh, 610px);
+    box-shadow: 0 0 0 4px var(--bg-field);
+  }
+  .sample-tree {
+    display: none;
+  }
+  .sample-picker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 16px 16px 0 0;
+    padding: 0 14px;
+    border-bottom: var(--line);
+  }
+  .sample-picker select {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    font-size: 16px;
+    color: var(--fg-primary);
+    background: var(--bg-panel);
+  }
+  .sample-inspector,
+  .sample:has(.sample-inspector) .sample-main {
+    grid-area: 2/1;
+  }
+  .sample-info,
+  .sample-main,
+  .sample-inspector {
+    border-radius: 0 0 16px 16px;
+    border: 0;
+  }
+  .sample-info h3 button {
+    height: 42px;
+    width: 42px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sample-main .sample-scroll,
+  .sample-info {
+    animation: sample-reveal 170ms var(--ease-enter);
+  }
+  @keyframes sample-reveal {
+    from {
+      opacity: 0.5;
+    }
+  }
+}

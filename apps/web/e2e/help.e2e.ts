@@ -46,7 +46,17 @@ test("the home leads to a page, whose contents, On this page and Next work", asy
   await expect(page.getByRole("heading", { level: 1, name: "Tonaris Help" })).toBeVisible();
   expect(await violations(page, "body")).toEqual([]);
 
+  const homeNav = page.getByRole("navigation", { name: "Help" });
+  await expect(homeNav.getByRole("link", { name: "Help home" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(homeNav.getByRole("button", { name: "Start here" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
   await page
+    .getByRole("region", { name: "New here?" })
     .getByRole("link", { name: /^Your first ten minutes/ })
     .first()
     .click();

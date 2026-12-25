@@ -1,311 +1,428 @@
+import { useHydrated } from "@tanstack/react-router";
 import {
-  ArrowRight,
-  ChevronDown,
+  ArrowDownWideNarrow,
   ChevronLeft,
   ChevronRight,
   Folder,
   GalleryHorizontalEnd,
   LayoutGrid,
   ListMusic,
+  Moon,
   Rows3,
+  Search,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type { LandingAlbum } from "./albums";
-import { Cover, SampleLinks, Sky, shelves } from "./samples";
+import { Wordmark } from "@tonaris/ui/components/logo";
 
-type Selector = {
-  items: readonly LandingAlbum[];
-  chosen: LandingAlbum;
-  select: (album: LandingAlbum) => void;
-};
-const digits = (n: number) => String(n).padStart(2, "0");
-function shift({ items, chosen, select }: Selector, delta: number) {
-  const item = items[(items.indexOf(chosen) + delta + items.length) % items.length];
-  if (item) select(item);
-}
-export function AlbumRail(props: Selector) {
-  const { items, chosen, select } = props;
-  useEffect(() => {
-    function key(event: KeyboardEvent) {
-      if (
-        event.defaultPrevented ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        document.querySelector("dialog[open]")
-      )
-        return;
-      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        event.preventDefault();
-        shift(props, event.key === "ArrowLeft" ? -1 : 1);
-      }
-    }
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [props]);
+import { albums, lateNight, lists, thumbnail, type LandingAlbum, type SampleList } from "./albums";
+import { Cover } from "./samples";
+
+const folders = [
+  { name: "Moods", icon: Moon, color: "text-folder-amber" },
+  { name: "Genres", icon: Folder, color: "text-folder-blue" },
+  { name: "Decades", icon: Folder, color: "text-folder-teal" },
+];
+const layouts = { Grid: LayoutGrid, Rows: Rows3, Gatefold: GalleryHorizontalEnd };
+type Browse = { list: SampleList; choose: (next: SampleList) => void };
+
+function Library({ list, choose }: Browse) {
+  const ready = useHydrated();
   return (
     <>
-      <fieldset className="albums" aria-label="Choose an album" data-count={items.length}>
-        {items.map((album) => (
+      <div className="sample-tree">
+        <Wordmark />
+        <div className="sample-owner">
+          <span>R</span>Robin’s collection
+        </div>
+        <p>Collection</p>
+        {folders.map(({ name, icon: Icon, color }) => (
+          <details open key={name}>
+            <summary>
+              <ChevronRight aria-hidden />
+              <Icon className={color} aria-hidden />
+              {name}
+            </summary>
+            <div>
+              {lists
+                .filter((item) => item.folder === name)
+                .map((item) => (
+                  <button
+                    type="button"
+                    className={color}
+                    disabled={!ready}
+                    key={item.name}
+                    aria-pressed={list === item}
+                    onClick={() => choose(item)}
+                  >
+                    <ListMusic aria-hidden />
+                    <span>{item.name}</span>
+                    <small>{item.items.length}</small>
+                  </button>
+                ))}
+            </div>
+          </details>
+        ))}
+      </div>
+      <label className="sample-picker">
+        <ListMusic aria-hidden />
+        <span className="sr-only">Sample list</span>
+        <select
+          disabled={!ready}
+          value={list.name}
+          onChange={(event) =>
+            choose(lists.find((item) => item.name === event.target.value) ?? lateNight)
+          }
+        >
+          {folders.map(({ name }) => (
+            <optgroup label={name} key={name}>
+              {lists
+                .filter((item) => item.folder === name)
+                .map((item) => (
+                  <option key={item.name}>{item.name}</option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}
+
+function ListDetails({
+  list,
+  select,
+}: {
+  list: SampleList;
+  select: (a: LandingAlbum, trigger: HTMLButtonElement) => void;
+}) {
+  const { total, live, years, decades } = list.summary;
+  const peak = Math.max(...decades.map((d) => d.count));
+  return (
+    <div className="sample-info sample-stats">
+      <h3>
+        <ListMusic aria-hidden /> List
+      </h3>
+      <div>
+        <strong>{list.name}</strong>
+        <p>{list.description}</p>
+      </div>
+      <dl>
+        <div>
+          <dt>Albums</dt>
+          <dd>{total}</dd>
+        </div>
+        <div>
+          <dt>Live</dt>
+          <dd>{live}</dd>
+        </div>
+        <div>
+          <dt>Years</dt>
+          <dd>{years}</dd>
+        </div>
+      </dl>
+      <div>
+        <strong>Albums by decade</strong>
+        <div className="sample-bars">
+          {decades.map(({ start, count }) => (
+            <div key={start}>
+              {count}
+              <svg aria-hidden width="16" height="46">
+                <rect
+                  x="1"
+                  y={46 - (count / peak) * 46}
+                  width="14"
+                  height={(count / peak) * 46}
+                  rx="2"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>{String(start).slice(-2)}s</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div>
+        <strong>From this list</strong>
+        {list.items.slice(0, 2).map((item) => (
+          <button type="button" key={item.id} onClick={(e) => select(item, e.currentTarget)}>
+            <Cover album={item} />
+            <span>
+              <b>{item.title}</b>
+              {item.artist}
+            </span>
+            <ChevronRight aria-hidden />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AlbumDetails({
+  album,
+  choose,
+  close,
+}: {
+  album: LandingAlbum;
+  choose: Browse["choose"];
+  close: () => void;
+}) {
+  return (
+    <div className="sample-info sample-detail">
+      <h3>
+        Album
+        <button type="button" onClick={close} aria-label="Close album details">
+          <X aria-hidden />
+        </button>
+      </h3>
+      <div>
+        <Cover album={album} />
+        <h4>{album.title}</h4>
+        <p>
+          {album.artist} · {album.year} · {album.group}
+        </p>
+      </div>
+      <div>
+        <strong>Links</strong>
+        <p>{album.services.join(" · ")}</p>
+      </div>
+      <div>
+        <strong>Lists</strong>
+        {lists
+          .filter((item) => item.items.includes(album))
+          .map((item) => (
+            <button key={item.name} type="button" onClick={() => choose(item)}>
+              <ListMusic aria-hidden />
+              {item.name}
+              <ChevronRight aria-hidden />
+            </button>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+function Gatefold({
+  items,
+  album,
+  select,
+}: {
+  items: LandingAlbum[];
+  album: LandingAlbum;
+  select: (album: LandingAlbum) => void;
+}) {
+  const index = items.indexOf(album);
+  const back = items[index - 1] ?? items.at(-1);
+  const next = items[index + 1] ?? items[0];
+  return (
+    <div className="sample-gate">
+      <div className="sample-wash" aria-hidden>
+        <Cover album={album} />
+      </div>
+      <div>
+        <Cover album={album} />
+        <div aria-live="polite">
+          <small>
+            {album.year} · {album.group}
+          </small>
+          <h3>{album.title}</h3>
+          <p>{album.artist}</p>
+          <small>{album.services.join(" · ")}</small>
+          <div>
+            <button type="button" aria-label="Previous album" onClick={() => back && select(back)}>
+              <ChevronLeft aria-hidden />
+            </button>
+            {index + 1} / {items.length}
+            <button type="button" aria-label="Next album" onClick={() => next && select(next)}>
+              <ChevronRight aria-hidden />
+            </button>
+          </div>
+        </div>
+      </div>
+      <fieldset aria-label="Choose an album">
+        {items.map((a) => (
           <button
             type="button"
-            className="tile"
-            key={album.id}
-            aria-label={album.title}
-            title={album.title + " · " + album.year}
-            aria-pressed={album.id === chosen.id}
-            onClick={() => select(album)}
+            key={a.id}
+            aria-pressed={a === album}
+            aria-label={a.title}
+            title={a.title}
+            onClick={() => select(a)}
           >
-            <Cover album={album} />
+            <Cover album={a} />
           </button>
         ))}
       </fieldset>
-      <div className="row arrows">
-        <span className="number">
-          {digits(items.indexOf(chosen) + 1)}{" "}
-          <span className="muted">/ {digits(items.length)}</span>
-        </span>
-        <button
-          type="button"
-          className="round"
-          aria-label="Previous album"
-          onClick={() => shift(props, -1)}
-        >
-          <ChevronLeft className="ico" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="round"
-          aria-label="Next album"
-          onClick={() => shift(props, 1)}
-        >
-          <ChevronRight className="ico" aria-hidden />
-        </button>
-      </div>
-    </>
-  );
-}
-export function HeroCover(props: Selector & { href?: string }) {
-  const start = useRef<number | null>(null);
-  const zoom = useRef<HTMLDialogElement>(null);
-  const { chosen, href } = props;
-  const handlers = {
-    className: "featureCover swipe",
-    onTouchStart: (event: React.TouchEvent) => {
-      start.current = event.touches[0]?.clientX ?? null;
-    },
-    onTouchEnd: (event: React.TouchEvent) => {
-      const x = event.changedTouches[0]?.clientX;
-      if (x !== undefined && start.current !== null && Math.abs(start.current - x) > 45)
-        shift(props, x < start.current ? 1 : -1);
-      start.current = null;
-    },
-  };
-  const art = <Cover album={chosen} large />;
-  return href ? (
-    <a {...handlers} href={href} aria-label={`Explore ${chosen.title} in the demo`}>
-      {art}
-    </a>
-  ) : (
-    <>
-      <button
-        {...handlers}
-        type="button"
-        aria-label={"Enlarge " + chosen.title}
-        onClick={() => zoom.current?.showModal()}
-      >
-        {art}
-      </button>
-      <dialog ref={zoom} className="overlay" aria-label={chosen.title}>
-        <div>
-          <button
-            type="button"
-            aria-label="Close artwork"
-            className="round"
-            onClick={() => zoom.current?.close()}
-          >
-            <X className="ico" aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="enlarged"
-            aria-label="Return to Gatefold"
-            onClick={() => zoom.current?.close()}
-          >
-            {art}
-          </button>
-        </div>
-      </dialog>
-    </>
+    </div>
   );
 }
 
-export function Demo({ initial, brand }: { initial: LandingAlbum; brand: ReactNode }) {
-  const [chosen, select] = useState(initial);
-  const [shelf, setShelf] = useState<(typeof shelves)[number]>(shelves[0]);
-  const [mode, setMode] = useState("Gatefold");
-  const [folded, toggle] = useState(false);
-  const [years, toggleYears] = useState(false);
-  const { items, name } = shelf;
-  const selector = { chosen, select, items };
-  function leaf(list: (typeof shelves)[number], phone = false) {
-    return (
-      <button
-        type="button"
-        key={list.name}
-        className={phone ? "choice" : "leaf"}
-        aria-pressed={list === shelf}
-        onClick={() => {
-          setShelf(list);
-          select(list.items[0] ?? initial);
-        }}
-      >
-        {!phone && <ListMusic className="ico" aria-hidden />}
-        {list.name}
-        {!phone && <span className="muted">{list.items.length}</span>}
-      </button>
-    );
-  }
+export function Demo() {
+  const ready = useHydrated();
+  const [list, setList] = useState(lateNight);
+  const [layout, setLayout] = useState("Grid");
+  const [selected, select] = useState<LandingAlbum>();
+  const [query, search] = useState("");
+  const [byYear, sort] = useState(false);
+  const detail = useRef<HTMLElement>(null);
+  const previous = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    // Warm only the bundled thumbnails and list panoramas. Selection never requests a full cover.
+    const sources = new Set([
+      ...albums.map(thumbnail),
+      ...lists.map((item) => "/art/" + item.header + "-wide.webp"),
+    ]);
+    for (const src of sources) {
+      const img = new Image();
+      img.fetchPriority = "low";
+      img.src = src;
+    }
+  }, []);
+  const choose = (item: SampleList) => {
+    setList(item);
+    search("");
+    select(undefined);
+  };
+  const inspect = (item: LandingAlbum, trigger: HTMLButtonElement) => {
+    previous.current = trigger;
+    select(item);
+    requestAnimationFrame(() => detail.current?.focus({ preventScroll: true }));
+  };
+  const close = () => {
+    select(undefined);
+    requestAnimationFrame(() => {
+      const target = previous.current?.isConnected
+        ? previous.current
+        : document.querySelector<HTMLButtonElement>(".sample [aria-label=Grid]");
+      target?.focus({ preventScroll: true });
+    });
+  };
+  const term = query.trim().toLowerCase();
+  const filtered = list.items.filter((a) =>
+    (a.title + " " + a.artist).toLowerCase().includes(term),
+  );
+  const items = byYear ? filtered.toSorted((a, b) => a.year - b.year) : filtered;
+  const focus = selected ?? items[0];
+  const showing = layout !== "Gatefold" && selected;
   return (
-    <>
-      <header className="mast demoTop">
-        {brand}
-        <h1 className="row quiet">
-          Demo collection <span className="muted desktopOnly"> · Read only</span>
-        </h1>
-        <a className="secondary enter" href="/welcome">
-          <X className="ico" aria-hidden />
-          Exit demo
-        </a>
-      </header>
-      <main className="workspace">
-        <aside className="tree">
-          <p className="kicker">Collection</p>
+    // Escape closes the preview inspector from any of its controls or the selected card.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <section
+      id="collection"
+      className="sample"
+      aria-label="Sample collection"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && showing) close();
+      }}
+    >
+      <Library list={list} choose={choose} />
+      <div className="sample-main" data-layout={layout}>
+        <div className="sample-landscape">
+          <img alt="" src={"/art/" + list.header + "-wide.webp"} />
+          <span>
+            Collection <ChevronRight aria-hidden /> {list.folder}
+          </span>
+          <h2>{list.name}</h2>
+          <p>
+            {list.items.length} albums <i /> {list.summary.years}
+          </p>
+        </div>
+        <div className="sample-tools">
+          <label>
+            <Search aria-hidden />
+            <input
+              type="search"
+              disabled={!ready}
+              placeholder="Search list"
+              aria-label="Search list"
+              value={query}
+              onChange={(e) => {
+                search(e.target.value);
+                select(undefined);
+              }}
+            />
+          </label>
           <button
             type="button"
-            className="branch"
-            aria-expanded={!folded}
-            onClick={() => toggle(!folded)}
+            disabled={!ready}
+            aria-pressed={byYear}
+            aria-label="Sort by year"
+            title="Sort by year"
+            onClick={() => sort(!byYear)}
           >
-            {folded ? (
-              <ChevronRight className="ico" aria-hidden />
-            ) : (
-              <ChevronDown className="ico" aria-hidden />
-            )}
-            <Folder className="ico" aria-hidden />
-            Moods
+            <ArrowDownWideNarrow aria-hidden />
+            <span>Year</span>
           </button>
-          {!folded && (
-            <div className="branchBody">{shelves.slice(0, 3).map((list) => leaf(list))}</div>
-          )}
-          <button
-            type="button"
-            className="branch"
-            aria-expanded={!years}
-            onClick={() => toggleYears(!years)}
-          >
-            {years ? (
-              <ChevronRight className="ico" aria-hidden />
-            ) : (
-              <ChevronDown className="ico" aria-hidden />
-            )}
-            <Folder className="ico" aria-hidden />
-            Years
-          </button>
-          {!years && <div className="branchBody">{leaf(shelves[3])}</div>}
-        </aside>
-        <div className="work">
-          <div className="row phoneShelf">{shelves.map((list) => leaf(list, true))}</div>
-          <div className="demoBand">
-            <Sky album={shelves[1].items[0]} />
-            <div>
-              <div className="row path">
-                Collection <ChevronRight className="ico" aria-hidden />
-                {shelf === shelves[3] ? "Years" : "Moods"}
-              </div>
-              <h2>{name}</h2>
-              <span>
-                {items.length} {items.length === 1 ? "album" : "albums"}
-              </span>
-            </div>
-            <div className="row displayButtons">
-              {(
-                [
-                  ["Grid", LayoutGrid],
-                  ["Rows", Rows3],
-                  ["Gatefold", GalleryHorizontalEnd],
-                ] as const
-              ).map(([m, Icon]) => (
-                <button
-                  type="button"
-                  className="mode"
-                  key={m}
-                  aria-label={m}
-                  title={m}
-                  aria-pressed={mode === m}
-                  onClick={() => setMode(m)}
-                >
-                  <Icon className="ico" aria-hidden />
-                  <span>{m}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          {mode === "Gatefold" ? (
-            <div className="single">
-              <div className="focused">
-                <HeroCover {...selector} />
-                <div className="metadata" aria-live="polite">
-                  <div className="kicker">
-                    {chosen.group} / {chosen.year}
-                  </div>
-                  <h2>{chosen.title}</h2>
-                  <p>{chosen.artist}</p>
-                  <SampleLinks key={chosen.id} album={chosen} />
-                </div>
-              </div>
-              {items.length > 1 && (
-                <div className="rail">
-                  <AlbumRail {...selector} />
-                </div>
-              )}
-            </div>
+          <fieldset disabled={!ready} aria-label="Layout">
+            {Object.entries(layouts).map(([name, Icon]) => (
+              <button
+                type="button"
+                key={name}
+                aria-label={name}
+                title={name}
+                aria-pressed={layout === name}
+                onClick={() => {
+                  setLayout(name);
+                  if (name !== "Gatefold") select(undefined);
+                }}
+              >
+                <Icon aria-hidden />
+                <span>{name}</span>
+              </button>
+            ))}
+          </fieldset>
+        </div>
+        <div className="sample-scroll" key={list.name + layout + query + String(byYear)}>
+          {!focus ? (
+            <output>No albums found in {list.name}.</output>
+          ) : layout === "Gatefold" ? (
+            <Gatefold album={focus} items={items} select={select} />
           ) : (
-            <div className={mode === "Grid" ? "squares" : "listlines"}>
-              {items.map((album) => (
+            <fieldset
+              disabled={!ready}
+              className={layout === "Grid" ? "sample-grid" : "sample-rows"}
+              aria-label="Sample albums"
+            >
+              {items.map((item) => (
                 <button
+                  key={item.id}
                   type="button"
-                  key={album.id}
-                  className="entry"
-                  aria-label={"Open " + album.title}
-                  onClick={() => {
-                    select(album);
-                    setMode("Gatefold");
+                  aria-pressed={item === selected}
+                  onClick={(event) => {
+                    if (item === selected) {
+                      close();
+                      return;
+                    }
+                    inspect(item, event.currentTarget);
                   }}
                 >
-                  <Cover album={album} />
-                  <span className="ident">
-                    <strong>{album.title}</strong>
-                    <span>{album.artist}</span>
-                  </span>
-                  <span className="muted number">{album.year}</span>
-                  <span className="links muted">{album.services}</span>
+                  <Cover album={item} />
+                  <b>{item.title}</b>
+                  <span>{item.artist}</span>
+                  <small>
+                    {item.year} · {item.services[0]}
+                  </small>
                 </button>
               ))}
-            </div>
+            </fieldset>
           )}
         </div>
-      </main>
-      <div className="row space demoEnd">
-        <a className="inline" href="/welcome?page=tour">
-          How it works <ArrowRight className="ico" aria-hidden />
-        </a>
-        <a className="inline" href="/welcome?page=features">
-          Features <ArrowRight className="ico" aria-hidden />
-        </a>
       </div>
-    </>
+      {showing ? (
+        <section className="sample-inspector" ref={detail} tabIndex={-1} aria-label="Album details">
+          <AlbumDetails album={showing} close={close} choose={choose} />
+        </section>
+      ) : (
+        <ListDetails
+          list={list}
+          select={(item, trigger) => {
+            search("");
+            inspect(item, trigger);
+          }}
+        />
+      )}
+    </section>
   );
 }

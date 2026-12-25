@@ -96,7 +96,7 @@
   "anchor": "5-make-it-yours",
   "keywords": "",
   "keys": "G S",
-  "text": "In Settings, then Preferences: Open links in: choose App to open albums in your streaming apps rather than their web pages. Streaming services: turn off the services you don't use, and put the ones you use most first. To get to Settings, choose your name at the top of the sidebar, then Settings. Or press G then S."
+  "text": "In Settings, then Preferences: Open links in: choose App to open albums in your streaming apps rather than their web pages. Streaming services: turn off the services you don't use, and put the ones you use most first. To get to Settings, choose Settings above Activity in the sidebar. Or press G then S."
  },
  {
   "id": "start-here/your-first-ten-minutes#where-to-go-next",
@@ -151,7 +151,7 @@
   "anchor": "signing-in-with-a-passkey",
   "keywords": "",
   "keys": "",
-  "text": "A passkey lets your phone or computer sign you in with your face, fingerprint or screen lock, without an email. Sign in with a code first. Then choose your name at the top of the sidebar, then Settings, then Account. Choose Add a passkey and follow what your device asks. Next time, choose Sign in with a passkey on the sign-in page. Your browser may also offer the passkey when you select the email field."
+  "text": "A passkey lets your phone or computer sign you in with your face, fingerprint or screen lock, without an email. Sign in with a code first. Then choose Settings above Activity in the sidebar, then Account. Choose Add a passkey and follow what your device asks. Next time, choose Sign in with a passkey on the sign-in page. Your browser may also offer the passkey when you select the email field."
  },
  {
   "id": "start-here/joining-and-signing-in#signing-out",
@@ -1163,7 +1163,7 @@
   "anchor": "defaults-for-new-views",
   "keywords": "",
   "keys": "G S",
-  "text": "Choose your name at the top of the sidebar, then Settings. Or press G then S. In Preferences, set Lists and Unsorted and Folders and Collection. Views where you've made choices keep them. At first, lists and Unsorted show rows, sorted by year, oldest first, and folders show cards in manual order. On a phone, tap the sliders icon at the top for the same choices. Manual order shows as you saved it; changing it needs a computer."
+  "text": "Choose Settings above Activity in the sidebar. Or press G then S. In Preferences, set Lists and Unsorted and Folders and Collection. Views where you've made choices keep them. At first, lists and Unsorted show rows, sorted by year, oldest first, and folders show cards in manual order. On a phone, tap the sliders icon at the top for the same choices. Manual order shows as you saved it; changing it needs a computer."
  },
  {
   "id": "browse/album-panel",
@@ -1361,7 +1361,7 @@
   "anchor": "web-page-or-app",
   "keywords": "",
   "keys": "G S",
-  "text": "At first, links open the service's web page in a new tab. To open the apps instead: Choose your name at the top of the sidebar, then Settings. Or press G then S. In Preferences, under Links, set Open links in to App. App works for Spotify, Apple Music, Qobuz and Tidal, on every device you use. If a service's app isn't installed, its links won't open. YouTube Music has no app for computers, so its links always open its web page."
+  "text": "At first, links open the service's web page in a new tab. To open the apps instead: Choose Settings above Activity in the sidebar. Or press G then S. In Preferences, under Links, set Open links in to App. App works for Spotify, Apple Music, Qobuz and Tidal, on every device you use. If a service's app isn't installed, its links won't open. YouTube Music has no app for computers, so its links always open its web page."
  },
  {
   "id": "browse/listen#your-services-in-your-order",
@@ -1515,7 +1515,7 @@
   "anchor": "make-a-field",
   "keywords": "",
   "keys": "G S cmd command ctrl control Enter",
-  "text": "Choose your name at the top of the sidebar, then Settings. Or press G then S. Choose Custom fields, then New field. Type a Name, such as Rating, and choose a Type. For Single choice or Multiple choice, type the Options, one in each box. Add option adds a box. Choose Create field, or press ⌘ Enter. The new field is on no album yet. You can also make one from an album, as below. Settings → Custom fields lists your fields and how many albums use each."
+  "text": "Choose Settings above Activity in the sidebar. Or press G then S. Choose Custom fields, then New field. Type a Name, such as Rating, and choose a Type. For Single choice or Multiple choice, type the Options, one in each box. Add option adds a box. Choose Create field, or press ⌘ Enter. The new field is on no album yet. You can also make one from an album, as below. Settings → Custom fields lists your fields and how many albums use each."
  },
  {
   "id": "fields/custom-fields#the-six-types",
@@ -2384,7 +2384,7 @@
   "anchor": "the-steps",
   "keywords": "",
   "keys": "G S",
-  "text": "Choose your AI app to see its steps. The same steps, with the server address and a Copy button, are in Tonaris too: choose your name at the top of the sidebar, then Settings, or press G then S. Then choose Connections."
+  "text": "Choose your AI app to see its steps. The same steps, with the server address and a Copy button, are in Tonaris too: choose Settings above Activity in the sidebar, or press G then S. Then choose Connections."
  },
  {
   "id": "agents/connect#choose-what-the-agent-may-do",
@@ -2461,7 +2461,7 @@
   "anchor": "see-and-remove-connections",
   "keywords": "",
   "keys": "G S",
-  "text": "Choose your name at the top of the sidebar, then Settings. Or press G then S. Choose Connections. Connected clients lists each AI app, newest first, with its mode, the day it connected and when it was last used. To disconnect an app, choose Revoke. It loses access the next time it tries to use Tonaris, and its requests still waiting go with it. To give it another mode, revoke it, then connect it again."
+  "text": "Choose Settings above Activity in the sidebar. Or press G then S. Choose Connections. Connected clients lists each AI app, newest first, with its mode, the day it connected and when it was last used. To disconnect an app, choose Revoke. It loses access the next time it tries to use Tonaris, and its requests still waiting go with it. To give it another mode, revoke it, then connect it again."
  },
  {
   "id": "phone/on-your-phone",
@@ -2527,7 +2527,7 @@
   "anchor": "",
   "keywords": "Your display name, avatar color, About line and favorite albums are what the people you share with see of you. You set them in Settings, under Profile. username nickname change my name avatar profile picture bio about me favorites privacy who can see public profile",
   "keys": "G S",
-  "text": "Your display name, avatar color, About line and favorite albums are what the people you share with see of you. You set them in Settings, under Profile. Your profile is how the people you share with see you. To open it, choose your name at the top of the sidebar, then Settings, then Profile. Or press G then S, and choose Profile."
+  "text": "Your display name, avatar color, About line and favorite albums are what the people you share with see of you. You set them in Settings, under Profile. Your profile is how the people you share with see you. To open it, choose Settings above Activity in the sidebar, then Profile. Or press G then S, and choose Profile."
  },
  {
   "id": "account/profile#display-name",
@@ -2593,7 +2593,7 @@
   "anchor": "",
   "keywords": "Change your sign-in email after confirming both the old and the new address. Add passkeys to sign in without an emailed code. change email new email address update email login password face id touch id fingerprint windows hello security remove passkey",
   "keys": "",
-  "text": "Change your sign-in email after confirming both the old and the new address. Add passkeys to sign in without an emailed code. Both are in Settings, under Account: choose your name at the top of the sidebar, then Settings, then Account. How signing in works is in Joining and signing in."
+  "text": "Change your sign-in email after confirming both the old and the new address. Add passkeys to sign in without an emailed code. Both are in Settings, under Account: choose Settings above Activity in the sidebar, then Account. How signing in works is in Joining and signing in."
  },
  {
   "id": "account/email-and-passkeys#change-your-sign-in-email",
@@ -2648,7 +2648,7 @@
   "anchor": "download-your-data",
   "keywords": "",
   "keys": "G S",
-  "text": "Choose your name at the top of the sidebar, then Settings, then Data. Or press G then S, and choose Data. Under Download your data, choose the Download your data button. While Tonaris prepares it, the page says \"Preparing your export…\". You can go to other pages meanwhile: the download still starts. Then the page says the file's name, such as tonaris-export-20261121-1430.zip. Download again saves it once more, until your next export or until you sign out. If the export fails, the page says why, with Retry. The page says what the export holds and what it leaves out."
+  "text": "Choose Settings above Activity in the sidebar, then Data. Or press G then S, and choose Data. Under Download your data, choose the Download your data button. While Tonaris prepares it, the page says \"Preparing your export…\". You can go to other pages meanwhile: the download still starts. Then the page says the file's name, such as tonaris-export-20261121-1430.zip. Download again saves it once more, until your next export or until you sign out. If the export fails, the page says why, with Retry. The page says what the export holds and what it leaves out."
  },
  {
   "id": "account/export#whats-in-the-zip",
@@ -2725,7 +2725,7 @@
   "anchor": "delete-your-account",
   "keywords": "",
   "keys": "",
-  "text": "Choose your name at the top of the sidebar, then Settings, then Account. At the bottom, under Danger zone, choose Delete account. Read the list of what deleting means. Type your sign-in email in the box under it. Choose Delete account permanently. Cancel closes the dialog and changes nothing. Everything the deletion removes is listed before you confirm."
+  "text": "Choose Settings above Activity in the sidebar, then Account. At the bottom, under Danger zone, choose Delete account. Read the list of what deleting means. Type your sign-in email in the box under it. Choose Delete account permanently. Cancel closes the dialog and changes nothing. Everything the deletion removes is listed before you confirm."
  },
  {
   "id": "account/delete-account#what-happens-at-once",
@@ -3066,7 +3066,7 @@
   "anchor": "see-your-usage",
   "keywords": "",
   "keys": "G S",
-  "text": "In Settings, then Data, Usage shows how many albums you have of the limit, how many of them are in Trash, and a bar for both. To get there, choose your name at the top of the sidebar, then Settings, or press G then S. Then choose Data. When you're close to the album limit, Add albums shows how many you've used, with links to Trash and to your usage."
+  "text": "In Settings, then Data, Usage shows how many albums you have of the limit, how many of them are in Trash, and a bar for both. To get there, choose Settings above Activity in the sidebar, or press G then S. Then choose Data. When you're close to the album limit, Add albums shows how many you've used, with links to Trash and to your usage."
  },
  {
   "id": "reference/words",

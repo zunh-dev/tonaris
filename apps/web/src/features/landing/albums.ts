@@ -1,122 +1,383 @@
-// Fictional catalogue for the public demo. The self-hosted covers use these same keys.
-export type AlbumId =
-  | "tide"
-  | "bus"
-  | "machines"
-  | "field"
-  | "bluehour"
-  | "bloom"
-  | "suns"
-  | "garden"
-  | "uv"
-  | "radio";
-
-export type LandingAlbum = {
-  id: AlbumId;
-  title: string;
-  artist: string;
-  year: string;
-  /** Its release-type group in the list (DS-43). */
-  group: "Album" | "EP" | "Live";
-  services: string;
-  number: string;
-};
-
-export const albums: readonly LandingAlbum[] = [
+import { listSummary } from "../collection/list-summary";
+// Fictional releases from the Help collection. Only the public metadata belongs here.
+export const albums = [
   {
     id: "bus",
     title: "Night Bus Hymns",
     artist: "Sodium Choir",
-    year: "1996",
+    year: 1996,
     group: "Album",
-    services: "Spotify, Qobuz",
-    number: "TN 002",
+    services: ["Spotify", "Qobuz"],
   },
   {
     id: "tide",
     title: "Low Tide Archive",
     artist: "Maren Okafor",
-    year: "2019",
+    year: 2019,
     group: "Album",
-    services: "Apple Music",
-    number: "TN 001",
+    services: ["Apple Music"],
   },
   {
     id: "machines",
     title: "Quiet Machines",
     artist: "Elin Varga",
-    year: "2014",
+    year: 2014,
     group: "Album",
-    services: "Spotify, Tidal",
-    number: "TN 003",
+    services: ["Spotify", "Tidal"],
   },
   {
     id: "field",
     title: "Field Notes",
     artist: "Noor Halvorsen",
-    year: "2021",
+    year: 2021,
     group: "Album",
-    services: "Spotify, Apple Music, Qobuz",
-    number: "TN 004",
+    services: ["Spotify", "Apple Music", "Qobuz"],
   },
   {
     id: "bluehour",
     title: "Blue Hour Sessions",
     artist: "Ayo Lindqvist Quartet",
-    year: "1961",
+    year: 1961,
     group: "Album",
-    services: "Apple Music, Qobuz",
-    number: "TN 005",
+    services: ["Apple Music", "Qobuz"],
   },
   {
     id: "bloom",
     title: "Static Bloom",
     artist: "Glass Orchard",
-    year: "1993",
+    year: 1993,
     group: "Album",
-    services: "Spotify",
-    number: "TN 006",
+    services: ["Spotify"],
   },
   {
     id: "suns",
     title: "Paper Suns",
     artist: "Wren & the Tall Grass",
-    year: "1974",
+    year: 1974,
     group: "Album",
-    services: "YouTube Music",
-    number: "TN 007",
+    services: ["YouTube Music"],
   },
   {
     id: "garden",
     title: "Concrete Garden",
     artist: "Dela Moreau",
-    year: "2011",
+    year: 2011,
     group: "EP",
-    services: "Spotify",
-    number: "TN 008",
+    services: ["Spotify"],
   },
   {
     id: "uv",
     title: "Ultraviolet Commute",
     artist: "Kai Sønder",
-    year: "2023",
+    year: 2023,
     group: "EP",
-    services: "Tidal",
-    number: "TN 009",
+    services: ["Tidal"],
   },
   {
     id: "radio",
     title: "Saltwater Radio",
     artist: "Harbour Lights",
-    year: "1985",
+    year: 1985,
     group: "Live",
-    services: "Apple Music",
-    number: "TN 010",
+    services: ["Apple Music"],
   },
-];
-
+  {
+    id: "saudade",
+    title: "Saudade Avenue",
+    artist: "Lúcia Brandão",
+    year: 1979,
+    group: "Album",
+    services: ["Spotify", "Apple Music"],
+  },
+  {
+    id: "koen",
+    title: "Kōen no Asa",
+    artist: "Hiro Tanabe Trio",
+    year: 1984,
+    group: "Album",
+    services: ["Qobuz"],
+  },
+  {
+    id: "copper",
+    title: "Copper & Salt",
+    artist: "Amara Nwosu",
+    year: 2017,
+    group: "Album",
+    services: ["Spotify"],
+  },
+  {
+    id: "ferry",
+    title: "Midnight Ferry",
+    artist: "Coastline Orchestra",
+    year: 1988,
+    group: "Album",
+    services: ["Apple Music"],
+  },
+  {
+    id: "telegraph",
+    title: "Desert Telegraph",
+    artist: "Sahel Wires",
+    year: 2015,
+    group: "Album",
+    services: ["Spotify", "YouTube Music"],
+  },
+  {
+    id: "velvet",
+    title: "Velvet Static",
+    artist: "Juno Park",
+    year: 2026,
+    group: "Album",
+    services: ["Spotify"],
+  },
+  {
+    id: "brass",
+    title: "Low Brass Weather",
+    artist: "Okonkwo-Reyes Sextet",
+    year: 1966,
+    group: "Album",
+    services: ["Qobuz"],
+  },
+  {
+    id: "spiral",
+    title: "Spiral Hymn",
+    artist: "Alice Moreno Ensemble",
+    year: 1971,
+    group: "Album",
+    services: ["Apple Music", "Tidal"],
+  },
+  {
+    id: "firstlight",
+    title: "First Light Tapes",
+    artist: "Dawn Wire",
+    year: 2026,
+    group: "EP",
+    services: ["Spotify"],
+  },
+  {
+    id: "harbour",
+    title: "Harbour Songs",
+    artist: "Iona MacLeod",
+    year: 2003,
+    group: "Album",
+    services: ["Apple Music"],
+  },
+  {
+    id: "roundhouse",
+    title: "Live at the Roundhouse",
+    artist: "Stillwater",
+    year: 1999,
+    group: "Live",
+    services: ["Tidal"],
+  },
+  {
+    id: "ojos",
+    title: "Ojos de Agua",
+    artist: "Valeria Ruiz",
+    year: 2026,
+    group: "Album",
+    services: ["YouTube Music"],
+  },
+  {
+    id: "orbit",
+    title: "Slow Orbit",
+    artist: "Tessellate",
+    year: 2012,
+    group: "Album",
+    services: ["Spotify"],
+  },
+  {
+    id: "lantern",
+    title: "Lantern Room",
+    artist: "Okari Mwangi Quintet",
+    year: 1959,
+    group: "Album",
+    services: ["Apple Music"],
+  },
+  {
+    id: "sunbleached",
+    title: "Sunbleached",
+    artist: "Coral Static",
+    year: 2026,
+    group: "Album",
+    services: ["Spotify"],
+  },
+  {
+    id: "postcards",
+    title: "Tidal Postcards",
+    artist: "Lena Ivers",
+    year: 2025,
+    group: "Album",
+    services: ["Apple Music"],
+  },
+  {
+    id: "heatwave",
+    title: "Heatwave Radio",
+    artist: "Palmyra",
+    year: 2024,
+    group: "Album",
+    services: ["Spotify", "Tidal"],
+  },
+] as const;
+export type LandingAlbum = (typeof albums)[number];
+export type AlbumId = LandingAlbum["id"];
 export function albumById(id: AlbumId): LandingAlbum {
   const found = albums.find((album) => album.id === id);
   if (!found) throw new Error(`No landing album ${id}`);
   return found;
 }
+
+export function thumbnail(album: LandingAlbum) {
+  return "/art/" + album.id + "-small.webp";
+}
+function list(
+  folder: string,
+  name: string,
+  header: AlbumId,
+  description: string,
+  ids: readonly AlbumId[],
+) {
+  const items = ids.map(albumById);
+  const summary = listSummary(
+    items.map((a) => ({
+      id: a.id,
+      originalYear: a.year,
+      recordingYearStart: a.id === "roundhouse" ? 1998 : null,
+      recordingYearEnd: null,
+      isLive: a.group === "Live",
+      artworkUrl: thumbnail(a),
+    })),
+    new Map(),
+  );
+  return { folder, name, header, description, items, summary };
+}
+
+export const lateNight = list(
+  "Moods",
+  "Late night",
+  "bluehour",
+  "For the last train home. Start with Field Notes and let the city go quiet.",
+  [
+    "field",
+    "tide",
+    "bus",
+    "bloom",
+    "radio",
+    "suns",
+    "machines",
+    "garden",
+    "bluehour",
+    "uv",
+    "orbit",
+    "koen",
+    "spiral",
+    "brass",
+    "ferry",
+    "velvet",
+    "postcards",
+    "copper",
+  ],
+);
+export const lists = [
+  lateNight,
+  list("Moods", "Morning coffee", "suns", "Sunday papers, open windows and a second cup.", [
+    "suns",
+    "saudade",
+    "koen",
+    "copper",
+    "firstlight",
+    "sunbleached",
+    "brass",
+    "heatwave",
+    "ojos",
+  ]),
+  list("Moods", "Rainy Sundays", "tide", "Music to read to while the kettle boils.", [
+    "tide",
+    "machines",
+    "harbour",
+    "ferry",
+    "bluehour",
+    "orbit",
+    "postcards",
+  ]),
+  list("Moods", "Road trips", "bus", "The long way to the coast, windows down.", [
+    "bus",
+    "radio",
+    "heatwave",
+    "telegraph",
+    "roundhouse",
+    "uv",
+    "sunbleached",
+    "bloom",
+  ]),
+  list("Genres", "Jazz", "bluehour", "Small rooms, big brass and a few live favourites.", [
+    "bluehour",
+    "lantern",
+    "brass",
+    "spiral",
+    "koen",
+    "roundhouse",
+    "copper",
+  ]),
+  list("Genres", "Ambient", "machines", "A quiet hour with headphones on.", [
+    "machines",
+    "field",
+    "tide",
+    "orbit",
+    "firstlight",
+    "postcards",
+    "garden",
+  ]),
+  list("Genres", "Electronic", "uv", "From drum machines to the dance floor.", [
+    "uv",
+    "bus",
+    "garden",
+    "velvet",
+    "machines",
+    "orbit",
+    "heatwave",
+  ]),
+  list("Genres", "Folk", "suns", "Stories from the mountains and the sea.", [
+    "suns",
+    "harbour",
+    "saudade",
+    "telegraph",
+    "ojos",
+    "tide",
+  ]),
+  list("Decades", "1950s to 1970s", "suns", "Early favourites from the collection.", [
+    "lantern",
+    "bluehour",
+    "brass",
+    "spiral",
+    "suns",
+    "saudade",
+  ]),
+  list("Decades", "1980s & 1990s", "bloom", "From late-night radio to the Roundhouse.", [
+    "koen",
+    "radio",
+    "ferry",
+    "bloom",
+    "bus",
+    "roundhouse",
+  ]),
+  list("Decades", "2000s & 2010s", "garden", "The first records I saved online.", [
+    "harbour",
+    "garden",
+    "orbit",
+    "machines",
+    "telegraph",
+    "copper",
+    "tide",
+  ]),
+  list("Decades", "2020s", "field", "New discoveries I keep coming back to.", [
+    "field",
+    "uv",
+    "heatwave",
+    "postcards",
+    "velvet",
+    "firstlight",
+    "ojos",
+    "sunbleached",
+  ]),
+];
+export type SampleList = typeof lateNight;
