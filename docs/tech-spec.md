@@ -1256,7 +1256,7 @@ The MB secondary type `Compilation` sets `release_type = compilation`, and the s
 
 **TS-50 Search implementation (Decided; FR-12, Q-01).**
 
-- **App (client-side).** Search runs a substring match of `searchKey(query)` over precomputed keys in the store: owned folders, lists, album titles, and artist credits.
+- **App (client-side).** Search compares the query with precomputed keys for owned folders, lists, album titles and artist credits. The domain counts every match and keeps only the best eight in each collapsed group. A bit per Latin letter across all spellings rules out impossible matches. For a single letter it gives an exact count, so eight matches at the start of a title or artist suffice to skip lower tiers. Expanding a group orders all its matches. The palette requests `scope=shared` from `GET /v1/search` so the server skips the owned collection. The default still searches both (#574).
   - *Changed in TON-72:* shared content was to be searched in each shared root's compact index, delivered in the bootstrap. The server searches it instead (below), and the bootstrap carries no index (*corrected in TON-224*).
 
   At 10,000 albums this is under 5 ms per keystroke on the reference laptop (to be confirmed in M1). Results are grouped owned vs shared and show accessible paths only (FR-12.3).

@@ -58,6 +58,7 @@ import {
 } from "react";
 
 import {
+  defaultSearchLimit,
   latinKey,
   matchRange,
   maxSearchLimit,
@@ -79,12 +80,13 @@ import {
   albumPlace,
   buildSearchIndex,
   containerLocation,
+  noResults,
   search,
   type SearchIndex,
 } from "./search-index";
 
 /** How many results a group shows until it is expanded (DS-75). */
-const groupLimit = 8;
+const groupLimit = defaultSearchLimit;
 /** How many recent items an empty palette shows. */
 const recentShown = 8;
 
@@ -117,6 +119,7 @@ type Section = {
   items: readonly Row[];
   /** Shows every item, without "Show all". */
   whole?: boolean;
+  total?: number;
 };
 
 const heights: Record<Row["type"], number> = {
@@ -133,12 +136,12 @@ const heights: Record<Row["type"], number> = {
 /** The listbox's rows: each section's heading, its items, and "Show all" while it is collapsed. */
 function rowsOf(sections: readonly Section[], expanded: ReadonlySet<Group>): Row[] {
   const rows: Row[] = [];
-  for (const { group, title, items, whole } of sections) {
+  for (const { group, title, items, whole, total = items.length } of sections) {
     if (items.length === 0) continue;
     rows.push({ type: "heading", group, title });
     const shown = whole || expanded.has(group) ? items : items.slice(0, groupLimit);
     rows.push(...shown);
-    if (shown.length < items.length) rows.push({ type: "more", group, total: items.length });
+    if (shown.length < total) rows.push({ type: "more", group, total });
   }
   return rows;
 }
@@ -181,7 +184,7 @@ function useSharedSearch(text: string, wanted: boolean) {
   const read = useKeyedRead(
     asking ? q : undefined,
     () =>
-      api.v1.search.get({ query: { q, limit: maxSearchLimit } }).then(
+      api.v1.search.get({ query: { q, scope: "shared", limit: maxSearchLimit } }).then(
         ({ data }) => ({ shared: data?.shared }),
         () => ({ shared: undefined }),
       ),
@@ -294,6 +297,10 @@ function PaletteBody({
   const blank = text.trim() === "";
   const found = useSharedSearch(text, !commandMode && !blank);
 
+  const results = useMemo(
+    () => (commandMode || blank ? noResults : search(index, text, expanded)),
+    [commandMode, blank, index, text, expanded],
+  );
   const sections = useMemo((): Section[] => {
     const toCommand =
       (group: Group) =>
@@ -338,11 +345,11 @@ function PaletteBody({
         },
       ];
     }
-    const results = search(index, text);
     return [
       {
         group: "folders",
         title: "Folders",
+        total: results.totals.folders,
         items: results.folders.map((container) => ({
           type: "container",
           group: "folders",
@@ -352,11 +359,13 @@ function PaletteBody({
       {
         group: "lists",
         title: "Lists",
+        total: results.totals.lists,
         items: results.lists.map((container) => ({ type: "container", group: "lists", container })),
       },
       {
         group: "albums",
         title: "Albums",
+        total: results.totals.albums,
         items: results.albums.map((album) => ({ type: "album", group: "albums", album })),
       },
       {
@@ -388,7 +397,7 @@ function PaletteBody({
     frequent,
     albumsById,
     tree,
-    index,
+    results,
     found.shared,
   ]);
 
@@ -495,7 +504,8 @@ function PaletteBody({
   const total = blank
     ? 0
     : sections.reduce(
-        (sum, section) => sum + (section.group === "help" ? 0 : section.items.length),
+        (sum, section) =>
+          sum + (section.group === "help" ? 0 : (section.total ?? section.items.length)),
         0,
       );
   const nothing = rows.length === 0 || (!blank && !commandMode && total === 0);
@@ -527,6 +537,7 @@ function PaletteBody({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            if (expanded.size) setExpanded(new Set());
             setActive(0);
           }}
           onKeyDown={onKeyDown}

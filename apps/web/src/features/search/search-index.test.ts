@@ -273,3 +273,37 @@ describe("the parity fixture (X-02, TS-50)", () => {
     );
   });
 });
+
+test("collapsed groups count every match and keep the first page in the full order (#574)", () => {
+  const keys = Array.from(
+    { length: 75 },
+    (_, n) => ["Кино", "Björk", "Die Ärzte", "Echo"][n % 4] + " " + (75 - n),
+  );
+  const collection = indexOf(
+    keys.map((k) => container("list", k)),
+    keys.map((k) => album(k, "Björk")),
+  );
+  for (const term of [
+    "kino",
+    "bjork",
+    "aerzte",
+    "o",
+    "e",
+    "1",
+    " ",
+    ..."abcdefghijklmnopqrstuvwxyz".split(""),
+  ]) {
+    const full = search(collection, term);
+    const page = search(collection, term, new Set());
+    expect(page.totals).toEqual({
+      albums: full.albums.length,
+      folders: 0,
+      lists: full.lists.length,
+    });
+    expect(page.albums).toEqual(full.albums.slice(0, defaultSearchLimit));
+    expect(page.lists).toEqual(full.lists.slice(0, defaultSearchLimit));
+    const expanded = search(collection, term, new Set(["albums"]));
+    expect(expanded.albums).toEqual(full.albums);
+    expect(expanded.lists).toEqual(page.lists);
+  }
+});

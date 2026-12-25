@@ -22,6 +22,9 @@ const searchQuery = z.object({
     description:
       "The text to find, matched as a substring ignoring case and accents, in any common Latin spelling.",
   }),
+  scope: z.literal("shared").optional().meta({
+    description: "Search only shared content. By default, also search the caller’s own collection.",
+  }),
   limit: z.coerce
     .number()
     .int()
@@ -46,7 +49,7 @@ export function searchRoutes(session: SessionGuard, { db }: { db: Database }) {
         operationId: "search",
       },
     },
-    ({ query: { q, limit }, account }) =>
-      searchCollection(db, { ownerId: account.id, query: q, limit }),
+    ({ query: { q, limit, scope }, account }) =>
+      searchCollection(db, { ownerId: account.id, query: q, limit, scope }),
   );
 }

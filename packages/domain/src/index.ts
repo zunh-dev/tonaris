@@ -474,6 +474,7 @@ export {
   defaultSearchLimit,
   maxSearchLimit,
   maxSearchQueryLength,
+  prepareAlbumSearch,
   rankAlbums,
   rankNames,
   searchAlbumSchema,
