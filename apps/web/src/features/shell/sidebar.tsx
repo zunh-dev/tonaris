@@ -17,7 +17,7 @@ import { SyncIndicator } from "@/features/sync/sync-indicator";
 import { ScreenSyncProvider } from "@/features/sync/sync-provider";
 import { useConnection } from "@/features/sync/sync-provider";
 import { Link, useLocation } from "@tanstack/react-router";
-import { PanelLeftClose, Plus, Search, Settings } from "lucide-react";
+import { Orbit, PanelLeftClose, Plus, Search, Settings } from "lucide-react";
 import { useRef } from "react";
 
 import type { Account, ContainerKind } from "@tonaris/domain";
@@ -94,6 +94,20 @@ export function Sidebar({
       <Separator className="my-2" />
       <div className="flex shrink-0 items-center gap-1 pr-2 pl-2">
         <CollectionLink />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Link
+                to="/map"
+                aria-label="Collection map"
+                className="flex size-7 items-center justify-center rounded-md text-fg-tertiary focus-ring-flush outline-none hover:bg-hover hover:text-fg-primary aria-[current=page]:bg-selected aria-[current=page]:text-fg-primary"
+              />
+            }
+          >
+            <Orbit size={16} strokeWidth={1.5} aria-hidden />
+          </TooltipTrigger>
+          <TooltipContent>Collection map</TooltipContent>
+        </Tooltip>
         <NewMenu />
       </div>
       <ScrollArea className="min-h-0 flex-1">

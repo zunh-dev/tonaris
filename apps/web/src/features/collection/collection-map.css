@@ -1,0 +1,56 @@
+.map-surface {
+  background: radial-gradient(ellipse at center, var(--accent-soft), transparent 66%);
+}
+.map-vinyl {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: radial-gradient(
+    circle,
+    var(--bg-app) 8%,
+    currentColor 11% 32%,
+    var(--bg-panel) 34% 50%,
+    color-mix(in oklch, currentColor 36%, var(--bg-panel)) 51% 59%,
+    var(--bg-app) 60%
+  );
+}
+.map-dim {
+  opacity: 0.32;
+}
+.map-active {
+  background: var(--bg-hover);
+}
+.map-active bdi {
+  color: var(--fg-primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map-branch,
+  .map-link {
+    transition: opacity 160ms ease-out;
+  }
+  .map-link {
+    animation: map-appear 300ms ease-out backwards;
+  }
+  .map-branch path {
+    animation: map-trace 480ms ease-out backwards;
+  }
+  @keyframes map-trace {
+    from {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dasharray: 1;
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes map-appear {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+  }
+}

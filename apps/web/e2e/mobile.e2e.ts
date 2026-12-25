@@ -1,6 +1,6 @@
 // DS-110's mobile web on the phone profiles (TON-103; AC-42, Q-03): `iphone` (WebKit) and `pixel` (Chromium) run
 // this file alone. A phone browses by drilling down: a top bar with Back, the name, Search and Account; the root's
-// folders and lists, then Unsorted; Mine and Shared switching the root (TON-134); 56 px album rows; an album in a
+// folders and lists, then Collection map and Unsorted; Mine and Shared switching the root (TON-134); 56 px album rows; an album in a
 // read-only sheet with its links; view options in a bottom sheet; Trash and custom fields left to the desktop; the
 // path from the top bar's name (TON-153); pull to refresh in an iPhone Home Screen app (TON-139); and a list opened
 // from far down a folder opening at its top (TON-157).
@@ -92,7 +92,7 @@ test("a phone browses by drilling down, and opens an album in a sheet", async ({
   expect(bar.position).toBe("sticky");
   expect(bar.background).not.toMatch(/rgba\(.*, 0\)|transparent/);
   const more = page.getByRole("navigation", { name: "More" });
-  await expect(more.getByRole("link")).toHaveText([/Unsorted\s*1/]);
+  await expect(more.getByRole("link")).toHaveText(["Collection map", /Unsorted\s*1/]);
   await expect(page.getByRole("radio", { name: "Mine" })).toBeChecked();
   expect(await axe(page)).toEqual([]);
 
@@ -570,4 +570,21 @@ test("a list opened from far down a folder opens at its top, and Back returns to
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1, name: "Shelf" })).toBeVisible();
   await expect.poll(offset).toBe(down);
+});
+
+test("a phone opens the collection map and follows a branch by touch", async ({ page }) => {
+  await signIn(page, accounts.phoneMap);
+  await live(page);
+  const { doom } = await seeded(page);
+  await page.getByRole("link", { name: "Collection map" }).tap();
+  const map = page.getByRole("main");
+  await expect(map.getByRole("link", { name: "Metal, folder" })).toBeVisible();
+  await expect(map.getByRole("link", { name: "Metal / Doom, list" })).toBeVisible();
+  await map.getByRole("button", { name: "Zoom in" }).tap();
+  await expect(map.getByRole("button", { name: "Zoom out" })).toBeEnabled();
+  await map.getByRole("button", { name: "Fit map" }).tap();
+  await map.getByRole("searchbox").fill("Doom");
+  await map.getByRole("button", { name: "Metal / Doom" }).tap();
+  await map.getByRole("link", { name: "Metal / Doom, list" }).tap();
+  await expect(page).toHaveURL("/l/" + doom.id);
 });

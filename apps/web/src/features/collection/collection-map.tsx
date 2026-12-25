@@ -1,0 +1,408 @@
+import { useNarrowScreen } from "@/common/media";
+import { count } from "@/common/words";
+import { Avatar } from "@/features/account/avatar";
+import { Link } from "@tanstack/react-router";
+import { Maximize, Minus, Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { latinKey, searchText, searchTier, type Account } from "@tonaris/domain";
+import { Button } from "@tonaris/ui/components/button";
+import { Input } from "@tonaris/ui/components/input";
+import { cn } from "@tonaris/ui/lib/utils";
+
+import { iconColorClass, tintedChip } from "./container-palette";
+import { useOwnCollectionData } from "./data";
+import { ContainerIcon } from "./icons";
+import { useCamera } from "./map-camera";
+import { arrange, overview, project, type Branch, type Mark } from "./map-layout";
+import { ContainerLink } from "./place";
+
+function pathOf(b: Branch) {
+  const parts = [b.item.name];
+  for (let p = b.parent; p; p = p.parent) parts.unshift(p.item.name);
+  return parts.join(" / ");
+}
+
+function family(active: Branch) {
+  const highlighted = new Set<Branch>();
+  for (let p = active.parent; p; p = p.parent) highlighted.add(p);
+  function visit(b: Branch) {
+    highlighted.add(b);
+    b.children.forEach(visit);
+  }
+  visit(active);
+  return highlighted;
+}
+
+function totals(folders: number, lists: number) {
+  return count(folders, "folder", "folders") + " · " + count(lists, "list", "lists");
+}
+
+const iconButton = { variant: "ghost", size: "icon", className: "max-md:size-11" } as const;
+
+function Find({ branches, locate }: { branches: Branch[]; locate: (b: Branch) => void }) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [open, setOpen] = useState(false);
+  const needle = latinKey(query);
+  const names = useMemo(() => branches.map((b) => searchText(b.item.name)), [branches]);
+  const matches = useMemo(
+    () => (needle ? branches.filter((_, i) => searchTier(needle, names[i]!) !== undefined) : []),
+    [branches, names, needle],
+  );
+  const start = Math.min(page * 4, 4 * Math.max(0, Math.ceil(matches.length / 4) - 1));
+  function choose(b: Branch) {
+    setOpen(false);
+    locate(b);
+  }
+  return (
+    <search
+      className="relative z-10 max-w-60 min-w-0 flex-1"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-tertiary"
+      />
+      <Input
+        aria-label="Find on map"
+        type="search"
+        placeholder="Find on map"
+        className="pl-8"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setPage(0);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setOpen(false);
+            setQuery("");
+            e.stopPropagation();
+          }
+          if (!e.nativeEvent.isComposing && e.key === "Enter" && matches[start]) {
+            e.preventDefault();
+            choose(matches[start]);
+          }
+        }}
+      />
+      {open && needle && (
+        <div className="absolute top-full left-0 mt-1 w-80 max-w-[85vw] rounded-lg bg-frosted p-1 shadow-floating backdrop-blur-xl backdrop-saturate-150">
+          {!matches.length && (
+            <output className="p-2 text-fg-secondary">No folders or lists found.</output>
+          )}
+          {matches.slice(start, start + 4).map((b) => (
+            <button
+              type="button"
+              className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-fg-primary focus-ring-inset hover:bg-hover max-md:min-h-11"
+              key={b.item.id}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(b)}
+            >
+              <ContainerIcon {...b.item} color={b.color} />
+              <span dir="rtl" className="truncate">
+                <bdi>{pathOf(b)}</bdi>
+              </span>
+            </button>
+          ))}
+          {matches.length > 4 && (
+            <div className="flex items-center justify-between p-1 text-fg-secondary">
+              <Button
+                {...iconButton}
+                aria-label="Previous results"
+                disabled={start === 0}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setPage(start / 4 - 1)}
+              >
+                <ChevronLeft />
+              </Button>
+              <output>
+                {start + 1}–{Math.min(start + 4, matches.length)} of {matches.length}
+              </output>
+              <Button
+                {...iconButton}
+                aria-label="Next results"
+                disabled={start + 4 >= matches.length}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setPage(start / 4 + 1)}
+              >
+                <ChevronRight />
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </search>
+  );
+}
+
+function Destination({
+  mark,
+  active,
+  dim,
+  onHighlight,
+  onFocusChange,
+}: {
+  mark: Mark;
+  active: boolean;
+  dim: boolean;
+  onHighlight: (id?: string) => void;
+  onFocusChange: (id?: string) => void;
+}) {
+  const { branch: b, box, compact } = mark;
+  if (!box) return null;
+  const { item, color } = b;
+  const folder = item.kind === "folder";
+  const path = pathOf(b);
+  return (
+    <ContainerLink
+      container={item}
+      draggable={false}
+      title={path}
+      aria-label={path + ", " + item.kind}
+      data-map-id={item.id}
+      onMouseEnter={() => onHighlight(item.id)}
+      onMouseLeave={() => onHighlight()}
+      onFocus={() => {
+        onHighlight();
+        onFocusChange(item.id);
+      }}
+      onBlur={() => onFocusChange()}
+      className={cn(
+        "map-link absolute flex items-center rounded-full focus-ring outline-none",
+        compact || folder ? "justify-center" : b.x < 0 && "flex-row-reverse",
+        dim && "map-dim",
+        active && "map-active",
+      )}
+      style={{ ...box, animationDelay: Math.min(b.depth, 4) * 85 + "ms" }}
+    >
+      {folder ? (
+        <span
+          className={cn(
+            "flex h-7.5 max-w-full items-center gap-1.5 rounded-full border px-2 font-medium text-fg-primary",
+            compact ? "size-7.5 justify-center px-0" : b.depth > 1 && "h-7 text-small",
+            tintedChip(color),
+          )}
+        >
+          <ContainerIcon kind={item.kind} color={color} icon={item.icon} />
+          {!compact && <bdi className="truncate">{item.name}</bdi>}
+        </span>
+      ) : (
+        <>
+          <span className={cn("grid size-7.5 shrink-0 place-items-center", iconColorClass[color])}>
+            {item.icon ? (
+              <ContainerIcon kind={item.kind} color={color} icon={item.icon} />
+            ) : (
+              <span aria-hidden className="map-vinyl" />
+            )}
+          </span>
+          {!compact && <bdi className="truncate text-small text-fg-secondary">{item.name}</bdi>}
+        </>
+      )}
+    </ContainerLink>
+  );
+}
+
+function textMeasure(phone: boolean) {
+  const ctx = document.createElement("canvas").getContext("2d")!;
+  ctx.font = `500 ${phone ? 15 : 13}px ${getComputedStyle(document.body).fontFamily}`;
+  return (name: string) => ctx.measureText(name).width;
+}
+
+export function CollectionMap({ account }: { account: Account }) {
+  const { tree, ready, counts } = useOwnCollectionData();
+  const phone = useNarrowScreen();
+  const { bounds, surface, camera, setCamera, zoomBy } = useCamera(account.id);
+  const [hovered, setHovered] = useState<string>();
+  const [focused, setFocused] = useState<string>();
+  const highlight = hovered ?? focused;
+  const [result, setResult] = useState<{ id: string }>();
+  const branches = useMemo(() => arrange(tree, phone), [tree, phone]);
+  const measure = useMemo(() => textMeasure(phone), [phone]);
+  const { marks, origin } = useMemo(
+    () => project(branches, camera, bounds, phone, measure),
+    [branches, camera, bounds, phone, measure],
+  );
+  const active = marks.find((m) => m.box && m.branch.item.id === highlight)?.branch;
+  const lit = active && family(active);
+  const folders = useMemo(
+    () => branches.filter((b) => b.item.kind === "folder").length,
+    [branches],
+  );
+  const empty = ready && !branches.length;
+  useEffect(() => {
+    if (!result) return;
+    surface.current
+      ?.querySelector<HTMLAnchorElement>(`[data-map-id="${result.id}"]`)
+      ?.focus({ preventScroll: true });
+  }, [result, surface]);
+
+  function locate(b: Branch) {
+    setCamera({
+      x: b.x,
+      y: b.y,
+      zoom: Math.max(2, 104 / Math.hypot(b.x * bounds.rx, b.y * bounds.ry)),
+      target: b.item.id,
+    });
+    setResult({ id: b.item.id });
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-app">
+      {!empty && (
+        <div className="flex items-center justify-between gap-1 px-4 pt-3 max-md:px-2 max-md:pt-1">
+          <Find branches={branches} locate={locate} />
+          <div className="flex items-center gap-0.5 rounded-lg border border-subtle bg-panel p-0.5">
+            <Button
+              {...iconButton}
+              aria-label="Zoom out"
+              title="Zoom out"
+              disabled={camera.zoom === 1}
+              onClick={() => zoomBy(1 / 1.5)}
+            >
+              <Minus />
+            </Button>
+            <Button
+              {...iconButton}
+              aria-label="Zoom in"
+              title="Zoom in"
+              disabled={camera.zoom >= 8192}
+              onClick={() => zoomBy(1.5)}
+            >
+              <Plus />
+            </Button>
+            <Button
+              {...iconButton}
+              aria-label="Fit map"
+              title="Fit map"
+              onClick={() => setCamera(overview)}
+            >
+              <Maximize />
+            </Button>
+          </div>
+        </div>
+      )}
+      <div
+        ref={surface}
+        className="map-surface relative min-h-0 flex-1 cursor-grab touch-none overflow-clip select-none active:cursor-grabbing"
+      >
+        {bounds.width > 0 && (
+          <>
+            <svg className="pointer-events-none absolute inset-0 size-full" fill="none" aria-hidden>
+              <g
+                className="text-fg-tertiary"
+                stroke="currentColor"
+                opacity=".16"
+                strokeDasharray="1 6"
+              >
+                {[0.46, 0.73, 1].map((r) => (
+                  <ellipse
+                    key={r}
+                    cx={origin.x}
+                    cy={origin.y}
+                    rx={bounds.rx * r * camera.zoom}
+                    ry={bounds.ry * r * camera.zoom}
+                  />
+                ))}
+              </g>
+              <g stroke="currentColor" className="text-accent-fill" opacity=".07">
+                {[37, 40, 43, 46, 49, 52, 55, 58].map((r) => (
+                  <circle key={r} cx={origin.x} cy={origin.y} r={r} />
+                ))}
+              </g>
+              {marks.map(({ branch: b, path, box }) => (
+                <g
+                  key={b.item.id}
+                  className={cn(
+                    "map-branch",
+                    iconColorClass[b.color],
+                    lit && !lit.has(b) && "map-dim",
+                  )}
+                >
+                  <path
+                    d={path}
+                    pathLength={1}
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeWidth={b.depth === 1 ? 1.7 : 1.2}
+                    opacity={lit?.has(b) ? 1 : box ? 0.68 : 0.22}
+                    style={{ animationDelay: Math.min(b.depth - 1, 3) * 95 + "ms" }}
+                  />
+                </g>
+              ))}
+            </svg>
+            {origin.x >= 32 &&
+              origin.y >= 32 &&
+              origin.x <= bounds.width - 32 &&
+              origin.y <= bounds.height - 32 && (
+                <Link
+                  to="/c"
+                  title="Collection"
+                  aria-label="Collection"
+                  draggable={false}
+                  className="absolute grid size-16 place-items-center rounded-full border border-strong bg-app focus-ring outline-none hover:border-fg-primary"
+                  style={{ left: origin.x - 32, top: origin.y - 32 }}
+                >
+                  <Avatar
+                    name={account.displayName ?? account.email}
+                    hue={account.avatarHue}
+                    className="size-14 text-title text-fg-on-artwork"
+                  />
+                </Link>
+              )}
+            {marks.map(
+              (mark) =>
+                mark.box && (
+                  <Destination
+                    key={mark.branch.item.id}
+                    mark={mark}
+                    active={mark.branch === active}
+                    dim={!!lit && !lit.has(mark.branch)}
+                    onHighlight={setHovered}
+                    onFocusChange={setFocused}
+                  />
+                ),
+            )}
+          </>
+        )}
+      </div>
+      <div className="flex min-h-12 shrink-0 items-center justify-between gap-x-3 border-t border-subtle bg-panel px-4 py-2 text-small text-fg-secondary">
+        {empty ? (
+          <span>
+            {phone
+              ? "Make a folder or list on a computer to see it here."
+              : "Use + beside Collection to make your first folder or list."}
+          </span>
+        ) : (
+          ready && (
+            <>
+              {active ? (
+                <bdi
+                  className="min-w-0 truncate font-medium text-fg-primary"
+                  title={pathOf(active)}
+                >
+                  {pathOf(active)}
+                </bdi>
+              ) : (
+                <span className="truncate">
+                  {phone ? "Drag to pan · Pinch to zoom" : "Drag to pan · Scroll to zoom"}
+                </span>
+              )}
+              <span className="shrink-0 tabular-nums">
+                {active
+                  ? active.item.kind === "folder"
+                    ? totals(active.folders, active.lists)
+                    : count(counts.get(active.item.id) ?? 0, "album", "albums")
+                  : totals(folders, branches.length - folders)}
+              </span>
+            </>
+          )
+        )}
+      </div>
+    </div>
+  );
+}

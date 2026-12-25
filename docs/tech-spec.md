@@ -683,6 +683,8 @@ A single-owner serializer is deliberate. Per-account write volume is tiny, and s
     - Move to, dragging, the share's own folder or list, and deletion confirmations apply the editor rules (FR-07.20, DS-50).
   - **Viewers** keep the read-only snapshot. A viewer whose role becomes Can edit switches to the share client when the view reads again.
 
+The Collection map at `/map` (#685, FR-04.5) lays out the active owned tree from the client store. It uses the same order and destinations as the sidebar. A chosen color takes precedence over the map's default branch color and a child inherits its parent's color unless it has its own. Compute positions independently of pointer focus, then project the visible links and branches at the current zoom. The camera stays local to the browser. The map needs no new endpoint, stored layout or album fetch.
+
 **TS-25 Batches (Decided; FR-13.4; built in TON-28).** A batch is a dependency graph, sent to `POST /v1/batches` as `{batchId, items}` and answered with `{batchId, items: [{mutationId, outcome}]}` in the order sent.
 
 - **Size.** 1 to 200 items, from every client: the app, native clients and MCP (TS-18, decided 22 October 2026).

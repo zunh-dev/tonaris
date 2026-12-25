@@ -294,6 +294,8 @@ export const accounts = {
   deleter: at("deleter"),
   exporter: at("exporter"),
   history: at("history"),
+  collectionMap: at("collection-map"),
+  phoneMap: at("phone-map"),
   exportBeforeDeleting: at("export-first"),
   hostile: at("hostile"),
   phone: at("phone"),
