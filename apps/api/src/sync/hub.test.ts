@@ -276,6 +276,43 @@ function memorySessions(...live: string[]) {
 }
 
 describe("streams and their sessions (TS-23)", () => {
+  test("a check leaves new sessions alone while closing the expired session it checked", async () => {
+    const started = Promise.withResolvers<readonly string[]>();
+    const checked = Promise.withResolvers<Set<string>>();
+    const hub = createSyncHub({
+      log: memoryLog().log,
+      sessionCheckMs: 20,
+      sessions: {
+        active(ids) {
+          started.resolve(ids);
+          return ids.includes("fresh") ? Promise.resolve(new Set(["fresh"])) : checked.promise;
+        },
+      },
+    });
+    const old = hub.subscribe(accountId, 0, "expired");
+    try {
+      expect(await started.promise).toEqual(["expired"]);
+      const fresh = hub.subscribe(accountId, 0, "fresh");
+      let ended = false;
+      const stop = hub.watch(accountId, () => {}, {
+        accountId: "ben",
+        sessionId: "fresh",
+        end: () => {
+          ended = true;
+        },
+      });
+      checked.resolve(new Set());
+      expect(await take(old, 1)).toEqual([]);
+      expect(ended).toBe(false);
+      expect(hub.size).toBe(1);
+      expect((await fresh.next()).done).toBe(false);
+      stop();
+      fresh.end();
+    } finally {
+      hub.close();
+    }
+  });
+
   test("a stream whose session ends stops at the next check, and the others go on", async () => {
     const memory = memoryLog();
     const live = memorySessions("web", "phone");

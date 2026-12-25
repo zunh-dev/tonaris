@@ -236,16 +236,17 @@ export function createSyncHub(options: SyncHubOptions) {
 
   /** Ends the streams whose sessions are no longer live. */
   async function checkSessions(): Promise<void> {
-    const ids = [...new Set(sessionStreams().map(({ sessionId }) => sessionId))];
-    if (!sessions || ids.length === 0) return;
+    const ids = new Set(sessionStreams().map(({ sessionId }) => sessionId));
+    if (!sessions || ids.size === 0) return;
     let active: Set<string>;
     try {
-      active = await sessions.active(ids);
+      active = await sessions.active([...ids]);
     } catch (error) {
       logError(error, "Checking stream sessions");
       return;
     }
-    endWhere(({ sessionId }) => !active.has(sessionId));
+    // A different session may have connected while the lookup was in flight.
+    endWhere(({ sessionId }) => ids.has(sessionId) && !active.has(sessionId));
   }
 
   /** Checks sessions only while streams, or signed-in watches, are open. */
