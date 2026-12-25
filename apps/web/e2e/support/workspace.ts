@@ -161,7 +161,12 @@ export async function violations(page: Page, selector: string) {
     // A cancelled animation is as done as a finished one.
     Promise.allSettled(element.getAnimations({ subtree: true }).map((each) => each.finished)),
   );
-  return (await new AxeBuilder({ page }).include(selector).analyze()).violations;
+  const scan = new AxeBuilder({ page }).include(selector);
+  // As in wcagViolations, Safari exposes Base UI's invisible focus guards as buttons.
+  if (page.context().browser()?.browserType().name() === "webkit") {
+    scan.exclude('span[data-base-ui-focus-guard][role="button"]');
+  }
+  return (await scan.analyze()).violations;
 }
 
 export async function openActivity(page: Page) {

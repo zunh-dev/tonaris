@@ -101,10 +101,13 @@ test("keys show as the computer names them, and are read by name", async ({ page
 
 test("Help works by keyboard alone: the skip link, and the contents by arrows", async ({
   page,
+  browserName,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/help/start-here/what-tonaris-is");
-  await page.keyboard.press("Tab");
+  // On macOS Safari, Option-Tab includes links in the tab order.
+  const safari = browserName === "webkit" && (await applePlatform(page));
+  await page.keyboard.press(safari ? "Alt+Tab" : "Tab");
   const skip = page.getByRole("link", { name: "Skip to content" });
   await expect(skip).toBeFocused();
   await page.keyboard.press("Enter");
@@ -181,7 +184,8 @@ test("the keyboard shortcuts page lists every key, for a Mac or for Windows", as
     await choose("Mac");
     await expect(keysFor.getByRole("radio", { name: "Mac" })).toBeChecked({ timeout: 500 });
   }).toPass();
-  await page.keyboard.press("ArrowRight");
+  // Clicking a label checks its radio without focusing it in Safari.
+  await keysFor.getByRole("radio", { name: "Mac" }).press("ArrowRight");
   await expect(keysFor.getByRole("radio", { name: "Windows and Linux" })).toBeChecked();
   await expect(search.locator("kbd").first()).toHaveText("Ctrl");
   await expect(search).toContainText("Control K");
