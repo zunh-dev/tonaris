@@ -343,7 +343,9 @@ This is enforced for manual entry, capture, MCP, and edits.
 
 **FR-03.4 Artwork.** Users enter or replace the artwork URL in the manual form and when editing, or choose one of the Cover Art Archive's covers for the album's title and artist (decided 30 October 2026, TON-112). Enrichment keeps an existing URL. Missing or unavailable artwork never blocks using an album.
 
-**FR-03.5 Descriptions.** Folders and lists have an optional description in simple Markdown: bold, italic, bulleted and numbered lists, and links to web addresses (decided 17 November 2026, TON-292). The owner or a Manage collection agent edits it as an ordinary change. Descriptions survive moves and Trash, are visible to authorized viewers, are excluded from search (FR-12.4), and are included in exports (FR-08.3).
+**FR-03.5 Descriptions.** Albums, folders and lists have an optional description in simple Markdown: bold, italic, bulleted and numbered lists, and links to web addresses (decided 17 November 2026, TON-292). The owner or a Manage collection agent edits it as an ordinary change. Descriptions survive moves and Trash, are visible to authorized viewers, are excluded from search (FR-12.4), and are included in exports (FR-08.3).
+
+Each album has one description of up to 2,000 characters across all its lists and Unsorted. Anyone who can view the album can read it, including visitors with a sharing link. Owners and editors can write it in the album panel in Edit, or through their Manage collection agents. Before saving, the editor explains who can see it. Clearing it removes it everywhere. A shared copy takes the description for a new album and preserves the description on an album the recipient already has (FR-07.22).
 
 **FR-03.6 Field definitions.** Users define custom fields at account level. The types are text, number, date, yes/no, single choice, and multiple choice. Choice fields define their options in the definition. There are no predefined fields.
 
@@ -1150,6 +1152,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#661).** Added a description to each album that follows it through every list and Unsorted (FR-03.5).
 
 **25 December 2026 (#645).** Kept albums in place when browsing wide lists and removed the Gatefold cover tilt (FR-04.3, FR-04.4).
 

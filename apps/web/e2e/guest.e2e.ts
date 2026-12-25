@@ -55,6 +55,12 @@ test("a guest browses a shared folder, live, with the visit's own view", async (
   await added(page, [nightfall, epicus], doom.id);
   await send(
     page,
+    "album.describe",
+    { id: nightfall.id, description: "Play **loud**" },
+    { description: null },
+  );
+  await send(
+    page,
     "link.set",
     {
       albumId: nightfall.id,
@@ -114,6 +120,11 @@ test("a guest browses a shared folder, live, with the visit's own view", async (
   await expect(guest).toHaveURL(new RegExp(`\\?c=${doom.id}$`));
   const albums = guest.getByRole("list", { name: "Albums in Doom" }).getByRole("listitem");
   await expect(albums).toHaveCount(2);
+  await guest.getByRole("button", { name: "Read description of Nightfall" }).click();
+  const description = guest.getByRole("dialog", { name: "Nightfall" });
+  await expect(description.locator("strong")).toHaveText("loud");
+  await expect(description.getByRole("textbox")).toHaveCount(0);
+  await description.getByRole("button", { name: "Close" }).click();
   // By year first, DS-44's default.
   await expect(albums.first()).toContainText("Epicus Doomicus Metallicus");
   expect(await violations(guest, "main")).toEqual([]);
@@ -185,6 +196,20 @@ test("a guest browses a shared folder, live, with the visit's own view", async (
     albums.filter({ hasText: "Nightfall" }).locator('[data-slot="release-label"]'),
   ).toHaveCount(0);
   expect(await violations(guest, "main")).toEqual([]);
+  await guest.getByRole("radio", { name: "Gatefold" }).click();
+  await guest.getByRole("button", { name: "Read description of Nightfall" }).click();
+  await expect(description).toBeVisible();
+  await guest.keyboard.press("j");
+  await expect(description).toBeVisible();
+  await description.evaluate((dialog) => {
+    const touch = (clientX: number) => new Touch({ identifier: 1, target: dialog, clientX });
+    dialog.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [touch(180)] }));
+    dialog.dispatchEvent(
+      new TouchEvent("touchend", { bubbles: true, changedTouches: [touch(50)] }),
+    );
+  });
+  await expect(description).toBeVisible();
+  await description.getByRole("button", { name: "Close" }).click();
   await guest.getByRole("radio", { name: "Rows" }).click();
   expect(refused).toEqual([]);
   await guest.reload();

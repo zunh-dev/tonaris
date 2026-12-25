@@ -35,7 +35,7 @@ let server: TestServer;
 const open: SyncClient[] = [];
 
 beforeAll(async () => {
-  server = await startApiServer(57);
+  server = await startApiServer(58);
 }, 30_000);
 
 afterAll(async () => {
@@ -158,6 +158,29 @@ describe("optimistic writes (FR-09.1, FR-09.3)", () => {
 });
 
 describe("conflicts (FR-09.4)", () => {
+  test("an incoming change during a description draft cannot silently replace the saved base", async () => {
+    const web = await openClient(57);
+    const phone = await openClient(57, 1);
+    const { id } = await saved(web, { description: "First" });
+    await until(() => phone.albums.get(id)?.description === "First");
+    await phone.albums
+      .update(id, (row) => {
+        row.description = "Second";
+      })
+      .when("settled");
+    await until(() => web.albums.get(id)?.description === "Second");
+    const edit = web.albums.update(id, { metadata: { descriptionBase: "First" } }, (row) => {
+      row.description = "Third";
+    });
+    expect(await edit.when("settled").catch((error: unknown) => error)).toBeInstanceOf(
+      MutationRejected,
+    );
+    expect(web.albums.get(id)?.description).toBe("Second");
+    expect(web.states.conflicts()[0]?.outcome).toMatchObject({
+      status: "conflict",
+      conflicts: [{ field: "description", current: "Second", base: "First", attempted: "Third" }],
+    });
+  });
   test("an edit made from a stale value is kept unapplied, rolled back, and kept for review", async () => {
     const web = await openClient(3, 0);
     const phone = await openClient(3, 1);

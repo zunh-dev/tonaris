@@ -80,7 +80,7 @@ describe("buildExport", () => {
     expect(result.tree.containers.map((each) => each.albumIds)).toEqual([[kind.id], [kind.id]]);
     expect(result).toMatchObject({
       format: "tonaris-export",
-      formatVersion: "1.4",
+      formatVersion: "1.5",
       exportedAt: "2026-10-29T12:00:00.000Z",
     });
   });

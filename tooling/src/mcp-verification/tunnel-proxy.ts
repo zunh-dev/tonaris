@@ -65,7 +65,9 @@ Bun.serve({
         body: request.body,
         redirect: "manual",
         // The timeout would cut the sync stream, which stays open; the web app reconnects, but needn't.
-        signal: ["/v1/sync/stream", "/v1/sync/full/stream"].includes(url.pathname)
+        signal: ["/v1/sync/stream", "/v1/sync/full/stream", "/v1/sync/details/stream"].includes(
+          url.pathname,
+        )
           ? undefined
           : AbortSignal.timeout(30_000),
       });

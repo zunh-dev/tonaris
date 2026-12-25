@@ -142,6 +142,7 @@ export const albums = table(
     recordingYearStart: integer(),
     recordingYearEnd: integer(),
     artworkUrl: text(),
+    description: text(),
     mbReleaseId: uuid(),
     mbReleaseGroupId: uuid(),
     trashedAt: instant(),

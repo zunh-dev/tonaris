@@ -110,7 +110,7 @@ describe("resubmit and reset with presentation extensions", () => {
     let push: ((event: string, data: unknown) => void) | undefined;
 
     const fakeFetch: Fetch = async (url, init) => {
-      if (url.endsWith("/v1/sync/full/bootstrap")) {
+      if (url.endsWith("/v1/sync/details/bootstrap")) {
         return Response.json({
           seq,
           albums: [],
@@ -142,7 +142,7 @@ describe("resubmit and reset with presentation extensions", () => {
           references: [],
         });
       }
-      if (url.includes("/v1/sync/full/stream")) {
+      if (url.includes("/v1/sync/details/stream")) {
         const encoder = new TextEncoder();
         const stream = new ReadableStream<Uint8Array>({
           start(controller) {

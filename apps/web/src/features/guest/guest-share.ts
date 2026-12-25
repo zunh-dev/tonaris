@@ -64,7 +64,7 @@ export function useGuestShare(
   const reread = useCallback(
     function read() {
       clearTimeout(retry.current);
-      void loadGuestShare(() => api.v1.s({ token }).get()).then((loaded) => {
+      void loadGuestShare(() => api.v1.s({ token }).details.get()).then((loaded) => {
         if (loaded.snapshot) setState({ snapshot: loaded.snapshot, gone: false });
         else if (loaded.gone) setState({ snapshot: undefined, gone: true });
         // Refused for now, or not reached: what is shown stays, and the page tries again.

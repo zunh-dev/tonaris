@@ -195,6 +195,14 @@ function remake(
       planned.albumInserts.push({ album: { ...album, artworkUrl: null }, listId });
       return planned.needs("album.insert");
     }
+    case "album.describe": {
+      const { id, description } = mutation.args;
+      const current = albums.get(id);
+      if (!current) return "gone";
+      if ((current.description ?? null) === description) return "unchanged";
+      planned.albumUpdates.set(id, { ...planned.albumUpdates.get(id), description });
+      return planned.needs("album.update");
+    }
     case "album.setArtwork": {
       const { id, artworkUrl } = mutation.args;
       const current = albums.get(id);

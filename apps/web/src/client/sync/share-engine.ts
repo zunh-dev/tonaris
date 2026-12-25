@@ -1,5 +1,5 @@
 // A share the person edits, held like their own collection (TS-24, TON-191): an engine with the sync engine's
-// interface over the share's own endpoints. It reads `GET /v1/shared/{id}` when it starts and after each reconnect,
+// interface over the share's own endpoints. It reads `GET /v1/shared/{id}/details` when it starts and after each reconnect,
 // again after each `shared-invalidate` its stream sends, and whenever a write waits on a newer `seq`, and hands the
 // collections a `reset` each time: a share is small, and a read also covers content moving into or out of it. Its
 // `seq` is the owner's, which the read carries, so the writer confirms an editor's writes as it confirms the owner's
@@ -117,7 +117,7 @@ export function createShareEngine({
   };
 
   async function readOnce(signal: AbortSignal): Promise<void> {
-    const response = await fetch(`${apiUrl}/v1/shared/${rootId}`, { signal });
+    const response = await fetch(`${apiUrl}/v1/shared/${rootId}/details`, { signal });
     if (response.status === 401) throw new SignedOut();
     if (response.status === 404) throw new Unavailable();
     if (!response.ok) throw new Error(`the share answered ${response.status}`);

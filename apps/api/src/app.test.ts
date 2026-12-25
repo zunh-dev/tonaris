@@ -113,10 +113,12 @@ describe("OpenAPI", () => {
       "/v1/admin/operations",
       "/v1/shared",
       "/v1/shared/{id}",
+      "/v1/shared/{id}/details",
       "/v1/shared/{id}/copy",
       "/v1/shared/{id}/stream",
       "/v1/s/{token}/reference",
       "/v1/s/{token}",
+      "/v1/s/{token}/details",
       "/v1/s/{token}/stream",
       "/v1/mutations",
       "/v1/batches",
@@ -125,6 +127,8 @@ describe("OpenAPI", () => {
       "/v1/sync/stream",
       "/v1/sync/full/bootstrap",
       "/v1/sync/full/stream",
+      "/v1/sync/details/bootstrap",
+      "/v1/sync/details/stream",
     ]);
     expect(document.paths["/v1/health"]).toMatchObject({
       get: { responses: { default: { content: { "application/problem+json": {} } } } },
@@ -154,6 +158,7 @@ describe("OpenAPI", () => {
     const streams = {
       "/v1/sync/stream": [401, 422],
       "/v1/sync/full/stream": [401, 422],
+      "/v1/sync/details/stream": [401, 422],
       "/v1/shared/{id}/stream": [401, 404, 422],
       "/v1/s/{token}/stream": [404, 422, 429],
     };

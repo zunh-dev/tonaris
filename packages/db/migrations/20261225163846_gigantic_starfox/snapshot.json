@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "580f08ce-a756-4dc6-93fb-ba3742e80e20",
+  "prevIds": [
+    "b24739cc-94a6-4114-aeea-b0c9a28f9dc1"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "albums",
+        "description"
+      ],
+      "writes": [
+        "s|col|public.albums.description",
+        "n|col|public.albums.description",
+        "e|col|public.albums.description"
+      ],
+      "reads": [
+        "n|tbl|public.albums",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "albums",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

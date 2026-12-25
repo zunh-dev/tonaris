@@ -86,6 +86,7 @@ function linksOf(album: ExportAlbum): string {
 
 /** A table of `rows`, numbered from `from`, with a column for each field any of them applies. */
 function table(rows: readonly Row[], fields: readonly Field[], from = 1): string[] {
+  const described = rows.some((row) => row.album.description);
   const used = fields.filter((field) => rows.some((row) => field.id in row.album.fields));
   const header = [
     "#",
@@ -94,6 +95,7 @@ function table(rows: readonly Row[], fields: readonly Field[], from = 1): string
     "Year",
     "Type",
     "Links",
+    ...(described ? ["Description"] : []),
     ...used.map((field) => md(field.name)),
   ];
   const lines = [
@@ -108,6 +110,7 @@ function table(rows: readonly Row[], fields: readonly Field[], from = 1): string
       yearOf(row),
       groupNames[groupOf(row)],
       linksOf(row.album),
+      ...(described ? [md(row.album.description ?? "")] : []),
       ...used.map((field) => {
         const applied = row.album.fields[field.id];
         return applied ? cellOf(applied.value) : "";

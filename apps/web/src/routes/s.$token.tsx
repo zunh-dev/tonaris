@@ -24,7 +24,7 @@ export const Route = createFileRoute("/s/$token")({
     loadGuestShare(() =>
       createApiClient(serverApiUrl)
         .v1.s({ token: params.token })
-        .get({ headers: visitorHeaders() }),
+        .details.get({ headers: visitorHeaders() }),
     ),
   head: ({ loaderData }) => {
     const snapshot = loaderData?.snapshot;

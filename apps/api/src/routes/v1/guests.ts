@@ -11,6 +11,7 @@ import { findShareLink, sharedSnapshot, type Database } from "@tonaris/db";
 import {
   problemSchema,
   sharedSnapshotSchema,
+  originalSharedSnapshotSchema,
   shareTokenSchema,
   unavailableLink,
 } from "@tonaris/domain";
@@ -55,31 +56,48 @@ export function guestRoutes({
     return { link, snapshot };
   }
 
+  async function read(tokenValue: string, request: Request, server: Server | null) {
+    counted(request, server);
+    const { snapshot } = await working(tokenValue);
+    return presentSnapshot(artwork, snapshot);
+  }
+  const snapshotOptions = {
+    params: z.object({ token }),
+    response: {
+      200: sharedSnapshotSchema,
+      404: problemSchema,
+      422: problemSchema,
+      429: problemSchema,
+    },
+    detail: {
+      summary: "Get a shared link's content",
+      description:
+        "The folder or list a link shares, as its guests see it (FR-07.11, FR-07.12): its active folders and lists, and their albums with links, without custom fields. No session is needed. An unknown, turned-off or suspended link is `404`, whatever the reason (DS-72). Over 120 reads and streams a minute from one address, `429` with `Retry-After` (TS-104).",
+      tags: ["sharing"],
+      operationId: "getSharedLink",
+    },
+  };
   return new Elysia()
     .get(
       "/s/:token",
       {
-        params: z.object({ token }),
-        response: {
-          200: sharedSnapshotSchema,
-          404: problemSchema,
-          422: problemSchema,
-          429: problemSchema,
-        },
+        ...snapshotOptions,
+        response: { ...snapshotOptions.response, 200: originalSharedSnapshotSchema },
+      },
+      async ({ params, request, server }) =>
+        originalSharedSnapshotSchema.parse(await read(params.token, request, server)),
+    )
+    .get(
+      "/s/:token/details",
+      {
+        ...snapshotOptions,
         detail: {
-          summary: "Get a shared link's content",
-          description:
-            "The folder or list a link shares, as its guests see it (FR-07.11, FR-07.12): its active folders and lists, and their albums with links, without custom fields. No session is needed. An unknown, turned-off or suspended link is `404`, whatever the reason (DS-72). Over 120 reads and streams a minute from one address, `429` with `Retry-After` (TS-104).",
-          tags: ["sharing"],
-          operationId: "getSharedLink",
+          ...snapshotOptions.detail,
+          operationId: "getSharedLinkDetails",
+          summary: snapshotOptions.detail.summary + " with album descriptions",
         },
       },
-      async ({ params, request, server }) => {
-        counted(request, server);
-        const { snapshot } = await working(params.token);
-        // Its artwork shows through the API's image proxy (TS-103).
-        return presentSnapshot(artwork, snapshot);
-      },
+      ({ params, request, server }) => read(params.token, request, server),
     )
     .get(
       "/s/:token/stream",

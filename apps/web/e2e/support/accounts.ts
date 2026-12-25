@@ -106,6 +106,7 @@ export const accounts = {
   findList: at("find-list"),
   // The panel's cover wash and Properties (album-inspector.e2e.ts, TON-173).
   inspectorProperties: at("inspector-properties"),
+  albumDescription: at("album-description"),
   entryRequired: at("entry-required"),
   entryIntoList: at("entry-into-list"),
   albumPage: at("album-page"),

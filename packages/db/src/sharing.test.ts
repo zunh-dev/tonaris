@@ -690,6 +690,11 @@ describe("whose collection each mutation changes (DRIFT-055)", () => {
         args: { ...at, title: "N" },
         base: { title: "Nightfall" },
       },
+      "album.describe": {
+        name: "album.describe",
+        args: { ...at, description: "Play loud" },
+        base: { description: null },
+      },
       "album.setArtwork": {
         name: "album.setArtwork",
         args: { ...at, artworkUrl: null },

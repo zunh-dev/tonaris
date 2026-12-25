@@ -17,6 +17,8 @@ import {
   batchSchema,
   bootstrapSchema,
   originalBootstrapSchema,
+  fullBootstrapSchema,
+  fullChange,
   originalChange,
   mutationResultSchema,
   mutationSchema,
@@ -65,10 +67,11 @@ function keepOpen(
 }
 
 /** The stream's events with albums' artwork signed, as clients show it (TS-103). */
+type SyncVersion = "original" | "full" | "details";
 function presented(
   source: StreamSource<SyncEvent>,
   artwork: ArtworkSigner,
-  full: boolean,
+  version: SyncVersion,
 ): StreamSource<SyncEvent> {
   return {
     end: () => source.end(),
@@ -81,7 +84,11 @@ function presented(
           ...result.value,
           data: presentChange(
             artwork,
-            full ? result.value.data : originalChange(result.value.data),
+            version === "original"
+              ? originalChange(result.value.data)
+              : version === "full"
+                ? fullChange(result.value.data)
+                : result.value.data,
           ),
         },
       };
@@ -207,8 +214,9 @@ export function syncRoutes(
         return status;
       },
     )
-    .use(readRoutes(session, db, hub, artwork, false))
-    .use(readRoutes(session, db, hub, artwork, true));
+    .use(readRoutes(session, db, hub, artwork, "original"))
+    .use(readRoutes(session, db, hub, artwork, "full"))
+    .use(readRoutes(session, db, hub, artwork, "details"));
 }
 
 function readRoutes(
@@ -216,29 +224,40 @@ function readRoutes(
   db: Database,
   hub: SyncHub,
   artwork: ArtworkSigner,
-  full: boolean,
+  version: SyncVersion,
 ) {
-  const prefix = full ? "/sync/full" : "/sync";
+  const full = version === "full";
+  const details = version === "details";
+  const prefix = details ? "/sync/details" : full ? "/sync/full" : "/sync";
   return new Elysia()
     .use(session)
     .get(
       `${prefix}/bootstrap`,
       {
         signedIn: true,
-        response: { 200: full ? bootstrapSchema : originalBootstrapSchema, 401: problemSchema },
+        response: {
+          200: details ? bootstrapSchema : full ? fullBootstrapSchema : originalBootstrapSchema,
+          401: problemSchema,
+        },
         detail: {
-          summary: full
-            ? "Get the account's data with Gatefold and headers"
-            : "Get the account's data",
+          summary: details
+            ? "Get the account’s data including album descriptions"
+            : full
+              ? "Get the account's data with Gatefold and headers"
+              : "Get the account's data",
           description:
             "The account's data and the `seq` it is current at (TS-24). Stream from that `seq` next.",
           tags: ["sync"],
-          operationId: full ? "getFullBootstrap" : "getBootstrap",
+          operationId: details
+            ? "getDetailedBootstrap"
+            : full
+              ? "getFullBootstrap"
+              : "getBootstrap",
         },
       },
       // Built a page at a time and sent whole (bootstrap.ts); the schema above is what it holds.
       ({ account, request }) =>
-        bootstrapResponse(db, artwork, account.id, request, undefined, full),
+        bootstrapResponse(db, artwork, account.id, request, undefined, version),
     )
     .get(
       `${prefix}/stream`,
@@ -247,20 +266,30 @@ function readRoutes(
         headers: z.object({ "last-event-id": cursor.optional() }),
         query: z.object({ after: cursor.optional() }),
         detail: {
-          summary: full
-            ? "Stream changes with Gatefold and headers"
-            : "Stream the account's changes",
+          summary: details
+            ? "Stream changes including album descriptions"
+            : full
+              ? "Stream changes with Gatefold and headers"
+              : "Stream the account's changes",
           description:
             "Server-sent events (TS-23): `change` events with `id` set to their `seq`, after `Last-Event-ID` (or `after` on a first connection), then one `live` event once that replay is done, then each change as it is saved. `reset` means the cursor can't be continued: bootstrap again. Comment lines keep the connection alive.",
           tags: ["sync"],
-          operationId: full ? "streamFullChanges" : "streamChanges",
+          operationId: details
+            ? "streamDetailedChanges"
+            : full
+              ? "streamFullChanges"
+              : "streamChanges",
           responses: streamResponses(
             {
               description: "`change`, `live` and `reset` events",
               schema: {
                 oneOf: [
                   {
-                    $ref: full ? "#/components/schemas/FullChange" : "#/components/schemas/Change",
+                    $ref: details
+                      ? "#/components/schemas/DetailedChange"
+                      : full
+                        ? "#/components/schemas/FullChange"
+                        : "#/components/schemas/Change",
                   },
                   { $ref: "#/components/schemas/StreamReset" },
                   { $ref: "#/components/schemas/StreamLive" },
@@ -273,11 +302,14 @@ function readRoutes(
       },
       async function* ({ request, server, headers, query, account, sessionId }) {
         const after = Number(headers["last-event-id"] ?? query.after ?? 0);
-        yield* eventStream(presented(hub.subscribe(account.id, after, sessionId), artwork, full), {
-          request,
-          server,
-          signal: hub.signal,
-        });
+        yield* eventStream(
+          presented(hub.subscribe(account.id, after, sessionId), artwork, version),
+          {
+            request,
+            server,
+            signal: hub.signal,
+          },
+        );
       },
     );
 }

@@ -283,6 +283,7 @@ describe("get_album (TS-63)", () => {
       recordingYearStart: null,
       recordingYearEnd: null,
       artworkUrl: null,
+      description: null,
       inTrash: false,
       sharedBy: null,
       lists: [{ id: list, name: "Doom", location: ["Metal", "Doom"] }],

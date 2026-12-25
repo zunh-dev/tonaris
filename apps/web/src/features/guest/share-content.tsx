@@ -10,6 +10,7 @@ import { CoverFan, type FanCover } from "@/features/collection/cover-fan";
 import { directionOf } from "@/features/collection/grid-keys";
 import { ContainerIcon } from "@/features/collection/icons";
 import { chronology, groupNames, type Direction, type Section } from "@/features/collection/order";
+import { ReadDescription } from "@/features/collection/read-description";
 import { ReleaseLabel, ReleaseLabelText, releaseLabel } from "@/features/collection/release-label";
 import { ServiceNames } from "@/features/open/service-names";
 import { ChevronRight, GripVertical } from "lucide-react";
@@ -314,6 +315,7 @@ function AlbumItem({
             </>
           )}
         </span>
+        {album.description && <ReadDescription album={album} />}
       </li>
     );
   }
@@ -350,6 +352,7 @@ function AlbumItem({
           </span>
         )}
       </span>
+      {album.description && <ReadDescription album={album} />}
       <span className="hidden w-16 shrink-0 text-fg-secondary tabular-nums md:block">{shown}</span>
       {/* The Services column, there without links too, so the columns line up. */}
       <span className="hidden w-64 shrink-0 truncate text-fg-tertiary md:block">

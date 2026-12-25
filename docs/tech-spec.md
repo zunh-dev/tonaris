@@ -28,7 +28,7 @@ The server renders the sample grid at `/welcome` from bundled data. List, layout
 
 ## Web redesign (#630)
 
-For TS-09, TS-16 and TS-24, keep the existing two layout values. The web client reads `/v1/sync/full/bootstrap` and `/v1/sync/full/stream` together. Both use the same session, cursor and replay rules as the original pair. `/v1/sync/bootstrap` and `/v1/sync/stream` keep their closed response schemas and omit the extra presentation fields. Add an optional Gatefold preference to the personal view and account defaults. Older clients can display the underlying layout. Folders never use Gatefold. Store the optional header album ID, vertical position from 0 to 100 and color-only flag on personal view preferences. Resolve artwork from current membership only. Use the first available cover when the chosen one disappears. The existing sync, conflict and export paths include the choice. Export bumps `formatVersion` to `1.4` (TS-81) and strips `headerAlbumId` values that do not name an owned album (FR-08.4). The guest keeps it for the visit. The public sample uses only bundled illustrations and fictional data. Keep the server-rendered entry and its links usable without hydration (TS-101).
+For TS-09, TS-16 and TS-24, keep the existing two layout values. The web client reads `/v1/sync/details/bootstrap` and `/v1/sync/details/stream` together (#661). The older `/v1/sync/full` pair retains Gatefold and headers. Both older pairs omit album descriptions. Signed-in and guest readers use `GET /v1/shared/{id}/details` and `GET /v1/s/{token}/details` for descriptions. Both reuse the existing permission checks and invalidation streams. The original snapshots keep their closed album schemas. Both use the same session, cursor and replay rules as the original pair. `/v1/sync/bootstrap` and `/v1/sync/stream` keep their closed response schemas and omit the extra presentation fields. Add an optional Gatefold preference to the personal view and account defaults. Older clients can display the underlying layout. Folders never use Gatefold. Store the optional header album ID, vertical position from 0 to 100 and color-only flag on personal view preferences. Resolve artwork from current membership only. Use the first available cover when the chosen one disappears. The existing sync, conflict and export paths include the choice. Export bumps `formatVersion` to `1.4` (TS-81) and strips `headerAlbumId` values that do not name an owned album (FR-08.4). The guest keeps it for the visit. The public sample uses only bundled illustrations and fictional data. Keep the server-rendered entry and its links usable without hydration (TS-101).
 
 As built in #632, the web app checks both `layout` and `gatefold` when saving a layout choice. Grid and Rows turn Gatefold off in both the web app and MCP. The header editor submits only fields the person changed, with their values when editing started (FR-09.4).
 
@@ -292,7 +292,7 @@ This is an outline. The Drizzle schema in `packages/db` is authoritative. All ta
 | `account_sync` | `account_id` PK, `seq bigint`, `writes bigint` | Per-account write serializer and cursor (TS-23); `writes` counts writes, an editor's position (TS-24, TON-198) | FR-09 |
 | `spent_unit_ids` | `id` PK, `owner_id` | Trash unit IDs an editor's album deletion spent without making a unit (TON-198) | FR-07 |
 | `containers` | `id`, `owner_id`, `kind` (`folder`\|`list`), `parent_id` (null = root), `name`, `name_key`, `search_name_key` (TON-62), `description`, `color` (TON-175), `icon` (TON-306), `trashed_at`, `trash_unit_id` | Partial unique index `(owner_id, coalesce(parent_id, nil UUID), name_key) WHERE trashed_at IS NULL`, so root-level names collide too; drizzle-kit can't emit `NULLS NOT DISTINCT` on a partial index. No foreign key on `parent_id`: a container trashed on its own keeps its parent's id after that parent is purged, so recovery can see the parent is missing (FR-01.15). CHECK: name not blank. Depth ≤ 32 enforced in the move/create command (TS-31). Clients hold `description` (null for none) with each container; `container.describe` sets it, at most 2,000 characters (TON-54). It is simple Markdown, stored as written: the domain's `parseDescription` reads it into paragraphs, lists and runs, which React renders without HTML made from the text (TS-101), with links to http and https addresses only; the export's readable copy writes it back escaped (`descriptionMarkdown`, TON-292). `color` (null for none, else one of `containerColors`, CHECKed) travels the same way; `container.setColor` sets it, with the prior color as its base (TON-175). So does `icon` (null for none, else one of `containerIcons`, CHECKed), which `container.setIcon` sets (TON-306). A GIN trigram index on `search_name_key` (TS-50). | FR-01.1–FR-01.5, FR-01.19, FR-01.20, X-06 |
-| `albums` | `id`, `owner_id`, `title`, `artist_credit`, `release_type` (`album`\|`ep`\|`single`\|`compilation`\|null), `is_live` (bool\|null), `original_year`, `recording_year_start`, `recording_year_end`, `artwork_url` (on client records since TON-48), `mb_release_group_id`, `mb_release_id`, `trashed_at`, `trash_unit_id`, `search_title_key`, `search_artist_key` | CHECK on the year: `original_year IS NOT NULL OR recording_year_start IS NOT NULL`, live or not (TON-326; until then the recording year counted only with `is_live IS TRUE`). CHECK: `recording_year_end >= recording_year_start`. CHECK: title and artist not blank. One record per album (FR-02.12): `mb_release_group_id` is the album's identity (TS-44), and `mb_release_id` only records the release a link resolved to. There is no edition label or barcode: TON-27 dropped `edition_label` and `barcode`. GIN trigram indexes on both search keys (TS-50, TON-62). | FR-02.6, FR-02.8, FR-02.12, FR-05.5 |
+| `albums` | `id`, `owner_id`, `title`, `artist_credit`, `release_type` (`album`\|`ep`\|`single`\|`compilation`\|null), `is_live` (bool\|null), `original_year`, `recording_year_start`, `recording_year_end`, `artwork_url` (on client records since TON-48), `description` (nullable text, FR-03.5), `mb_release_group_id`, `mb_release_id`, `trashed_at`, `trash_unit_id`, `search_title_key`, `search_artist_key` | CHECK on the year: `original_year IS NOT NULL OR recording_year_start IS NOT NULL`, live or not (TON-326; until then the recording year counted only with `is_live IS TRUE`). CHECK: `recording_year_end >= recording_year_start`. CHECK: title and artist not blank. One record per album (FR-02.12): `mb_release_group_id` is the album's identity (TS-44), and `mb_release_id` only records the release a link resolved to. There is no edition label or barcode: TON-27 dropped `edition_label` and `barcode`. GIN trigram indexes on both search keys (TS-50, TON-62). | FR-02.6, FR-02.8, FR-02.12, FR-05.5 |
 | `album_provenance` | `album_id`, `field`, `source` (`user`\|`musicbrainz`\|`coverartarchive`\|`itunes-lookup`), `source_ref`, `retrieved_at`. PK `(album_id, field)` | Policy flags are *derived* from `source` through a versioned policy map in `packages/providers` (TS-15). Spotify-derived values are never stored, so there is no `spotify` source (TS-41). | G1, FR-08.8 |
 | `album_service_links` | `album_id`, `owner_id` (copied from the album), `service`, `url` (canonical), `entity_id`: the album's id when the link names one, else `track:{id}` (`linkEntityId()`, TON-42). PK `(album_id, service)` | One current link per service. Index on `(owner_id, service, entity_id)` for matching. Clients hold `{albumId, service, url}` per row, keyed `<albumId>:<service>`, and edit it with `link.set` and `link.remove` (TON-46). | FR-06.2–FR-06.4 |
 | `memberships` | `list_id`, `album_id`, `owner_id`, `added_at`. PK `(list_id, album_id)` | A membership is *effective* when both list and album are active. Rows survive the trashing of either side (TS-13). | FR-01.6–FR-01.10, FR-14.2 |
@@ -526,6 +526,8 @@ A single-owner serializer is deliberate. Per-account write volume is tiny, and s
 - Personal preferences use it too, since FR-09.4 covers them: `view.set` and `defaults.set` carry the prior value of each choice they change, with null for a choice not made yet (TON-35).
 - Uniqueness and capacity are checked under the write lock and fail with `name_conflict` or `capacity_exceeded`. Those are rejections (X-05), not conflicts.
 
+- **`album.describe {id, description}`** compares `base.description` under the same lock as other album edits (TS-21). An empty value clears it. Apply the same text limit and Markdown subset as folder descriptions (FR-03.5). The description is user text, independent of provider fields. Older snapshots, log rows and version 1 exports may omit it. Read an absent description as null. Include the text on saved album records, shared album details, new copies and in both export formats. Keep it out of search and profile favorites.
+
 **TS-22 Idempotency and unconfirmed outcomes (Decided; FR-13.3, FR-13.5, section 2.3 of the PRD).**
 
 - **Client outbox.** The client sends mutations sequentially from an outbox persisted locally (IndexedDB on the web), so a reload or crash still lets it reconcile. Sending sequentially preserves causality: create a list, then add to it. Built in TON-30 (`apps/web/src/client/sync/outbox.ts`):
@@ -572,7 +574,7 @@ A single-owner serializer is deliberate. Per-account write volume is tiny, and s
 - **Guests** subscribe at `GET /v1/s/:token/stream`, receiving the same invalidations for their single root.
   - *As built in TON-70:*
     - **What triggers an event:** a guest stream watches its link's owner in the hub (`hub.watch`). Every confirmed write of theirs triggers `shared-invalidate {rootId}`: `publish` for writes with changes, `notify` for those without, such as sharing and the display name. Narrowing to the affected root (TS-31) is left for later.
-    - **The page** re-reads `GET /v1/s/{token}` 250 ms after the last event of a burst. A read that fails turns the page into the unavailable sentence.
+    - **The page** re-reads `GET /v1/s/{token}/details` 250 ms after the last event of a burst. A 404 shows the unavailable message. A temporary failure keeps the last snapshot on screen and retries, observing `Retry-After` on a 429.
     - **The stream** is read with `fetch`, reconnecting with doubling pauses up to 30 s.
 - **Keepalive.** A comment line goes out every 20 s, and when nothing has been sent yet a first one starts the response at once.
   - Bun closes connections after 10 s without traffic (`idleTimeout`), so each stream switches the timeout off for its own request, with `server.timeout(request, 0)`. Every other request keeps the default.
@@ -655,7 +657,7 @@ A single-owner serializer is deliberate. Per-account write volume is tiny, and s
 - **Editors** *(decided in the TON-187 spike, 10 November 2026; built in TON-191 and TON-195):* **a share the person can edit is held like their own collection, by a second sync client.**
   - **Why.** The editing tools (rename, Move to, Add albums, the inspector, Delete and Undo, conflicts) are built on the sync client's TanStack DB collections, read through `useCollectionData` in 39 files. Keeping the read-only snapshot and sending commands beside it would rewire every tool to a second data source anyway, and each edit would show up only after the next read. A second client reuses the tools and keeps edits optimistic.
   - **The share engine** has the sync engine's interface (`register`, `start`, `stop`, `awaitSeq`, `onStatus`, `onLead`, `reconnect`) over the share's own endpoints:
-    - it bootstraps from `GET /v1/shared/{id}`, mapped to a `Bootstrap` of the share's containers, entries, albums, links, fields and values;
+    - it bootstraps from `GET /v1/shared/{id}/details`, mapped to a `Bootstrap` of the share's containers, entries, albums, links, fields and values;
     - on each `shared-invalidate` from `GET /v1/shared/{id}/stream`, it reads the share again and hands the consumers a `reset`. Nothing finer is needed at this scale, and content moving into or out of the share, or access ending, needs no special case;
     - its `seq` is the editor's position in the owner's collection: the snapshot gains it, read in the same transaction, and `awaitSeq(n)` resolves once a read reaches `n`. An editor's write is confirmed by the position its outcome carries (TS-20), so the optimistic value gives way to the saved one without a flicker, as for the owner.
     - *Since TON-198:* the position counts the owner's writes (`account_sync.writes`), one per write however many changes it logged, rather than the owner's `seq`. How far it moves after an editor's write says nothing of how much the write changed, such as whether an album stayed in the owner's other lists, nor of the owner's changes elsewhere beyond what the share's stream already says.
@@ -1402,6 +1404,7 @@ There are deliberately **no** tools for sharing management, Trash purge, export,
 - **The path.** Each tool plans the app's own mutation envelopes, and `mcpWriter()` runs them as a batch: through the API's mutation runner, by `executeBatch`'s rules, item by item. Each item's changes go to the person's streams as it commits (X-08). A step that needs an earlier one, such as setting a field after applying it, depends on it (TS-25).
 - **Tools beyond the table:**
   - `move_albums`, a list-to-list move of albums: join the target, then leave the source;
+  - `describe_album` over `album.describe`. Like other album edits it checks the saved base and the caller’s access to the album.
   - `set_artwork`, `set_link` and `remove_link`, over `album.setArtwork`, `link.set` and `link.remove`.
 - **`base`.** A change the agent doesn't base on values it read is based on the values saved now. Passing `base` gets a `conflict` with the current values when they changed (TS-21).
 - **`set_order`** places items, in the order given, at the top, at the bottom, or before or after an item, with the app's own `planMove`, through `planMoves` (both in `packages/domain`), as one `order.set`.
@@ -1685,11 +1688,11 @@ Tonaris verifies the user's approval itself, so an agent's claim is never truste
 - **CORS** exposes `Content-Disposition`, so the web app names the file as the server does.
 - **The workload:** 5,005 albums download in 0.19–0.27 s, end to end against a local API, as a 1.27 MB ZIP.
 
-**TS-81 JSON format (Decided shape; version 1).** IDs are stable UUIDs. Albums appear once, and lists reference them.
+**TS-81 JSON format (Decided shape; version 1).** Version 1.5 adds the album description (#661). IDs are stable UUIDs. Albums appear once, and lists reference them.
 
 ```jsonc
 {
-  "format": "tonaris-export", "formatVersion": "1.0", "exportedAt": "2026-10-17T12:00:00Z",
+  "format": "tonaris-export", "formatVersion": "1.5", "exportedAt": "2026-10-17T12:00:00Z",
   "conventions": { "unknown": "null", "unusedField": "field absent from album.fields",
                    "appliedEmpty": "field present with value null", "dates": "ISO 8601" },
   "accountDefaults": { "sortMode": "chronological", "sortDirection": "asc", "grouped": true },
@@ -1697,7 +1700,7 @@ Tonaris verifies the user's approval itself, so an agent's claim is never truste
                 "options": [ { "id": "…", "label": "★★★★★" } ] } ],
   "albums": [ { "id": "…", "title": "…", "artistCredit": "…", "releaseType": "album|ep|single|compilation|null",
                 "isLive": false, "originalYear": 1977, "recordingYears": null,
-                "artworkUrl": "…", "serviceLinks": { "spotify": "https://open.spotify.com/album/…" },
+                "description": "…", "artworkUrl": "…", "serviceLinks": { "spotify": "https://open.spotify.com/album/…" },
                 "identifiers": { "musicbrainzReleaseGroup": "…" },
                 "fields": { "<fieldId>": { "name": "Rating", "type": "singleChoice",
                                             "value": { "optionId": "…", "label": "★★★★★" } } },
@@ -1911,7 +1914,7 @@ There is no resizing in v1.
 | Sign-in | Code requests: 5 per email per 15 min. Code requests, code submissions, and passkey sign-ins' starts and finishes together: 20 per IP per 15 min (passkeys since TON-143, decided 31 October 2026). |
 | Mutations | 30 per second per account (burst): `POST /v1/mutations` and `POST /v1/batches`, a batch counting once |
 | Captures | 100 per hour per account (TS-18) |
-| Guest share views | 120 per minute per IP: `GET /v1/s/{token}` and its stream, counted before the link is looked up |
+| Guest share views | 120 per minute per IP: `GET /v1/s/{token}`, its `/details` snapshot and its stream, counted before the link is looked up |
 | Export | 5 per hour (TS-18) |
 
 *As built in TON-207* (DRIFT-007): **mutations and guest share views.**

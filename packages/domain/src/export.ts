@@ -28,9 +28,9 @@ export const exportFormat = "tonaris-export";
 /**
  * Semver: a minor version only adds fields (TS-81). 1.1 added `accountDefaults.folderLayout` (TON-174); 1.2 added
  * `tree.containers[].color` (TON-175); 1.3 added `tree.containers[].icon` (TON-306); 1.4 added `gatefold` and
- * personal view headers (`headerAlbumId`, `headerPosition`, `headerQuiet`) (#630).
+ * personal view headers (`headerAlbumId`, `headerPosition`, `headerQuiet`) (#630). 1.5 adds album descriptions (#661).
  */
-export const exportFormatVersion = "1.4";
+export const exportFormatVersion = "1.5";
 
 /** What replaces a value a provider's policy keeps out of exports and from agents (TS-15, FR-08.8). */
 export const withheld = { withheld: "provider-policy" } as const;
@@ -78,6 +78,7 @@ const albumSchema = z.object({
   recordingYearStart: sourced(metadata.recordingYearStart),
   recordingYearEnd: sourced(metadata.recordingYearEnd),
   artworkUrl: sourced(artworkUrlSchema),
+  description: z.string().nullable().optional(),
   serviceLinks: z
     .partialRecord(z.enum(streamingServices), z.string())
     .meta({ description: "The album's canonical link on each service it has one for (FR-06.2)." }),
@@ -296,6 +297,7 @@ export function buildExport(
       recordingYearStart: kept("recordingYearStart"),
       recordingYearEnd: kept("recordingYearEnd"),
       artworkUrl: kept("artworkUrl"),
+      description: album.description ?? null,
       serviceLinks: Object.fromEntries(
         (linksOf.get(album.id) ?? []).map((link) => [link.service, link.url]),
       ),

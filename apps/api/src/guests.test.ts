@@ -73,6 +73,11 @@ async function sharedDoom(): Promise<{ doom: string; token: string }> {
   });
   await send({ name: "membership.add", args: { listId: doom, albumId: nightfall } });
   await send({
+    name: "album.describe",
+    args: { id: nightfall, description: "Play loud" },
+    base: { description: null },
+  });
+  await send({
     name: "share.setLink",
     args: { containerId: doom, linkId: uuidv7(), enabled: true },
   });
@@ -93,6 +98,9 @@ test("a link's content, without a session, with artwork signed", async () => {
   expect(response.status).toBe(200);
   const snapshot = sharedSnapshotSchema.parse(await response.json());
   expect(snapshot.rootId).toBe(doom);
+  expect(snapshot.albums[0]).not.toHaveProperty("description");
+  const details = await t.call("/v1/s/" + token + "/details");
+  expect(sharedSnapshotSchema.parse(await details.json()).albums[0]?.description).toBe("Play loud");
   expect(snapshot.owner).toEqual({ displayName: "Denis", avatarHue: 240 });
   expect(JSON.stringify(snapshot)).not.toContain("Doom, mostly.");
   expect(snapshot.albums).toEqual([

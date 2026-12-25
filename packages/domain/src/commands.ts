@@ -4,7 +4,7 @@
 // module; `runCommand` sends every mutation to its command.
 
 import { importAlbum } from "./album-import";
-import { createAlbum, setArtwork, updateAlbum, type Album } from "./albums";
+import { createAlbum, describeAlbum, setArtwork, updateAlbum, type Album } from "./albums";
 import { captureAlbum, type CaptureSource } from "./capture";
 import type { CollectionStore } from "./collection-store";
 import {
@@ -140,6 +140,7 @@ export function mutationTarget(mutation: Mutation): MutationTarget | undefined {
     case "membership.remove":
       return container(mutation.args.listId);
     case "album.update":
+    case "album.describe":
     case "album.setArtwork":
     case "album.delete":
       return album(mutation.args.id);
@@ -192,6 +193,7 @@ export function mutationTarget(mutation: Mutation): MutationTarget | undefined {
 const handlers = {
   "album.create": ({ args }, context) => createAlbum(args, context),
   "album.update": ({ args, base }, context) => updateAlbum(args, base, context),
+  "album.describe": ({ args, base }, context) => describeAlbum(args, base, context),
   "album.setArtwork": ({ args, base }, context) => setArtwork(args, base, context),
   "album.capture": ({ args }, context) => captureAlbum(args, context.capture, context),
   "album.import": ({ args }, context) => importAlbum(args, context),

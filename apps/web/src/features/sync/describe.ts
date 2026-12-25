@@ -89,6 +89,17 @@ export function describeWrite(mutation: Mutation, names: Names): Described {
       const title = quoted(mutation.base.title ?? names.album(mutation.args.id), "an album");
       return { summary: `Edit ${title}`, what: `changes to ${title}`, subject: capitalized(title) };
     }
+    case "album.describe": {
+      const title = quoted(names.album(mutation.args.id), "an album");
+      return {
+        summary:
+          mutation.args.description === null
+            ? `Clear the description of ${title}`
+            : `Describe ${title}`,
+        what: `the description of ${title}`,
+        subject: capitalized(`the description of ${title}`),
+      };
+    }
     case "album.setArtwork": {
       const title = quoted(names.album(mutation.args.id), "an album");
       return {

@@ -30,7 +30,7 @@ export type CollectionStore = {
   /** Sets the fields in `values`, the artwork included; fields left undefined keep their value. */
   updateAlbum(
     id: string,
-    values: Partial<AlbumFields & { artworkUrl: string | null }>,
+    values: Partial<AlbumFields & { artworkUrl: string | null; description: string | null }>,
   ): Promise<void>;
   /** The album with its identity and artwork, as capture sees it, whoever owns it, in Trash or not. */
   findCaptureTarget(id: string): Promise<CaptureTarget | undefined>;

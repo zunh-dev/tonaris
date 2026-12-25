@@ -8,7 +8,7 @@
 // - The route keeps `bootstrapSchema` as its documented response: the JSON is that schema, built by hand.
 
 import { readBootstrap, type Database } from "@tonaris/db";
-import { originalBootstrapSchema } from "@tonaris/domain";
+import { originalBootstrapSchema, priorAlbumRecord } from "@tonaris/domain";
 
 import { acceptsGzip } from "../compression";
 import { presentAlbum, type ArtworkSigner } from "../img/artwork";
@@ -19,7 +19,7 @@ export async function bootstrapResponse(
   accountId: string,
   request: Request,
   pageSize?: number,
-  full = true,
+  version: "original" | "full" | "details" = "details",
 ): Promise<Response> {
   const sent: (Uint8Array<ArrayBuffer> | string)[] = [];
   const gzip =
@@ -49,15 +49,18 @@ export async function bootstrapResponse(
           open = undefined;
         }
         if (page.part === "defaults") {
-          const defaults = full
-            ? page.value
-            : originalBootstrapSchema.shape.defaults.parse(page.value);
+          const defaults =
+            version !== "original"
+              ? page.value
+              : originalBootstrapSchema.shape.defaults.parse(page.value);
           return write(`,"defaults":${JSON.stringify(defaults)}`);
         }
         const rows: unknown[] =
           page.part === "albums"
-            ? page.value.map((album) => presentAlbum(signer, album))
-            : !full && page.part === "views"
+            ? page.value.map((album) =>
+                presentAlbum(signer, version === "details" ? album : priorAlbumRecord(album)),
+              )
+            : version === "original" && page.part === "views"
               ? originalBootstrapSchema.shape.views.parse(page.value)
               : page.value;
         let text = rows.length > 0 ? JSON.stringify(rows).slice(1, -1) : "";

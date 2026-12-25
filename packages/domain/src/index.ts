@@ -163,6 +163,7 @@ export {
   type BatchItem,
   type BatchResult,
 } from "./batches";
+export { descriptionProblem, descriptionTooLong, descriptionValue } from "./descriptions";
 export {
   containerColors,
   containerFieldsSchema,
@@ -170,8 +171,6 @@ export {
   containerKinds,
   containerNameProblem,
   containerSchema,
-  descriptionProblem,
-  descriptionTooLong,
   nameTakenProblem,
   type Container,
   type ContainerColor,
@@ -361,6 +360,10 @@ export {
   bootstrapSchema,
   changeOps,
   changeSchema,
+  fullBootstrapSchema,
+  fullChangeSchema,
+  fullChange,
+  priorAlbumRecord,
   originalBootstrapSchema,
   originalChange,
   originalChangeSchema,
@@ -516,6 +519,7 @@ export {
   sharedEntrySchema,
   sharedInvalidateSchema,
   sharedSnapshotSchema,
+  originalSharedSnapshotSchema,
   sharedWithMeSchema,
   sourcesOf,
   unavailableLink,

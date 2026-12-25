@@ -240,6 +240,11 @@ export const sharedSnapshotSchema = z
   })
   .meta({ description: "A shared folder or list as its viewers see it (FR-07.11, FR-07.12)." });
 export type SharedSnapshot = z.infer<typeof sharedSnapshotSchema>;
+export const originalSharedSnapshotSchema = sharedSnapshotSchema
+  .extend({
+    albums: z.array(sharedSnapshotSchema.shape.albums.element.omit({ description: true })),
+  })
+  .meta({ description: "A shared folder or list as its viewers see it (FR-07.11, FR-07.12)." });
 
 /**
  * `share.invite`'s arguments: the grant's ID, chosen by the client (TS-10), the address as typed or one of the owner's

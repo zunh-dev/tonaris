@@ -55,7 +55,7 @@ const record = (title: string) => ({
 });
 
 async function bootstrap(cookie: string) {
-  const response = await t.call("/v1/sync/bootstrap", { headers: { cookie } });
+  const response = await t.call("/v1/sync/details/bootstrap", { headers: { cookie } });
   return bootstrapSchema.parse(await response.json());
 }
 
@@ -80,6 +80,13 @@ describe("copying a share (FR-07.22)", () => {
       // oxlint-disable-next-line no-await-in-loop -- one album after another
       await send({ name: "album.create", args: { ...each, listId: doom } }, denis.cookie);
     }
+    const describeAlbum = (id: string, description: string, cookie: string) =>
+      send(
+        { name: "album.describe", args: { id, description }, base: { description: null } },
+        cookie,
+      );
+    await describeAlbum(dopesmoker.id, "His", denis.cookie);
+    await describeAlbum(holy.id, "Shared", denis.cookie);
     // Both have Dopesmoker by the same Spotify link, so Anna's is reused.
     const link = "https://open.spotify.com/album/4ShmFm3JsXuuANQJDFpj4Z";
     await send(
@@ -92,6 +99,7 @@ describe("copying a share (FR-07.22)", () => {
     );
     const annas = record("Dopesmoker");
     await send({ name: "album.create", args: annas }, anna.cookie);
+    await describeAlbum(annas.id, "Hers", anna.cookie);
     await send(
       {
         name: "link.set",
@@ -137,6 +145,10 @@ describe("copying a share (FR-07.22)", () => {
     ).toMatchObject({ status: "confirmed", result: { containerId: copyId, albums: 1, reused: 1 } });
 
     const hers = await bootstrap(anna.cookie);
+    expect(hers.albums.find((album) => album.id === annas.id)?.description).toBe("Hers");
+    expect(hers.albums.find((album) => album.title === "Holy Mountain")?.description).toBe(
+      "Shared",
+    );
     const copied = hers.containers.find((each) => each.id === copyId);
     expect(copied).toMatchObject({ name: "Metal", kind: "folder", parentId: null });
     const list = hers.containers.find((each) => each.parentId === copyId);

@@ -29,6 +29,7 @@ export const albumColumns = {
   recordingYearStart: albums.recordingYearStart,
   recordingYearEnd: albums.recordingYearEnd,
   artworkUrl: albums.artworkUrl,
+  description: albums.description,
 };
 
 export const containerColumns = {

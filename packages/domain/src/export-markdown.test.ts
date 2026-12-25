@@ -210,7 +210,15 @@ describe("exportReadme", () => {
     // A part's name in code, alone or as the start of a path such as `tree.containers`.
     for (const key of Object.keys(exportJsonSchema().properties ?? {}))
       expect(text).toMatch(new RegExp(`\`${key}[\`.]`));
-    expect(text).toContain("its version (1.4)");
+    expect(text).toContain("its version (1.5)");
     expect(text).toContain("on 2026-10-29 at 12:00 UTC");
   });
+});
+
+test("album descriptions survive the download without creating Markdown columns", () => {
+  const description = "A | B\n<label>";
+  const source = { ...empty(), albums: [album("Milestones", { description })] };
+  const data = buildExport(source, () => true);
+  expect(data.albums[0]?.description).toBe(description);
+  expect(renderCollection(data)).toContain("A \\| B \\<label\\>");
 });

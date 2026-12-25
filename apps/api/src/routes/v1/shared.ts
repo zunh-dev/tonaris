@@ -19,6 +19,7 @@ import {
   problemSchema,
   shareCopyPreviewSchema,
   sharedSnapshotSchema,
+  originalSharedSnapshotSchema,
   sharedWithMeSchema,
   shareTokenSchema,
   unavailableLink,
@@ -40,6 +41,28 @@ export function sharedRoutes(
   session: SessionGuard,
   { db, hub, artwork }: { db: Database; hub: SyncHub; artwork: ArtworkSigner },
 ) {
+  async function read(userId: string, id: string) {
+    const snapshot = await sharedSnapshot(db, { kind: "person", userId }, id);
+    if (!snapshot) throw unavailable();
+    return presentSnapshot(artwork, snapshot);
+  }
+  const snapshotOptions = {
+    signedIn: true as const,
+    params: z.object({ id: z.uuid() }),
+    response: {
+      200: sharedSnapshotSchema,
+      401: problemSchema,
+      404: problemSchema,
+      422: problemSchema,
+    },
+    detail: {
+      summary: "Get a folder or list shared with the person",
+      description:
+        "A folder or list the person may read through an accepted invitation or a link they keep (FR-07.11, FR-07.17), as the person sees it: its active folders and lists, and their albums with links. Custom fields and their values only for an editor, who gets all the owner's fields (FR-07.20). Anything else, their own content included, is `404`.",
+      tags: ["sharing"],
+      operationId: "getShared",
+    },
+  };
   return new Elysia()
     .use(session)
     .get(
@@ -60,31 +83,23 @@ export function sharedRoutes(
     .get(
       "/shared/:id",
       {
-        signedIn: true,
-        params: z.object({ id: z.uuid() }),
-        response: {
-          200: sharedSnapshotSchema,
-          401: problemSchema,
-          404: problemSchema,
-          422: problemSchema,
-        },
+        ...snapshotOptions,
+        response: { ...snapshotOptions.response, 200: originalSharedSnapshotSchema },
+      },
+      async ({ params, account }) =>
+        originalSharedSnapshotSchema.parse(await read(account.id, params.id)),
+    )
+    .get(
+      "/shared/:id/details",
+      {
+        ...snapshotOptions,
         detail: {
-          summary: "Get a folder or list shared with the person",
-          description:
-            "A folder or list the person may read through an accepted invitation or a link they keep (FR-07.11, FR-07.17), as the person sees it: its active folders and lists, and their albums with links. Custom fields and their values only for an editor, who gets all the owner's fields (FR-07.20). Anything else, their own content included, is `404`.",
-          tags: ["sharing"],
-          operationId: "getShared",
+          ...snapshotOptions.detail,
+          operationId: "getSharedDetails",
+          summary: snapshotOptions.detail.summary + " with album descriptions",
         },
       },
-      async ({ params, account }) => {
-        const snapshot = await sharedSnapshot(
-          db,
-          { kind: "person", userId: account.id },
-          params.id,
-        );
-        if (!snapshot) throw unavailable();
-        return presentSnapshot(artwork, snapshot);
-      },
+      ({ params, account }) => read(account.id, params.id),
     )
     .get(
       "/shared/:id/copy",

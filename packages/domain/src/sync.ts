@@ -319,6 +319,11 @@ export const containerDescribeSchema = z.object({
   base: z.object({ description: z.string().nullable() }),
 });
 
+/** One description per album, with the same input rules and base as a list (FR-03.5). */
+export const albumDescribeSchema = containerDescribeSchema.extend({
+  name: z.literal("album.describe"),
+});
+
 /**
  * `container.setColor`: sets a folder's or list's own color, or clears it with null (TON-175); `base.color` is the one
  * the client last saw (TS-21).
@@ -617,6 +622,7 @@ export const mutationSchema = z
     albumCreateSchema,
     albumUpdateSchema,
     albumSetArtworkSchema,
+    albumDescribeSchema,
     albumCaptureSchema,
     albumImportSchema,
     fieldCreateSchema,
@@ -686,7 +692,11 @@ const uuidPattern = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * One committed change, as the stream sends it (TS-23). `seq` counts the account's changes without gaps, so a
  * client that sees a gap knows it missed one. `data` is the whole record after the change; null when deleted.
  */
-function changeSchemaFor<V extends z.ZodType, D extends z.ZodType>(view: V, defaults: D) {
+function changeSchemaFor<V extends z.ZodType, D extends z.ZodType, A extends z.ZodType>(
+  view: V,
+  defaults: D,
+  album: A,
+) {
   return z
     .discriminatedUnion("entity", [
       z.object({
@@ -694,7 +704,7 @@ function changeSchemaFor<V extends z.ZodType, D extends z.ZodType>(view: V, defa
         entity: z.literal("album"),
         id: z.uuid(),
         op: z.enum(changeOps),
-        data: syncedAlbumSchema.nullable(),
+        data: album.nullable(),
         mutationId: z.uuid().nullable(),
       }),
       z.object({
@@ -791,7 +801,11 @@ function changeSchemaFor<V extends z.ZodType, D extends z.ZodType>(view: V, defa
     ])
     .meta({ description: "A committed change on the account's stream (TS-23)." });
 }
-export const changeSchema = changeSchemaFor(viewPrefsSchema, accountDefaultsSchema);
+export const changeSchema = changeSchemaFor(
+  viewPrefsSchema,
+  accountDefaultsSchema,
+  syncedAlbumSchema,
+);
 export type Change = z.infer<typeof changeSchema>;
 
 /** The owner's collection at `seq` (TS-24): a client then streams from that cursor. */
@@ -843,8 +857,14 @@ const originalView = viewPrefsSchema
 const originalDefaults = accountDefaultsSchema.omit({ gatefold: true }).meta({
   description: accountDefaultsSchema.meta()?.description ?? "Account defaults",
 });
-export const originalChangeSchema = changeSchemaFor(originalView, originalDefaults);
-export const originalBootstrapSchema = bootstrapSchema
+// Both previously published variants closed their album records (TS-09).
+const priorAlbum = syncedAlbumSchema.omit({ description: true });
+export const fullChangeSchema = changeSchemaFor(viewPrefsSchema, accountDefaultsSchema, priorAlbum);
+export const fullBootstrapSchema = bootstrapSchema
+  .extend({ albums: z.array(priorAlbum) })
+  .meta({ description: "A snapshot of the account's data at `seq` (TS-24)." });
+export const originalChangeSchema = changeSchemaFor(originalView, originalDefaults, priorAlbum);
+export const originalBootstrapSchema = fullBootstrapSchema
   .extend({
     views: z.array(originalView).meta({ description: "The person's remembered view choices." }),
     defaults: originalDefaults.meta({
@@ -854,11 +874,22 @@ export const originalBootstrapSchema = bootstrapSchema
   })
   .meta({ description: "A snapshot of the account's data at `seq` (TS-24)." });
 
+export function priorAlbumRecord<T extends { description?: string | null | undefined }>(album: T) {
+  const { description: _description, ...rest } = album;
+  return rest;
+}
+
+export function fullChange(change: Change): Change {
+  return change.entity === "album" && change.data
+    ? { ...change, data: priorAlbumRecord(change.data) }
+    : change;
+}
+
 export function originalChange(change: Change): Change {
   if (change.entity === "view" && change.data)
     return { ...change, data: originalView.parse(change.data) };
   if (change.entity === "defaults") return { ...change, data: originalDefaults.parse(change.data) };
-  return change;
+  return fullChange(change);
 }
 
 /** Why the stream sent `reset`: the client must bootstrap again before streaming (TS-23). */

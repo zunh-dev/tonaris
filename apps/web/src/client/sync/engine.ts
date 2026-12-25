@@ -208,7 +208,7 @@ export function createSyncEngine({
   }
 
   async function bootstrap(signal: AbortSignal): Promise<void> {
-    const response = await fetch(`${apiUrl}/v1/sync/full/bootstrap`, { signal });
+    const response = await fetch(`${apiUrl}/v1/sync/details/bootstrap`, { signal });
     if (response.status === 401) throw new SignedOut();
     if (!response.ok) throw new Error(`bootstrap answered ${response.status}`);
     // Read as text, so the browser's copy keeps the bootstrap as sent, without writing it out again.
@@ -270,7 +270,7 @@ export function createSyncEngine({
       heard();
       // The cursor goes in the query, not in Last-Event-ID: a custom header would make every cross-origin
       // connection wait for a CORS preflight, and the API's CORS rules allow only content-type (TS-102).
-      const response = await fetch(`${apiUrl}/v1/sync/full/stream?after=${cursor ?? 0}`, {
+      const response = await fetch(`${apiUrl}/v1/sync/details/stream?after=${cursor ?? 0}`, {
         signal: connection.signal,
       });
       if (response.status === 401) throw new SignedOut();

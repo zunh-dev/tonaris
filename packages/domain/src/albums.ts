@@ -14,6 +14,7 @@ import {
   viewOnly,
 } from "./command-kit";
 import type { CommandContext, CommandResult } from "./commands";
+import { descriptionEdit } from "./descriptions";
 import { base64url } from "./encoding";
 import { maxAlbumTextLength, maxAlbums, maxLinkLength, maxMemberships } from "./limits";
 import { addMembership, changeableList, membershipLimitProblem } from "./memberships";
@@ -72,7 +73,7 @@ export type AlbumCreateMutationArgs = z.infer<typeof albumCreateMutationArgsSche
 
 /** An album record as clients hold it: its fields, ID and artwork URL (FR-01.6, FR-03.4). */
 export const albumSchema = albumCreateArgsSchema
-  .extend({ artworkUrl: artworkUrlSchema })
+  .extend({ artworkUrl: artworkUrlSchema, description: z.string().nullable().optional() })
   .meta({ description: "An album record (FR-01.6)." });
 export type Album = z.infer<typeof albumSchema>;
 
@@ -263,6 +264,7 @@ export function albumOf({
   recordingYearStart,
   recordingYearEnd,
   artworkUrl,
+  description,
 }: Album): Album {
   return {
     id,
@@ -274,7 +276,29 @@ export function albumOf({
     recordingYearStart,
     recordingYearEnd,
     artworkUrl,
+    ...(description === undefined ? {} : { description }),
   };
+}
+
+/** A description belongs to the album across all its lists (FR-03.5). */
+export async function describeAlbum(
+  { id, description }: { id: string; description: string | null },
+  base: { description: string | null },
+  context: CommandContext,
+): Promise<CommandResult> {
+  const album = await changeableAlbum(id, context);
+  if (isFailure(album)) return album;
+  const current = album.description ?? null;
+  const edit = descriptionEdit(description, current, base.description);
+  if (!("value" in edit)) return edit;
+  if (edit.value === current) return applied();
+  await context.store.updateAlbum(id, { description: edit.value });
+  return applied({
+    entity: "album",
+    id,
+    op: "update",
+    data: albumOf({ ...album, description: edit.value }),
+  });
 }
 
 /**

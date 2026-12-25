@@ -655,7 +655,7 @@ async function savedAlbum(principal: Principal, title: string): Promise<Album> {
   const args = album({ title });
   const { result } = await executeMutation(t.db, principal, create(args));
   expect(result.outcome.status).toBe("confirmed");
-  return args;
+  return { ...args, description: null };
 }
 
 /** Creates a list at the root for `principal` through its command, and returns it. */

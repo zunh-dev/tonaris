@@ -475,6 +475,7 @@ describe("every write tool, as an editor's agent inside a share (DRIFT-024)", ()
         () => ({ albumId: nightfall, values: { title: "Nightfall!" } }),
         "confirmed",
       ],
+      ["describe_album", () => ({ albumId: nightfall, description: "A favorite." }), "confirmed"],
       ["set_artwork", () => ({ albumId: nightfall, artworkUrl: null }), "confirmed"],
       [
         "set_link",

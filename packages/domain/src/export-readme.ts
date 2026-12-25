@@ -24,6 +24,7 @@ This archive holds your whole Tonaris collection as it was on ${data.exportedAt.
 - **\`fields\`**: your custom fields, each with its \`type\` and, for choices, its \`options\` with their labels.
 - **\`albums\`**: every album, once each. An album in several lists still appears once; lists point to it by \`id\`. Each album has:
   - its metadata: \`title\`, \`artistCredit\`, \`releaseType\` (\`album\`, \`ep\`, \`single\`, \`compilation\`, or \`null\` for unclassified), \`isLive\`, \`originalYear\`, and \`recordingYearStart\` and \`recordingYearEnd\`, when it was recorded, live or not;
+  - \`description\`, your description in simple Markdown, or \`null\` if empty (older exports can omit it),
   - \`artworkUrl\`, the artwork's address (image files aren't included);
   - \`serviceLinks\`, its links on Spotify, Apple Music, Qobuz, Tidal and YouTube Music;
   - \`identifiers\`, its MusicBrainz release and release group, when known;
@@ -46,7 +47,7 @@ This archive holds your whole Tonaris collection as it was on ${data.exportedAt.
 
 ## Versioning
 
-\`formatVersion\` follows semantic versioning. A new minor version only adds fields, so a program written for an earlier 1.x version keeps working; 1.1 added \`accountDefaults.folderLayout\`, 1.2 each folder's and list's \`color\`, 1.3 their \`icon\`, and 1.4 Gatefold and personal view headers. A new major version would change or remove something, and this guide would say what.
+\`formatVersion\` follows semantic versioning. A new minor version only adds fields, so a program written for an earlier 1.x version keeps working; 1.1 added \`accountDefaults.folderLayout\`, 1.2 each folder's and list's \`color\`, 1.3 their \`icon\`, 1.4 Gatefold and personal view headers, and 1.5 album descriptions. A new major version would change or remove something, and this guide would say what.
 
 ## Not included
 
