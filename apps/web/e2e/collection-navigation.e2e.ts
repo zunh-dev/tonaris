@@ -324,6 +324,18 @@ test("the tree draws a guide line under each level above a row, and the account 
     { left: 11, top: -1, bottom: 0 },
     { left: 21, top: -1, bottom: 0 },
   ]);
+  // Hover on the folder and selection on the list both start beyond the last guide.
+  await item(page, /^Thrash\b/).hover();
+  const guideGap = (name: RegExp) =>
+    guides(name)
+      .last()
+      .evaluate((guide) => {
+        const row = guide.parentElement!;
+        const left = Number.parseFloat(getComputedStyle(row, "::before").left);
+        return row.getBoundingClientRect().left + left - guide.getBoundingClientRect().right;
+      });
+  await expect.poll(() => guideGap(/^Thrash\b/)).toBeGreaterThan(0);
+  await expect.poll(() => guideGap(/^Doom\b/)).toBeGreaterThan(0);
   expect(await violations(page, '[role="tree"]')).toEqual([]);
 
   // The account's round avatar: the first letter of its name, here the email's.

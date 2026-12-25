@@ -49,6 +49,7 @@ test("artwork shows through the image proxy, and a failed one keeps the tile", a
 test("a personal header keeps its crop across reloads and ignores album selection", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1728, height: 980 });
   await signIn(page, accounts.headerCover);
   await live(page);
   const grunge = await created(page, "Grunge");
@@ -56,7 +57,7 @@ test("a personal header keeps its crop across reloads and ignores album selectio
     page,
     [
       album("Bleach", { artworkUrl: "https://images.example/bleach.png" }),
-      album("In Utero", { artworkUrl: "https://images.example/in-utero.png" }),
+      album("In Utero", { originalYear: 1993, artworkUrl: "https://images.example/in-utero.png" }),
     ],
     grunge.id,
   );
@@ -74,12 +75,36 @@ test("a personal header keeps its crop across reloads and ignores album selectio
   await saved(page);
   await page.reload();
   await live(page);
-  await rowOf(page, "Grunge", "Bleach").getByRole("gridcell").first().click();
-  await expect(inspector(page)).toContainText("Bleach");
-  await expect(header).toHaveCSS("object-position", "50% 0%");
-  await expect(header).toHaveAttribute("src", source);
-  await page.keyboard.press("Escape");
-  await expect(inspector(page)).toHaveCount(0);
+  // The full action group stays on one dark surface, even where the cover is bright.
+  const actions = page.locator(".panorama [data-page-actions]");
+  const backdrop = await page
+    .locator(".bg-app")
+    .first()
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  await expect(actions).toHaveCSS("background-color", backdrop);
+  await expect(actions.getByRole("radio", { name: "Edit" })).toBeChecked();
+  expect(await violations(page, "[data-page-actions]")).toEqual([]);
+  const first = rowOf(page, "Grunge", "Bleach");
+  const top = async () => (await first.boundingBox())?.y;
+  // At the smaller width the captions collapse as the panel opens. The toolbar must not wrap.
+  const checkPanel = async (width: number) => {
+    await page.setViewportSize({ width, height: 980 });
+    const before = await top();
+    await first.getByRole("gridcell").first().click();
+    await expect(inspector(page)).toContainText("Bleach");
+    await expect(header).toHaveCSS("object-position", "50% 0%");
+    await expect(header).toHaveAttribute("src", source);
+    await expect.poll(top).toBe(before);
+    await page.getByRole("separator", { name: "Resize album panel" }).press("End");
+    await expect.poll(top).toBe(before);
+    await expect(actions.getByRole("radio", { name: "Edit" })).toBeInViewport({ ratio: 1 });
+    await expect(actions.getByRole("button", { name: "Display" })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(inspector(page)).toHaveCount(0);
+    await expect.poll(top).toBe(before);
+  };
+  await checkPanel(1728);
+  await checkPanel(1100);
   await page.getByRole("button", { name: "Gatefold", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   const zoom = page.getByRole("button", { name: "Enlarge artwork" });

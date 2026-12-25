@@ -24,6 +24,7 @@ import {
 } from "@tonaris/ui/components/tooltip";
 import { cn } from "@tonaris/ui/lib/utils";
 
+import { pageScroll } from "./page-scroll";
 import { useShell } from "./shell-context";
 
 export const pageTitleId = "page-title";
@@ -46,6 +47,7 @@ export function PageHeader({
   icon,
   breadcrumbs,
   actions,
+  controls,
   editing = false,
   path,
 }: {
@@ -53,8 +55,10 @@ export function PageHeader({
   icon?: ReactNode;
   /** The links to the view's ancestors, from Collection down; none for a top-level view. */
   breadcrumbs?: ReactNode[];
-  /** Controls at the header's end, such as the mode toggle and View options. */
+  /** Actions for the current page. */
   actions?: ReactNode;
+  /** The mode toggle and display settings stay in reach when the actions overflow. */
+  controls?: ReactNode;
   /** Editing mode tints the bottom border, so the mode is visible at a glance (DS-45). */
   editing?: boolean;
   /**
@@ -99,7 +103,12 @@ export function PageHeader({
             {title}
           </h1>
         )}
-        {actions && <div className="flex shrink-0 items-center">{actions}</div>}
+        {(actions || controls) && (
+          <div className="flex shrink-0 items-center">
+            {actions}
+            {controls}
+          </div>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -137,7 +146,7 @@ export function PageHeader({
         </Tooltip>
       )}
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav aria-label="Breadcrumbs" className="min-w-0 shrink">
+        <nav {...pageScroll("breadcrumbs")} aria-label="Breadcrumbs" className="min-w-0 shrink">
           <ol className="flex min-w-0 items-center gap-1.5 text-fg-secondary">
             {breadcrumbs.map((crumb, index) => (
               // A crumb keeps a letter and its ellipsis, and its item never narrows past its separator, so a tight
@@ -158,7 +167,18 @@ export function PageHeader({
       <h1 id={pageTitleId} className="min-w-0 truncate font-medium text-fg-primary">
         {title}
       </h1>
-      {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
+      {(actions || controls) && (
+        <div data-page-actions className="ml-auto flex shrink-0 items-center gap-2">
+          {controls && actions ? (
+            <div {...pageScroll("commands")} className="contents">
+              {actions}
+            </div>
+          ) : (
+            actions
+          )}
+          {controls}
+        </div>
+      )}
     </header>
   );
 }

@@ -21,7 +21,16 @@ import { PhoneShared } from "@/features/sharing/phone-shared";
 import { useSharedEntries } from "@/features/sharing/shared-entries";
 import { useConnection } from "@/features/sync/sync-provider";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Inbox, Pencil, Plus, Share2, TextAlignStart, Trash2 } from "lucide-react";
+import {
+  FolderPlus,
+  Inbox,
+  ListPlus,
+  Pencil,
+  Plus,
+  Share2,
+  TextAlignStart,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
@@ -302,6 +311,7 @@ function ViewHeader({
             <>
               <Button
                 variant="ghost"
+                title="New list"
                 disabled={offline}
                 onClick={() =>
                   setNaming({
@@ -312,11 +322,12 @@ function ViewHeader({
                   })
                 }
               >
-                <Plus strokeWidth={1.5} aria-hidden />
-                New list
+                <ListPlus strokeWidth={1.5} aria-hidden />
+                <span data-action-caption>New list</span>
               </Button>
               <Button
                 variant="ghost"
+                title="New folder"
                 disabled={offline}
                 onClick={() =>
                   setNaming({
@@ -327,8 +338,8 @@ function ViewHeader({
                   })
                 }
               >
-                <Plus strokeWidth={1.5} aria-hidden />
-                New folder
+                <FolderPlus strokeWidth={1.5} aria-hidden />
+                <span data-action-caption>New folder</span>
               </Button>
             </>
           )}
@@ -391,6 +402,10 @@ function ViewHeader({
               </span>
             </Button>
           )}
+        </>
+      }
+      controls={
+        <>
           <ModeSwitch />
           {viewOptions && <ViewOptions key={viewKey} viewKey={viewKey} kind={kind} />}
         </>
@@ -433,7 +448,7 @@ function AddAlbumButton({ variant }: { variant: "primary" | "ghost" }) {
       <Tooltip>
         <TooltipTrigger render={<Button variant={variant} aria-disabled />}>
           <Plus strokeWidth={1.5} aria-hidden />
-          Add album
+          <span data-action-caption>Add album</span>
         </TooltipTrigger>
         <TooltipContent>You're offline</TooltipContent>
       </Tooltip>
@@ -446,7 +461,7 @@ function AddAlbumButton({ variant }: { variant: "primary" | "ghost" }) {
         onClick={() => capture?.openDialog()}
       >
         <Plus strokeWidth={1.5} aria-hidden />
-        Add album
+        <span data-action-caption>Add album</span>
       </TooltipTrigger>
       <TooltipContent>
         Add album<TooltipShortcut>C</TooltipShortcut>
