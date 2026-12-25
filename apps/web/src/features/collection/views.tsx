@@ -402,6 +402,10 @@ function ViewHeader({
               </span>
             </Button>
           )}
+        </>
+      }
+      controls={
+        <>
           <ModeSwitch />
           {viewOptions && <ViewOptions key={viewKey} viewKey={viewKey} kind={kind} />}
         </>
@@ -444,7 +448,7 @@ function AddAlbumButton({ variant }: { variant: "primary" | "ghost" }) {
       <Tooltip>
         <TooltipTrigger render={<Button variant={variant} aria-disabled />}>
           <Plus strokeWidth={1.5} aria-hidden />
-          Add album
+          <span data-action-caption>Add album</span>
         </TooltipTrigger>
         <TooltipContent>You're offline</TooltipContent>
       </Tooltip>
@@ -457,7 +461,7 @@ function AddAlbumButton({ variant }: { variant: "primary" | "ghost" }) {
         onClick={() => capture?.openDialog()}
       >
         <Plus strokeWidth={1.5} aria-hidden />
-        Add album
+        <span data-action-caption>Add album</span>
       </TooltipTrigger>
       <TooltipContent>
         Add album<TooltipShortcut>C</TooltipShortcut>

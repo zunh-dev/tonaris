@@ -677,7 +677,7 @@ Presentation choices are not in the URL; they are personal synced preferences (F
 
 **DS-40 Layouts.**
 
-*As built in #634:* the desktop title scales with the window. Opening or closing the panel keeps the header height and the first album row steady. The header actions share one opaque background over the artwork. In a narrow pane the actions keep their icons and hide their captions.
+*As built in #634:* the desktop title scales with the window. Opening or closing the panel keeps the header height and the first album row steady. The header actions share one opaque background over the artwork. In a narrow pane the actions keep their icons and hide their captions. When space runs out, the path and actions scroll horizontally. Mode and Display stay in view. The year range yields to the album count.
 
 - Lists and Unsorted offer **Rows** (default) and **Grid**. Folders and the root always use rows.
 - The layout choice is saved with the view's other personal presentation choices.

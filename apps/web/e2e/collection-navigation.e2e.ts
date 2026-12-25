@@ -334,8 +334,8 @@ test("the tree draws a guide line under each level above a row, and the account 
         const left = Number.parseFloat(getComputedStyle(row, "::before").left);
         return row.getBoundingClientRect().left + left - guide.getBoundingClientRect().right;
       });
-  expect(await guideGap(/^Thrash\b/)).toBeGreaterThan(0);
-  expect(await guideGap(/^Doom\b/)).toBeGreaterThan(0);
+  await expect.poll(() => guideGap(/^Thrash\b/)).toBeGreaterThan(0);
+  await expect.poll(() => guideGap(/^Doom\b/)).toBeGreaterThan(0);
   expect(await violations(page, '[role="tree"]')).toEqual([]);
 
   // The account's round avatar: the first letter of its name, here the email's.

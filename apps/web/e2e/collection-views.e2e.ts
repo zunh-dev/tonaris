@@ -194,12 +194,12 @@ test("cards keep their size and top edge when the inspector opens beside them", 
   await first.click();
   await expect(page.getByRole("complementary", { name: "Album" })).toBeVisible();
   await expect(cards).not.toHaveAttribute("aria-colcount", columns ?? "");
-  expect(await bounds()).toEqual(before);
+  await expect.poll(bounds).toEqual(before);
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("complementary", { name: "Album" })).toHaveCount(0);
   await expect(cards).toHaveAttribute("aria-colcount", columns ?? "");
-  expect(await bounds()).toEqual(before);
+  await expect.poll(bounds).toEqual(before);
 });
 
 /** The background of a card's raised surface, its `::before` (TON-167). */

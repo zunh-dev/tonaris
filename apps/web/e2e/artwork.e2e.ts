@@ -57,7 +57,7 @@ test("a personal header keeps its crop across reloads and ignores album selectio
     page,
     [
       album("Bleach", { artworkUrl: "https://images.example/bleach.png" }),
-      album("In Utero", { artworkUrl: "https://images.example/in-utero.png" }),
+      album("In Utero", { originalYear: 1993, artworkUrl: "https://images.example/in-utero.png" }),
     ],
     grunge.id,
   );
@@ -77,7 +77,11 @@ test("a personal header keeps its crop across reloads and ignores album selectio
   await live(page);
   // The full action group stays on one dark surface, even where the cover is bright.
   const actions = page.locator(".panorama [data-page-actions]");
-  await expect(actions).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const backdrop = await page
+    .locator(".bg-app")
+    .first()
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  await expect(actions).toHaveCSS("background-color", backdrop);
   await expect(actions.getByRole("radio", { name: "Edit" })).toBeChecked();
   expect(await violations(page, "[data-page-actions]")).toEqual([]);
   const first = rowOf(page, "Grunge", "Bleach");
@@ -90,11 +94,14 @@ test("a personal header keeps its crop across reloads and ignores album selectio
     await expect(inspector(page)).toContainText("Bleach");
     await expect(header).toHaveCSS("object-position", "50% 0%");
     await expect(header).toHaveAttribute("src", source);
-    expect(await top()).toBe(before);
-    expect(await actions.evaluate((bar) => bar.scrollWidth <= bar.clientWidth)).toBe(true);
+    await expect.poll(top).toBe(before);
+    await page.getByRole("separator", { name: "Resize album panel" }).press("End");
+    await expect.poll(top).toBe(before);
+    await expect(actions.getByRole("radio", { name: "Edit" })).toBeInViewport({ ratio: 1 });
+    await expect(actions.getByRole("button", { name: "Display" })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
     await expect(inspector(page)).toHaveCount(0);
-    expect(await top()).toBe(before);
+    await expect.poll(top).toBe(before);
   };
   await checkPanel(1728);
   await checkPanel(1100);

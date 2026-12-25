@@ -74,16 +74,30 @@
   padding: 4px;
   border-radius: var(--radius-lg);
   background: var(--bg-app);
-  box-shadow:
-    inset 0 0 0 1px var(--border-artwork),
-    0 2px 8px var(--shadow-color);
-  /* Even at the widest panel setting, leave room for the path. */
-  max-width: 85%;
+  box-shadow: inset 0 0 0 1px var(--border-artwork);
+  max-width: calc(100% - 48px);
+}
+/* Keep Mode and Display outside the scrolling actions, even with both panels at maximum width. */
+.panorama-top [data-page-scroll="commands"]:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  padding: 4px;
+  margin: -4px;
   overflow-x: auto;
   scrollbar-width: none;
 }
 .panorama-top [data-slot="owner-pill"] {
   white-space: nowrap;
+  display: block;
+  min-width: 68px;
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.panorama-top [data-slot="owner-pill"] [data-slot="avatar"] {
+  display: inline-flex;
+  vertical-align: middle;
 }
 .panorama-top [data-page-actions] [data-slot="segmented-control"] {
   flex: none;
@@ -135,6 +149,8 @@
 .panorama-info {
   display: flex;
   align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
   margin-top: 8px;
   gap: 12px;
   color: var(--fg-on-artwork);
@@ -551,25 +567,26 @@ main > .gatefold .spotlight-art {
 @container (max-width:1200px) {
   .panorama [data-page-actions]:has([data-slot="owner-pill"]) {
     --caption-position: absolute;
-    --caption-clip: inset(50%);
+    --caption-size: 1px;
     --action-padding: 7px;
   }
 }
 @container (max-width:850px) {
   .panorama [data-page-actions] {
     --caption-position: absolute;
-    --caption-clip: inset(50%);
+    --caption-size: 1px;
     --action-padding: 7px;
   }
 }
 .panorama [data-page-actions] button:has([data-action-caption]) {
   position: relative;
   padding-inline: var(--action-padding, 10px);
-  overflow: hidden;
 }
 .panorama [data-action-caption] {
   position: var(--caption-position, static);
-  clip-path: var(--caption-clip, none);
+  width: var(--caption-size, auto);
+  height: var(--caption-size, auto);
+  overflow: hidden;
 }
 @container (max-width:560px) {
   .panorama-top [data-page-chrome] {
@@ -580,6 +597,36 @@ main > .gatefold .spotlight-art {
   }
   .panorama-top [data-page-actions] [data-slot="segmented-control"] {
     width: 88px;
+  }
+}
+@container (max-width: 360px) {
+  .panorama-heading:has(button) .panorama-info span {
+    display: none;
+  }
+  .panorama-top [data-page-chrome] {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .panorama-top [data-page-actions] {
+    max-width: calc(100% - 24px);
+    --action-padding: 4px;
+  }
+  .panorama-top [data-page-actions] [data-slot="segmented-control"] {
+    width: 80px;
+  }
+}
+@container (max-width: 280px) {
+  .panorama-heading button span {
+    display: none;
+  }
+  .panorama-toolbar {
+    --caption-position: absolute;
+    --caption-size: 1px;
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .panorama-toolbar button {
+    padding-inline: 7px;
   }
 }
 .panorama:has(~ .gatefold) .panorama-toolbar {

@@ -156,9 +156,9 @@ function SharedContent({
           {!narrow && <OwnerPill rootId={rootId} prefix="View only" owner={snapshot.owner} />}
           {/* The person may make it their own (FR-07.22, TON-133). */}
           <CopyShareButton shared={current} />
-          <ViewOptions key={current.id} viewKey={current.id} kind={kind} />
         </>
       }
+      controls={<ViewOptions key={current.id} viewKey={current.id} kind={kind} />}
     />
   );
   return (

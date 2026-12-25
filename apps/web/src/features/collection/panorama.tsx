@@ -161,6 +161,7 @@ export function Panorama({
             <Button
               variant="ghost"
               aria-label="Edit header"
+              title="Edit header"
               aria-expanded={!!draft}
               onClick={() => {
                 setFilter("");
@@ -177,7 +178,7 @@ export function Panorama({
               }}
             >
               <Image aria-hidden />
-              Header
+              <span>Header</span>
             </Button>
           )}
         </div>
