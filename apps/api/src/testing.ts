@@ -218,7 +218,21 @@ export function localApp(db: Database, options: LocalAppOptions = {}) {
     if (app.server) await app.stop();
     await worker.stop();
   };
-  return { app, auth, config, db, email, hub, ledger, call, signIn, openStream, listen, stop };
+  return {
+    app,
+    auth,
+    config,
+    db,
+    email,
+    hub,
+    ledger,
+    call,
+    signIn,
+    openStream,
+    listen,
+    stop,
+    stopJobs: worker.stop,
+  };
 }
 
 /** The app on its own test schema; call `drop()` afterwards. */

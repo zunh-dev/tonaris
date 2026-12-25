@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { findMutationResult, jobs, shareGrants } from "@tonaris/db";
 import { canReadContainer } from "@tonaris/db/testing";
 import {
   invitationListSchema,
@@ -15,16 +16,20 @@ import {
   type MutationResult,
 } from "@tonaris/domain";
 
+import { emailJob, emailJobKind } from "./email/outbox";
+import { saveInvitation } from "./invitations";
+import { startJobWorker } from "./jobs/worker";
 import { createTestApp } from "./testing";
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
 let denis: string;
+let ownerId: string;
 let anna: { id: string; cookie: string };
 const annaEmail = "anna@example.com";
 
 beforeEach(async () => {
   t = await createTestApp();
-  ({ cookie: denis } = await t.signIn("denis@example.com"));
+  ({ cookie: denis, id: ownerId } = await t.signIn("denis@example.com"));
   anna = await t.signIn(annaEmail);
 });
 
@@ -51,13 +56,17 @@ async function send(
   return mutationResultSchema.parse(await response.json()).outcome;
 }
 
-async function shared(): Promise<{ doom: string; grantId: string }> {
+async function createList() {
   await send({ name: "account.setDisplayName", args: { displayName: "Denis" } }, denis);
   const doom = uuidv7();
   await send(
     { name: "container.create", args: { id: doom, kind: "list", parentId: null, name: "Doom" } },
     denis,
   );
+  return doom;
+}
+async function shared(): Promise<{ doom: string; grantId: string }> {
+  const doom = await createList();
   const grantId = uuidv7();
   await send(
     { name: "share.invite", args: { grantId, containerId: doom, email: annaEmail } },
@@ -86,6 +95,66 @@ const state = async (grantId: string, as: string) =>
   );
 
 describe("delivery (FR-07.5, TS-72)", () => {
+  test("a rollback drops the invitation, its outcome and its queued job together", async () => {
+    const containerId = await createList();
+    const mutationId = uuidv7();
+    await t.stopJobs();
+    await expect(
+      t.db.transaction(async (tx) => {
+        const { executed, queued } = await saveInvitation(
+          tx,
+          { kind: "user", role: "user", userId: ownerId, client: "web" },
+          {
+            name: "share.invite",
+            mutationId,
+            args: { grantId: uuidv7(), containerId, email: annaEmail },
+          },
+          t.config.webOrigin,
+        );
+        expect(executed.result.outcome.status).toBe("confirmed");
+        expect(queued).toBe(true);
+        expect(
+          (await tx.select().from(jobs)).filter((job) => job.kind === emailJobKind),
+        ).toHaveLength(1);
+        throw new Error("test rollback");
+      }),
+    ).rejects.toThrow("test rollback");
+    expect(await t.db.select().from(shareGrants)).toHaveLength(0);
+    expect(await findMutationResult(t.db, ownerId, mutationId)).toBeUndefined();
+    expect(
+      (await t.db.select().from(jobs)).filter((job) => job.kind === emailJobKind),
+    ).toHaveLength(0);
+  });
+
+  test("a replacement worker delivers a committed invitation once even after a replay", async () => {
+    await t.stopJobs();
+    const containerId = await createList();
+    const grantId = uuidv7();
+    const invite = {
+      name: "share.invite",
+      args: { containerId, grantId, email: annaEmail },
+    } as const;
+    const mutationId = uuidv7();
+    const first = await send(invite, denis, mutationId);
+    expect(first).toMatchObject({ status: "confirmed", result: { emailing: true } });
+    expect(await send(invite, denis, mutationId)).toEqual(first);
+    expect(
+      await send({ ...invite, args: { ...invite.args, grantId: uuidv7() } }, denis),
+    ).toMatchObject({ status: "confirmed", result: { emailing: false } });
+    expect(
+      (await t.db.select().from(jobs)).filter((job) => job.kind === emailJobKind),
+    ).toHaveLength(1);
+    const arrived = t.email.next(annaEmail);
+    const replacement = startJobWorker(t.db, [emailJob(t.db, t.email)]);
+    try {
+      expect((await arrived).text).toContain(grantId);
+      expect(await delivery(containerId)).toBe("sent");
+    } finally {
+      await replacement.stop();
+    }
+    expect(t.email.sent.filter((mail) => mail.template === "share-invitation")).toHaveLength(1);
+  });
+
   test("the recipient's address gets the invitation, linking to its page; the dialog says sent", async () => {
     const arrived = t.email.next(annaEmail);
     const { doom, grantId } = await shared();

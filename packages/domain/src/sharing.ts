@@ -422,8 +422,12 @@ export async function resendInvitation(
   if (!grant) return failure("not_found", unavailable);
   const container = await shareable(grant.containerId, context);
   if (isFailure(container)) return container;
-  if (grant.status !== "pending") return failure("not_found", unavailable);
-  await context.store.setGrantEmailStatus(grantId, "sending");
+  if (
+    grant.status !== "pending" ||
+    !(await context.store.setGrantEmailStatus(grantId, "sending"))
+  ) {
+    return failure("not_found", unavailable);
+  }
   return { status: "applied", changes: [], result: { grantId, emailing: true } };
 }
 
