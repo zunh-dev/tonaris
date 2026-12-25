@@ -1,7 +1,10 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import {
-  mcpModeOf,
+  canReviewProposal,
+  proposalLabel,
+  proposalExpiry,
+  proposalTargetError,
   proposalChangesSchema,
   proposalSchema,
   proposalDetails,
@@ -35,28 +38,27 @@ async function targets(tx: Transaction, owner: string, changes: ProposalChanges)
         ),
       ),
     );
-  const groups = await tx
-    .select({ id: containers.id, name: containers.name, kind: containers.kind })
-    .from(containers)
-    .where(
-      and(
-        eq(containers.ownerId, owner),
-        isNull(containers.trashedAt),
-        inArray(
-          containers.id,
-          ids.flatMap((t) => t.containerId ?? []),
-        ),
-      ),
-    );
+  const groups = ids.some((t) => t.containerId)
+    ? await tx
+        .select({
+          id: containers.id,
+          kind: containers.kind,
+          name: containers.name,
+          parentId: containers.parentId,
+        })
+        .from(containers)
+        .where(and(eq(containers.ownerId, owner), isNull(containers.trashedAt)))
+    : [];
   const byId = new Map(records.map((row) => [row.id, row]));
   const nodes = new Map(groups.map((row) => [row.id, row]));
-  return ids.map(({ albumId, containerId }) => {
-    const album = albumId ? byId.get(albumId) : undefined;
-    const group = containerId ? nodes.get(containerId) : undefined;
-    if ((albumId && !album) || (containerId && !group) || (album && group && group.kind !== "list"))
-      return undefined;
-    return [album && `${album.artist} / ${album.title}`, group?.name].filter(Boolean).join(" in ");
-  });
+  return ids.map((t) =>
+    proposalLabel(
+      t,
+      t.albumId ? byId.get(t.albumId) : undefined,
+      t.containerId ? nodes.get(t.containerId) : undefined,
+      nodes,
+    ),
+  );
 }
 
 export async function proposeChanges(
@@ -77,7 +79,7 @@ export async function proposeChanges(
         and(eq(oauthConsents.id, principal.grantId), eq(oauthConsents.userId, principal.userId)),
       )
       .for("share", { of: oauthConsents });
-    if (!grant || mcpModeOf(grant.scopes) !== "manage") return undefined;
+    if (!grant || !canReviewProposal(grant.scopes)) return undefined;
     const claimed = await claimOperation(tx, {
       grantId: principal.grantId,
       key,
@@ -93,7 +95,7 @@ export async function proposeChanges(
     }
     const names = await targets(tx, principal.userId, changes);
     if (names.some((name) => !name)) return undefined;
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const expiresAt = proposalExpiry(new Date());
     const ids = batchIds(id, changes.length);
     const view: Proposal = {
       id,
@@ -127,8 +129,7 @@ export async function reviewProposal(
       .innerJoin(oauthConsents, eq(oauthConsents.id, proposals.grantId))
       .where(and(eq(proposals.id, id), eq(oauthConsents.userId, userId)))
       .for("update");
-    if (!row || mcpModeOf(row.scopes) !== "manage" || row.draft.expiresAt <= new Date())
-      return undefined;
+    if (!row || !canReviewProposal(row.scopes, row.draft.expiresAt)) return undefined;
     const draft = row.draft;
     const view = proposalSchema.parse(draft.view);
     if (!decision || view.state !== "pending") return view;
@@ -149,7 +150,13 @@ export async function reviewProposal(
         userId,
         changes.filter((_, i) => decision.selected.includes(i + 1)),
       );
-      if (names.some((name) => !name)) return "missing" as const;
+      const reviewedTargets = view.items.filter((_, i) => decision.selected.includes(i + 1));
+      const targetErrors = new Map(
+        selected.map((item, i) => [
+          item.mutationId,
+          proposalTargetError(item.name, reviewedTargets[i]?.target, names[i]),
+        ]),
+      );
       const principal: McpPrincipal = {
         kind: "mcp",
         mode: "manage",
@@ -162,6 +169,13 @@ export async function reviewProposal(
         { batchId: id, items: selected },
         {
           execute: async (mutation) => {
+            const error = targetErrors.get(mutation.mutationId);
+            if (error)
+              return {
+                changes: [],
+                replayed: false,
+                result: { mutationId: mutation.mutationId, outcome: error },
+              };
             const done = await executeMutation(tx, principal, mutation);
             executed.push(done);
             return done;

@@ -615,6 +615,16 @@ describe("reviewable MCP changes (FR-10.10)", () => {
     expect(saved.find((a) => a.title === "Edited")?.description).toBe("Revisit");
     expect(saved.find((a) => a.title === "Vespertine")?.description).toBeNull();
   });
+  test("missing targets skip dependents and leave independent changes available", async () => {
+    const { cookie, first, decision } = await draft();
+    await send(cookie, "album.delete", { id: first, unitId: uuidv7() });
+    const result = proposalSchema.parse(
+      await (await decision({ decision: "apply", selected: [1, 2, 3] })).json(),
+    );
+    expect(result.items[0]?.outcome).toContain("no longer available");
+    expect(result.items[1]?.outcome).toContain("Skipped");
+    expect(result.items[2]?.outcome).toBe("Saved");
+  });
   test("conflicts skip dependent edits", async () => {
     const { cookie, first, decision } = await draft();
     await send(cookie, "album.update", { id: first, title: "Mine" }, { title: "Homogenic" });
@@ -622,6 +632,8 @@ describe("reviewable MCP changes (FR-10.10)", () => {
       await (await decision({ decision: "apply", selected: [1, 2] })).json(),
     );
     expect(result.items[0]?.outcome).toContain("Conflict");
+    expect(result.items[0]?.outcome).toContain("Mine");
+    expect(result.items[0]?.outcome).toContain("Edited");
     expect(result.items[1]?.outcome).toContain("Skipped");
   });
   test("another account, discard, expiry and revocation prevent writes", async () => {

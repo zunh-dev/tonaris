@@ -1,8 +1,11 @@
+import { albumFields } from "./albums";
+import { baseProblem } from "./command-kit";
 import { maxBatchItems } from "./limits";
 import * as input from "./mutation-inputs";
 // Optional web review of ordinary MCP edits (FR-10.10). This closed set is
 // checked both when a proposal is recorded and before it runs.
-import type { Outcome } from "./outcomes";
+import { failure, type Outcome } from "./outcomes";
+import { mcpModeOf } from "./principals";
 import { z } from "./zod";
 
 const proposedEdit = z.discriminatedUnion("name", [
@@ -31,12 +34,8 @@ export const proposalChangesSchema = z
       rows.every(({ edit, after = [] }, i) => {
         if (after.some((n) => n > i) || new Set(after).size !== after.length) return false;
         if (edit.name !== "album.update") return true;
-        const keys = Object.keys(edit.args).filter((k) => k !== "id");
-        return (
-          keys.length > 0 &&
-          keys.length === Object.keys(edit.base).length &&
-          keys.every((k) => Object.hasOwn(edit.base, k))
-        );
+        const keys = albumFields.filter((field) => edit.args[field] !== undefined);
+        return keys.length > 0 && !baseProblem(albumFields, keys, edit.base);
       }),
     "Use only earlier change numbers and give the previous value for each edited field.",
   );
@@ -122,9 +121,19 @@ export function proposalTarget(edit: ProposalChanges[number]["edit"]) {
 export function proposalOutcome(result: Outcome | undefined): string {
   switch (result?.status) {
     case "confirmed":
-      return "Saved";
+      return input.membershipAddResultSchema.safeParse(result.result).data?.alreadyInList
+        ? "Already in this list"
+        : "Saved";
     case "conflict":
-      return "Conflict. The saved value has changed.";
+      return (
+        "Conflict. " +
+        result.conflicts
+          .map(
+            ({ field, current, attempted }) =>
+              `${labels[field] ?? field} is now ${display(current)}. Proposed ${display(attempted)}.`,
+          )
+          .join(" ")
+      );
     case "failed":
       return result.problem.detail ?? result.problem.title;
     case "skipped":
@@ -136,4 +145,50 @@ export function proposalOutcome(result: Outcome | undefined): string {
     default:
       return "Needs a new review.";
   }
+}
+
+export const proposalExpiry = (now: Date) => new Date(now.getTime() + 24 * 60 * 60 * 1000);
+export const canReviewProposal = (scopes: string[], expiry?: Date) =>
+  mcpModeOf(scopes) === "manage" && (!expiry || expiry > new Date());
+
+export function proposalLabel(
+  ids: { albumId?: string; containerId?: string },
+  album: { artist: string; title: string } | undefined,
+  group: { kind: string; name: string; parentId: string | null } | undefined,
+  nodes: ReadonlyMap<string, { name: string; parentId: string | null }>,
+) {
+  if (
+    (ids.albumId && !album) ||
+    (ids.containerId && !group) ||
+    (album && group && group.kind !== "list")
+  )
+    return undefined;
+  const path: string[] = [];
+  let node: { name: string; parentId: string | null } | undefined = group;
+  const seen = new Set<string>();
+  while (node) {
+    path.unshift(node.name);
+    if (!node.parentId) break;
+    if (seen.has(node.parentId)) return undefined;
+    seen.add(node.parentId);
+    node = nodes.get(node.parentId);
+    if (!node) return undefined;
+  }
+  return [album && `${album.artist} / ${album.title}`, path.join(" › ")]
+    .filter(Boolean)
+    .join(" in ");
+}
+
+export function proposalTargetError(
+  name: ProposalChanges[number]["edit"]["name"],
+  before: string | undefined,
+  current: string | undefined,
+) {
+  if (!current) return failure("not_found", "This item is no longer available.");
+  if ((name === "membership.add" || name === "membership.remove") && current !== before)
+    return failure(
+      "validation_failed",
+      `The destination changed to ${current}. Ask for a new proposal.`,
+    );
+  return undefined;
 }

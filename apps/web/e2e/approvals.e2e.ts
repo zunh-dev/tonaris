@@ -87,29 +87,27 @@ test("the owner approves on a phone, and the agent's next call deletes the album
 
   await page.goto("/c");
   const album = await createAlbum(page, "Kind of Blue");
-  const proposal = z
-    .object({ url: z.string() })
-    .parse(
-      await callTool(client, token, "propose_changes", {
-        changes: [
-          {
-            edit: {
-              name: "album.describe",
-              args: { id: album, description: "Listen again" },
-              base: { description: null },
-            },
+  const proposal = z.object({ url: z.string() }).parse(
+    await callTool(client, token, "propose_changes", {
+      changes: [
+        {
+          edit: {
+            name: "album.describe",
+            args: { id: album, description: "Listen again" },
+            base: { description: null },
           },
-          {
-            edit: {
-              name: "album.update",
-              args: { id: album, originalYear: 1960 },
-              base: { originalYear: 1959 },
-            },
-            after: [1],
+        },
+        {
+          edit: {
+            name: "album.update",
+            args: { id: album, originalYear: 1960 },
+            base: { originalYear: 1959 },
           },
-        ],
-      }),
-    );
+          after: [1],
+        },
+      ],
+    }),
+  );
   await page.goto(proposal.url);
   await expect(page.getByText(/Listen again/)).toBeVisible();
   expect(await pageViolations(page)).toEqual([]);

@@ -124,6 +124,7 @@ describe("migrations", () => {
       "people_hidden",
       "positions",
       "profile_favorites",
+      "proposals",
       "provider_cache",
       "saved_references",
       "service_state",

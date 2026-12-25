@@ -28,12 +28,6 @@ export function proposalRoutes(
     const { view, executed } = await reviewProposal(db, userId, id, decision);
     if (!view)
       throw new ProblemError(404, "not_found", "This proposal has expired or is unavailable.");
-    if (view === "missing")
-      throw new ProblemError(
-        422,
-        "validation_failed",
-        "A selected item is no longer available. Leave it out and try again.",
-      );
     if (view === "invalid")
       throw new ProblemError(422, "validation_failed", "Choose edits and their prerequisites.");
     for (const done of executed) mutations.announce(userId, done);
