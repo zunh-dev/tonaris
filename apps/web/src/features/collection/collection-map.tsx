@@ -5,13 +5,13 @@ import { Link } from "@tanstack/react-router";
 import { Maximize, Minus, Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { searchKey, type Account } from "@tonaris/domain";
+import { latinKey, searchText, searchTier, type Account } from "@tonaris/domain";
 import { Button } from "@tonaris/ui/components/button";
 import { Input } from "@tonaris/ui/components/input";
 import { cn } from "@tonaris/ui/lib/utils";
 
 import { iconColorClass, tintedChip } from "./container-palette";
-import { useCollectionData } from "./data";
+import { useOwnCollectionData } from "./data";
 import { ContainerIcon } from "./icons";
 import { useCamera } from "./map-camera";
 import { arrange, overview, project, type Branch, type Mark } from "./map-layout";
@@ -44,10 +44,11 @@ function Find({ branches, locate }: { branches: Branch[]; locate: (b: Branch) =>
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState(false);
-  const needle = searchKey(query);
+  const needle = latinKey(query);
+  const names = useMemo(() => branches.map((b) => searchText(b.item.name)), [branches]);
   const matches = useMemo(
-    () => (needle ? branches.filter((b) => searchKey(b.item.name).includes(needle)) : []),
-    [branches, needle],
+    () => (needle ? branches.filter((_, i) => searchTier(needle, names[i]!) !== undefined) : []),
+    [branches, names, needle],
   );
   const start = Math.min(page * 4, 4 * Math.max(0, Math.ceil(matches.length / 4) - 1));
   function choose(b: Branch) {
@@ -83,21 +84,21 @@ function Find({ branches, locate }: { branches: Branch[]; locate: (b: Branch) =>
             setQuery("");
             e.stopPropagation();
           }
-          if (e.key === "Enter" && matches[start]) {
+          if (!e.nativeEvent.isComposing && e.key === "Enter" && matches[start]) {
             e.preventDefault();
             choose(matches[start]);
           }
         }}
       />
       {open && needle && (
-        <div className="shadow-lg absolute top-full left-0 mt-1 w-80 max-w-[85vw] rounded-lg border border-subtle bg-raised p-1">
+        <div className="absolute top-full left-0 mt-1 w-80 max-w-[85vw] rounded-lg bg-frosted p-1 shadow-floating backdrop-blur-xl backdrop-saturate-150">
           {!matches.length && (
             <output className="p-2 text-fg-secondary">No folders or lists found.</output>
           )}
           {matches.slice(start, start + 4).map((b) => (
             <button
               type="button"
-              className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-fg-primary focus-ring-inset hover:bg-hover max-md:min-h-11"
+              className="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-fg-primary focus-ring-inset hover:bg-hover max-md:min-h-11"
               key={b.item.id}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(b)}
@@ -144,11 +145,13 @@ function Destination({
   active,
   dim,
   onHighlight,
+  onFocusChange,
 }: {
   mark: Mark;
   active: boolean;
   dim: boolean;
   onHighlight: (id?: string) => void;
+  onFocusChange: (id?: string) => void;
 }) {
   const { branch: b, box, compact } = mark;
   if (!box) return null;
@@ -164,8 +167,11 @@ function Destination({
       data-map-id={item.id}
       onMouseEnter={() => onHighlight(item.id)}
       onMouseLeave={() => onHighlight()}
-      onFocus={() => onHighlight(item.id)}
-      onBlur={() => onHighlight()}
+      onFocus={() => {
+        onHighlight();
+        onFocusChange(item.id);
+      }}
+      onBlur={() => onFocusChange()}
       className={cn(
         "map-link absolute flex items-center rounded-full focus-ring outline-none",
         compact || folder ? "justify-center" : b.x < 0 && "flex-row-reverse",
@@ -208,11 +214,13 @@ function textMeasure(phone: boolean) {
 }
 
 export function CollectionMap({ account }: { account: Account }) {
-  const { tree, ready, counts } = useCollectionData();
+  const { tree, ready, counts } = useOwnCollectionData();
   const phone = useNarrowScreen();
   const { bounds, surface, camera, setCamera, zoomBy } = useCamera(account.id);
-  const [highlight, setHighlight] = useState<string>();
-  const [focus, setFocus] = useState<{ id: string }>();
+  const [hovered, setHovered] = useState<string>();
+  const [focused, setFocused] = useState<string>();
+  const highlight = hovered ?? focused;
+  const [result, setResult] = useState<{ id: string }>();
   const branches = useMemo(() => arrange(tree, phone), [tree, phone]);
   const measure = useMemo(() => textMeasure(phone), [phone]);
   const { marks, origin } = useMemo(
@@ -227,11 +235,11 @@ export function CollectionMap({ account }: { account: Account }) {
   );
   const empty = ready && !branches.length;
   useEffect(() => {
-    if (!focus) return;
+    if (!result) return;
     surface.current
-      ?.querySelector<HTMLAnchorElement>(`[data-map-id="${focus.id}"]`)
+      ?.querySelector<HTMLAnchorElement>(`[data-map-id="${result.id}"]`)
       ?.focus({ preventScroll: true });
-  }, [focus, surface]);
+  }, [result, surface]);
 
   function locate(b: Branch) {
     setCamera({
@@ -240,7 +248,7 @@ export function CollectionMap({ account }: { account: Account }) {
       zoom: Math.max(2, 104 / Math.hypot(b.x * bounds.rx, b.y * bounds.ry)),
       target: b.item.id,
     });
-    setFocus({ id: b.item.id });
+    setResult({ id: b.item.id });
   }
 
   return (
@@ -354,7 +362,8 @@ export function CollectionMap({ account }: { account: Account }) {
                     mark={mark}
                     active={mark.branch === active}
                     dim={!!lit && !lit.has(mark.branch)}
-                    onHighlight={setHighlight}
+                    onHighlight={setHovered}
+                    onFocusChange={setFocused}
                   />
                 ),
             )}

@@ -67,7 +67,9 @@ export function arrange(tree: Tree, phone = false) {
     const total = siblings.reduce((sum, b) => sum + b.leaves, 0);
     const span = (b: Branch) =>
       arc * (top ? (1 / siblings.length + b.leaves / total) / 2 : b.leaves / total);
-    let start = top ? -span(siblings[0]!) / 2 : center - arc / 2;
+    // Give a single path (or two opposite ones) the phone's longer dimension.
+    const rotation = phone && siblings.length <= 2 ? -Math.PI / 2 : 0;
+    let start = top ? rotation - span(siblings[0]!) / 2 : center - arc / 2;
     for (const branch of siblings) {
       const width = span(branch);
       const angle = start + width / 2;

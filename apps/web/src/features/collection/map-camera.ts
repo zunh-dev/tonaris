@@ -8,9 +8,9 @@ const views = new Map<string, Camera>();
 const limit = (n: number) => Math.max(-1, Math.min(1, n));
 type Pointer = { x: number; y: number };
 
-export function move(camera: Camera, f: Frame, factor: number, from: Pointer, to = from): Camera {
+function move(camera: Camera, f: Frame, factor: number, from: Pointer, to = from): Camera {
   const zoom = Math.max(1, Math.min(8192, camera.zoom * factor));
-  if (zoom === 1) return overview;
+  if (zoom === 1 && factor < 1) return overview;
   return {
     zoom,
     x: limit(camera.x + (from.x / camera.zoom - to.x / zoom) / f.rx),

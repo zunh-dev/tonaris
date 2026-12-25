@@ -578,7 +578,7 @@ Typed confirmation is reserved for account deletion (DS-97).
 
 *As built in TON-124* (from the creator's manual testing, 31 October 2026): **the inspector is resizable,** as the sidebar is. Its left edge is a window splitter, "Resize album panel": drag it, or focus it and use ← (wider) and → (narrower), 16 px a step, and Home and End. The width runs from 320 to 560 px, 380 by default, and is kept per device. It applies beside the view and over it alike. The sidebar and the inspector share the splitter component.
 
-**Collection map (FR-04.5, as built in #685).** Open **Collection map** beside Collection in the sidebar or under Mine on a phone. Center the person's avatar in a ring of top-level folders and lists. Draw curved paths to nested folders and lists. Use folder pills, record markers for lists and branch colors that respect the person's choices. Let branches appear from the center, then stay still. Skip animation with reduced motion.
+**Collection map (FR-04.5, as built in #685).** Open **Collection map** beside Collection in the sidebar or under Mine on a phone. Center the person's avatar in a ring of top-level folders and lists. Draw curved paths to nested folders and lists. Use folder pills, record markers for lists and a distinct default color for each of the first eight branches. Repeat the palette after eight. A chosen folder or list color takes precedence. Let branches appear from the center, then stay still. Skip animation with reduced motion.
 
 Hover or focus to trace the path and read its name and counts. Activate a folder or list to open it. The avatar opens Collection. Back restores the map view. Drag to pan, scroll or pinch to zoom, or use **Zoom out**, **Zoom in** and **Fit map**. Reveal more names as space allows. **Find on map** locates folders and lists by name, including hidden labels. Page through matches with **Previous results** and **Next results**. Show "No folders or lists found." for an empty search result. Show "Drag to pan · Scroll to zoom" on desktop and "Drag to pan · Pinch to zoom" on phones. When the collection has no folders or lists, show "Use + beside Collection to make your first folder or list." on desktop or "Make a folder or list on a computer to see it here." on phones.
 
@@ -2299,7 +2299,7 @@ The root's first-run state also offers a secondary action, "Connect an AI assist
 
 *As built in TON-134* (from the creator's manual testing; the creator chose this, 31 October 2026): **a phone's Collection screen switches between Mine and Shared.**
 - **The switch:** "Mine | Shared · {n}", full width under the top bar, 44 px tall (`SegmentedControl`'s `touch` size).
-- **Mine** lists the person's folders and lists, with Unsorted pinned below. The bottom's "Shared with me" link is gone.
+- **Mine** lists the person's folders and lists, with Collection map and Unsorted pinned below (FR-04.5, #685). The bottom's "Shared with me" link is gone.
 - **Shared** lists pending invitations first, as one row ("1 invitation") to the inbox. Then each shared folder or list, by name, with the owner after it in `fg.tertiary`; one that can't be opened is dimmed and reads "No longer available". With nothing shared: "Nothing is shared with you yet. Invitations you accept and links you add show here." The top bar has no View options there.
 - **Where the choice lives:** the address (`/c?show=shared`), or else the side last chosen on the device. A shared view's Back from its top returns to Collection on Shared.
 
