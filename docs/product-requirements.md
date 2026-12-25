@@ -407,7 +407,7 @@ Field names and option labels cannot be blank. User-configurable rules (ranges, 
 
 **FR-04.4 List panel.** On screens at least 1100 px wide, an editable list keeps a resizable right column in both View and Edit. Opening and closing an album or description leaves the main view in place. In both modes people can see the list name and statistics, jump by decade and reopen the last album. Edit adds name and description fields, personal header controls and a review of albums without artwork or a service link above the statistics. Count all albums and those marked Live. Use each album's chronological sort year for the range and chart. A recording year or a release year alone is sufficient. The existing editing and sharing rules apply.
 
-**FR-04.5 Collection map.** People can open a radial map of their own folders and lists on desktop and phone. Their avatar opens Collection. Each branch follows the order of the collection tree. Opening a folder or list goes straight to its usual view. People can trace a path, pan, zoom and find a name even in a crowded collection. The map follows live changes and respects reduced motion.
+**FR-04.5 Collection map.** People can open a radial map of their own folders and lists on desktop and phone. The map shows folders by default. **Show lists** adds individual lists to the map and its search. This choice stays on the device for the account. Folder counts include the lists inside them in either view. Their avatar opens Collection. Each branch follows the order of the collection tree. Opening a folder or list goes straight to its usual view. People can trace a path, pan, zoom and find a name even in a crowded collection. The map follows live changes and respects reduced motion.
 
 ### FR-05 — Sorting, grouping, and manual order
 
@@ -1161,6 +1161,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#689).** The Collection map opens with folders alone. People can switch on individual lists (FR-04.5).
 
 **25 December 2026 (#685).** Added a Collection map for navigating folders and lists (FR-04.5).
 
