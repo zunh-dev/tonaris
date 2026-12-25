@@ -1,0 +1,289 @@
+{
+  "snapshots": [
+    {
+      "seq": 5,
+      "albums": [
+        {
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "title": "Lights",
+          "artistCredit": "Example",
+          "releaseType": "album",
+          "isLive": false,
+          "originalYear": 2000,
+          "recordingYearStart": null,
+          "recordingYearEnd": null,
+          "artworkUrl": null,
+          "description": null
+        }
+      ],
+      "containers": [],
+      "memberships": [],
+      "links": [],
+      "fields": [],
+      "fieldValues": [],
+      "views": [],
+      "positions": [],
+      "defaults": {
+        "listSortMode": "year",
+        "listSortDir": "asc",
+        "folderSortMode": "manual",
+        "folderSortDir": "asc",
+        "grouped": false,
+        "layout": "rows",
+        "gatefold": false,
+        "folderLayout": "grid",
+        "linkTarget": "web",
+        "hiddenServices": [],
+        "serviceOrder": []
+      },
+      "trashUnits": [],
+      "references": []
+    },
+    {
+      "seq": 22,
+      "albums": [
+        {
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "title": "Old Town",
+          "artistCredit": "Example",
+          "releaseType": "album",
+          "isLive": false,
+          "originalYear": 2000,
+          "recordingYearStart": null,
+          "recordingYearEnd": null,
+          "artworkUrl": null,
+          "description": null
+        }
+      ],
+      "containers": [],
+      "memberships": [],
+      "links": [],
+      "fields": [],
+      "fieldValues": [],
+      "views": [],
+      "positions": [],
+      "defaults": {
+        "listSortMode": "year",
+        "listSortDir": "asc",
+        "folderSortMode": "manual",
+        "folderSortDir": "asc",
+        "grouped": false,
+        "layout": "rows",
+        "gatefold": false,
+        "folderLayout": "grid",
+        "linkTarget": "web",
+        "hiddenServices": [],
+        "serviceOrder": []
+      },
+      "trashUnits": [],
+      "references": []
+    }
+  ],
+  "streams": [
+    {
+      "after": 5,
+      "changes": [
+        {
+          "seq": 6,
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "mutationId": null,
+          "entity": "album",
+          "op": "update",
+          "data": {
+            "id": "019b99af-1234-7100-a123-123456789abc",
+            "title": "Shore",
+            "artistCredit": "Example",
+            "releaseType": "album",
+            "isLive": false,
+            "originalYear": 2000,
+            "recordingYearStart": null,
+            "recordingYearEnd": null,
+            "artworkUrl": null,
+            "description": null
+          }
+        },
+        {
+          "seq": 7,
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "entity": "new_entity",
+          "op": "set",
+          "mutationId": null,
+          "data": {
+            "name": "ignored"
+          }
+        }
+      ],
+      "end": "disconnect"
+    },
+    {
+      "after": 7,
+      "changes": [
+        {
+          "seq": 7,
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "mutationId": null,
+          "entity": "album",
+          "op": "update",
+          "data": {
+            "id": "019b99af-1234-7100-a123-123456789abc",
+            "title": "duplicate",
+            "artistCredit": "Example",
+            "releaseType": "album",
+            "isLive": false,
+            "originalYear": 2000,
+            "recordingYearStart": null,
+            "recordingYearEnd": null,
+            "artworkUrl": null,
+            "description": null
+          }
+        },
+        {
+          "seq": 9,
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "mutationId": null,
+          "entity": "album",
+          "op": "update",
+          "data": {
+            "id": "019b99af-1234-7100-a123-123456789abc",
+            "title": "gap",
+            "artistCredit": "Example",
+            "releaseType": "album",
+            "isLive": false,
+            "originalYear": 2000,
+            "recordingYearStart": null,
+            "recordingYearEnd": null,
+            "artworkUrl": null,
+            "description": null
+          }
+        }
+      ],
+      "end": "disconnect"
+    },
+    {
+      "after": 7,
+      "changes": [
+        {
+          "seq": 8,
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "mutationId": null,
+          "entity": "album",
+          "op": "update",
+          "data": {
+            "id": "019b99af-1234-7100-a123-123456789abc",
+            "title": "Crossing",
+            "artistCredit": "Example",
+            "releaseType": "album",
+            "isLive": false,
+            "originalYear": 2000,
+            "recordingYearStart": null,
+            "recordingYearEnd": null,
+            "artworkUrl": null,
+            "description": null
+          }
+        }
+      ],
+      "end": "reset"
+    },
+    {
+      "after": 22,
+      "changes": [
+        {
+          "seq": 23,
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "mutationId": null,
+          "entity": "album",
+          "op": "update",
+          "data": {
+            "id": "019b99af-1234-7100-a123-123456789abc",
+            "title": "Morning",
+            "artistCredit": "Example",
+            "releaseType": "album",
+            "isLive": false,
+            "originalYear": 2000,
+            "recordingYearStart": null,
+            "recordingYearEnd": null,
+            "artworkUrl": null,
+            "description": null
+          }
+        }
+      ],
+      "end": "live"
+    }
+  ],
+  "writes": [
+    {
+      "mutation": {
+        "name": "album.update",
+        "mutationId": "019b99af-1234-7100-a123-123456789abd",
+        "args": {
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "title": "Another title"
+        },
+        "base": {
+          "title": "Old Town"
+        }
+      },
+      "responses": [
+        {
+          "status": 0
+        },
+        {
+          "status": 200,
+          "body": {
+            "mutationId": "019b99af-1234-7100-a123-123456789abd",
+            "outcome": {
+              "status": "conflict",
+              "conflicts": [
+                {
+                  "field": "title",
+                  "base": "Old Town",
+                  "current": "Morning",
+                  "attempted": "Another title"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "mutation": {
+        "name": "album.describe",
+        "mutationId": "019b99af-1234-7100-a123-123456789abe",
+        "args": {
+          "id": "019b99af-1234-7100-a123-123456789abc",
+          "description": "Note"
+        },
+        "base": {
+          "description": null
+        }
+      },
+      "responses": [
+        {
+          "status": 422,
+          "body": {
+            "status": 422,
+            "type": "about:blank",
+            "code": "future_error",
+            "title": "Unprocessable Content",
+            "detail": "Try another value."
+          }
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "titles": [
+      "Lights",
+      "Shore",
+      "Old Town",
+      "Morning"
+    ],
+    "seq": 23,
+    "answers": [
+      "unconfirmed",
+      "conflict:Morning:Another title",
+      "failed:internal_error:Try another value."
+    ]
+  }
+}

@@ -359,3 +359,21 @@ An owner may let chosen people edit a shared folder or list (FR-07.18 to FR-07.2
 - **Kept history:** change history and stored outcomes for 30 days, pruned daily (TS-91).
 - **Errors** are `application/problem+json` with a TS-27 `code` (TS-09). Clients must accept codes, statuses, entities, `because` values and response fields added within v1.
 - **Compression:** JSON responses of 1 KB or more are gzipped for clients that send `Accept-Encoding: gzip`. The stream never is.
+
+## Replay a sync session
+
+`packages/domain/fixtures/sync.json` holds portable bootstrap responses, streams and write exchanges (#656, TS-28). The web test uses the real sync engine and sender. The two native probes exercise decoding and cursor handling before the phone projects exist. When a phone client is ready, run this trace through its production engine too.
+
+- Start with the first snapshot. Request each stream with the saved cursor. A disconnect commits the contiguous prefix. Ignore duplicates, advance over unknown entities and reconnect on a gap. A reset discards the buffered replay and loads the next snapshot. Check the titles delivered to consumers and the last cursor.
+- Each write has one envelope. A response status of zero simulates a lost reply. Retry the same mutation ID. Keep the saved and attempted values on conflict. A future failure code still settles the write and preserves the server's detail.
+
+Run from the repository root. The web test runs in the regular test suite. For the native probes use Swift with Foundation, Kotlin 2.2.21 with JDK 21, and the JSON reader from Maven Central. The probes require no phone project, server or credentials.
+
+```sh
+bun test apps/web/src/client/sync/replay.test.ts
+swift tooling/sync/replay.swift
+jar="$(mktemp -d)/json.jar"
+curl --fail --location --output "$jar" https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar
+printf '%s  %s\n' 3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796 "$jar" | shasum -a 256 --check &&
+  kotlinc -classpath "$jar" -script tooling/sync/replay.kts
+```

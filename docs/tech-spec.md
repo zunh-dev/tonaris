@@ -747,7 +747,7 @@ Error `code`s:
   - the `seq` cursor and the `reset` and `shared-invalidate` events (TS-23).
 - **No web-only assumptions in the protocol:** no BroadcastChannel, IndexedDB, or cookie requirement. The same endpoints accept a session cookie (web) or a bearer token (native, MCP) (TS-30). Leader-tab election and IndexedDB persistence are web-client details.
 - **Per-client cursor.** Each client keeps its own `seq` cursor and outbox. The server keeps no per-client state beyond idempotency records, so any number of devices can sync.
-- **Conformance suite.** Tests in `apps/api` (`src/sync/sync.test.ts`, since TON-20) drive the endpoints as a generic client: bootstrap, write, stream, reconnect with cursor, replay, conflict, and reset. A native client is checked against the same scenarios.
+- **Conformance suite.** Tests in `apps/api` (`src/sync/sync.test.ts`, since TON-20) drive the endpoints as a generic client: bootstrap, write, stream, reconnect with cursor, replay, conflict, and reset. The web engine, Swift and Kotlin also replay one portable trace at `packages/domain/fixtures/sync.json` (#656). See [the replay instructions](api/sync-protocol.md#replay-a-sync-session). A native client is checked against the same scenarios.
 
 **TS-29 Client SDKs (Decided).**
 
