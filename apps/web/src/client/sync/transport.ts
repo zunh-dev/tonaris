@@ -1,6 +1,6 @@
 // Sends one outbox entry (TS-20, TS-25) and tells an answer from no answer. One write goes to POST /v1/mutations,
 // several to POST /v1/batches with the entry's ID as the batch's, each declaring the earlier writes it builds on
-// (dependencies.ts), so the same entry always sends the same body. A 200 carries the outcomes. A refusal with a
+// (domain commands), so the same entry always sends the same body. A 200 carries the outcomes. A refusal with a
 // problem (4xx) means the request was judged and nothing changed (X-05), so every write in it failed. Anything
 // else — a network error, a timeout, a 5xx, a 408 or 429, or a capture still running (`409 in_progress`) — leaves
 // the outcomes unknown, and the outbox sends the same envelopes again (TS-22).
@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import {
   batchResultSchema,
+  dependenciesOf,
   errorCodeSchema,
   failedOutcomeSchema,
   outcomeSchema,
@@ -17,7 +18,6 @@ import {
   type Outcome,
 } from "@tonaris/domain";
 
-import { dependenciesOf } from "./dependencies";
 import type { Fetch } from "./engine";
 import type { Sent } from "./outbox";
 import type { OutboxEntry } from "./persistence";

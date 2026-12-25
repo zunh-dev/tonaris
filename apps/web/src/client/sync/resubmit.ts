@@ -8,6 +8,7 @@
 
 import {
   albumFields,
+  canResubmit,
   containerOfView,
   fieldValueKey,
   membershipKey,
@@ -188,6 +189,7 @@ function remake(
     const container = containerOfView(viewKey);
     return container !== undefined && !containers.has(container);
   };
+  if (!canResubmit(mutation)) return "unchanged";
   switch (mutation.name) {
     case "album.create": {
       if (albums.has(mutation.args.id)) return "unchanged";
@@ -339,25 +341,6 @@ function remake(
       planned.albumDeletes.push(mutation.args.id);
       return planned.needs("album.delete");
     }
-    // Sharing and the display name are sent from their dialog, never queued: nothing to remake (TON-65).
-    case "share.invite":
-    case "share.setLink":
-    case "share.resendInvitation":
-    case "share.accept":
-    case "share.decline":
-    case "share.leave":
-    case "share.revoke":
-    case "share.setRole":
-    case "share.saveLink":
-    case "share.removeReference":
-    case "share.copy":
-    case "share.revokePerson":
-    case "people.remove":
-    case "account.setDisplayName":
-    case "account.setAvatarColor":
-    case "account.setAbout":
-    case "account.setFavorites":
-      return "unchanged";
     case "trash.purge": {
       const left = mutation.args.unitIds.filter((unitId) => trashUnits.has(unitId));
       if (left.length === 0) return "unchanged";
