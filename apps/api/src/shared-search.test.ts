@@ -99,6 +99,11 @@ async function setup() {
 
 test("an invitation's content is found from its shared root, never naming what's above it", async () => {
   const { metal, doom, album } = await setup();
+  const scoped = await t.call("/v1/search?q=doom&scope=shared", {
+    headers: { cookie: anna.cookie },
+  });
+  expect(scoped.status).toBe(200);
+  expect(searchResultsSchema.parse(await scoped.json()).shared).toEqual(await shared("doom"));
   const owner = { id: denis.id, displayName: "Denis" };
   expect((await shared("doom")).lists).toEqual({
     total: 1,
