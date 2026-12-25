@@ -6,32 +6,16 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { type Browser, devices, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 
 import { shareSettingsSchema, uuidv7 } from "@tonaris/domain";
 
 import { signIn } from "../e2e/support/sign-in";
 import { verifyApiPort, verifyPort } from "../playwright.verify.config";
+import { profiles, throttled } from "./reference";
 
 const api = `http://localhost:${verifyApiPort}`;
 const owner = "workload@tonaris.test";
-const mbps = (n: number) => (n * 1_000_000) / 8;
-
-/** TS-120's reference devices, as the TON-21 suite throttles them (perf/q01.perf.ts). */
-const profiles = {
-  desktop: {
-    context: { viewport: { width: 1440, height: 900 } },
-    cpuRate: 1,
-    network: { latency: 30, downloadThroughput: mbps(50), uploadThroughput: mbps(50) },
-  },
-  mobile: {
-    context: { ...devices["Pixel 7"] },
-    cpuRate: 4,
-    network: { latency: 165, downloadThroughput: mbps(9) * 0.9, uploadThroughput: mbps(1.5) * 0.9 },
-  },
-};
-type Profile = (typeof profiles)[keyof typeof profiles];
-
 /** Words the workload's titles, artists and names hold. */
 const queries = ["lisbon", "velvet", "golden", "silence"];
 
@@ -40,15 +24,6 @@ const percentile = (values: number[], p: number) => {
   return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] ?? NaN;
 };
 const round = (ms: number) => Math.round(ms);
-
-async function throttled(browser: Browser, profile: Profile, storageState?: string) {
-  const context = await browser.newContext({ ...profile.context, storageState });
-  const page = await context.newPage();
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Network.emulateNetworkConditions", { offline: false, ...profile.network });
-  await cdp.send("Emulation.setCPUThrottlingRate", { rate: profile.cpuRate });
-  return page;
-}
 
 /** Keystroke-to-results times in the palette, typing each query a letter at a time. */
 async function quickSearch(page: Page): Promise<number[]> {
