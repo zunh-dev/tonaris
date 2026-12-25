@@ -119,3 +119,16 @@
 - **Mobile** spends most of its 7.8 s parsing and filling the stores at 4× CPU (TON-289).
 - **Memory** is Bun's `process.memoryUsage().rss`, sampled every 10 ms inside the API (`perf-server.ts` without its seeding), with `curl` asking for the bootstrap gzipped. It agrees with macOS's `footprint`. `ps` reports more, 596 MB and 1,386 MB, because macOS counts memory the process has freed until it needs it back.
 - **On the creator's Mac.** Production's API has half a CPU, so its times are longer.
+
+## Production workspace (#653, 25 December 2026)
+
+Run `bun run --cwd apps/web test:verify workspace.verify.ts` after seeding the local workload. Repeat with `WORKLOAD_ALBUMS=50000 bun run seed:workload` on a separate test database. Both runs use the TS-120 browser profiles. These are p95 milliseconds over 20 visits to the same list, including its first open. Each visit switches between Year and Name, then changes the artist and restores it using the test client. The timer checks that the expected text is in view across a paint opportunity. Gatefold includes dismissing the display options.
+
+| Albums | In list | Profile | Open | Sort | Grid | Panel | Edit | Gatefold |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5,000 | 342 | Desktop | 66 | 22 | 38 | 17 | 16 | 34 |
+| 5,000 | 342 | Mobile | 101 | 64 | 92 | 84 | 50 | 319 |
+| 50,000 | 500 | Desktop | 66 | 54 | 91 | 20 | 47 | 56 |
+| 50,000 | 500 | Mobile | 80 | 153 | 183 | 83 | 201 | 455 |
+
+The mobile profile at the limit exceeded the targets for sorting and edit feedback (#573). The list sizes differ, so the numbers describe these workloads and do not isolate the cost of collection size. The runs shared the machine with local checks. The isolated suite remains available through `test:perf`.

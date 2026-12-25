@@ -37,9 +37,9 @@ function pickList(snapshot: Bootstrap) {
 }
 
 type Workload = ReturnType<typeof pickList>;
-const cell = '[role="grid"] [role="gridcell"]';
+const cell = '[role="grid"] [role="gridcell"] span.text-fg-primary';
 const title = '[data-slot="card-title"]';
-const artist = '[data-slot="card-artist"]';
+const artist = 'aside[aria-label="Album"] h2 + p';
 const panel = 'aside[aria-label="Album"] h2';
 const spotlight = ".spotlight h2";
 
@@ -56,38 +56,53 @@ async function measure(
     ({ selector, text, event }) => {
       const matches = () => {
         const el = document.querySelector(selector);
+        if (
+          !(el instanceof HTMLElement) ||
+          el.textContent !== text ||
+          !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        )
+          return false;
+        const rect = el.getBoundingClientRect();
+        if (
+          rect.width <= 0 ||
+          rect.height <= 0 ||
+          rect.bottom <= 0 ||
+          rect.top >= innerHeight ||
+          rect.left >= innerWidth ||
+          rect.right <= 0
+        )
+          return false;
+        // A mobile bottom sheet can cover a result without hiding it from the DOM.
+        const dialog = document.querySelector('[data-slot="dialog-content"]');
+        if (!dialog || dialog.contains(el)) return true;
+        const sheet = dialog.getBoundingClientRect();
         return (
-          el instanceof HTMLElement &&
-          el.getBoundingClientRect().height > 0 &&
-          el.textContent?.includes(text)
+          rect.top < sheet.top ||
+          rect.left < sheet.left ||
+          rect.bottom > sheet.bottom ||
+          rect.right > sheet.right
         );
       };
       if (matches()) throw new Error("The requested result is already visible: " + text);
       const elapsed = new Promise<number>((resolve, reject) => {
         const start = (input: Event) => {
-          const timer = setTimeout(() => {
-            observer.disconnect();
-            reject(new Error("Did not paint " + selector + " with " + text));
-          }, 15000);
+          // Check again on each frame. CSS transitions may move the result
+          // into view without a DOM mutation.
           function check() {
-            if (!matches()) return;
-            requestAnimationFrame(() =>
-              setTimeout(() => {
-                if (!matches()) return;
-                observer.disconnect();
-                clearTimeout(timer);
-                resolve(performance.now() - input.timeStamp);
-              }, 0),
-            );
+            if (performance.now() - input.timeStamp > 15000) {
+              reject(new Error("Did not paint " + selector + " with " + text));
+              return;
+            }
+            if (!matches()) {
+              requestAnimationFrame(check);
+              return;
+            }
+            setTimeout(() => {
+              if (matches()) resolve(performance.now() - input.timeStamp);
+              else requestAnimationFrame(check);
+            }, 0);
           }
-          const observer = new MutationObserver(check);
-          observer.observe(document.body, {
-            subtree: true,
-            childList: true,
-            characterData: true,
-            attributes: true,
-            attributeFilter: ["style", "class"],
-          });
+          requestAnimationFrame(check);
         };
         document.addEventListener(event, start, { once: true, capture: true });
       });
@@ -180,8 +195,15 @@ async function workspace(page: Page, { list, year, name }: Workload) {
     await aside.getByRole("button", { name: "Close album" }).click();
     await expect(aside).toHaveCount(0);
     const layout = await options(page);
-    samples.gatefold.push(await measure(page, spotlight, year.title, () => layout("Gatefold")));
-    await layout("Rows");
+    samples.gatefold.push(
+      await measure(page, spotlight, year.title, async () => {
+        await layout("Gatefold");
+        await dismiss(page);
+      }),
+    );
+    await (
+      await options(page)
+    )("Rows");
     await dismiss(page);
     await expect(grid.getByRole("gridcell").first()).toContainText(year.title);
     // Opening and closing the panel also add history entries.
