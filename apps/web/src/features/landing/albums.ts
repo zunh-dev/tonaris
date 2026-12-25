@@ -1,5 +1,7 @@
 import { listSummary } from "../collection/list-summary";
-// Fictional releases from the Help collection. Only the public metadata belongs here.
+import { thumbnail } from "./artwork";
+
+// Fictional releases for the public demo. Some also appear in Help.
 export const albums = [
   {
     id: "bus",
@@ -217,6 +219,54 @@ export const albums = [
     group: "Album",
     services: ["Spotify", "Tidal"],
   },
+  {
+    id: "pass",
+    title: "Highland Crossing",
+    artist: "The Far Isles",
+    year: 1969,
+    group: "Album",
+    services: ["Spotify", "Apple Music"],
+  },
+  {
+    id: "prism",
+    title: "Split Light",
+    artist: "Optical Tide",
+    year: 1976,
+    group: "Album",
+    services: ["Tidal", "Qobuz"],
+  },
+  {
+    id: "frost",
+    title: "Beyond the Treeline",
+    artist: "Rimfall",
+    year: 1994,
+    group: "Album",
+    services: ["Tidal", "Spotify"],
+  },
+  {
+    id: "vault",
+    title: "Cathedral of Bone",
+    artist: "Ossuary",
+    year: 1992,
+    group: "Album",
+    services: ["Apple Music", "Tidal"],
+  },
+  {
+    id: "forge",
+    title: "Steel Horizon",
+    artist: "Iron Meridian",
+    year: 1983,
+    group: "Album",
+    services: ["Qobuz", "Spotify"],
+  },
+  {
+    id: "mire",
+    title: "The Hollow Mere",
+    artist: "Carrion Oaks",
+    year: 2016,
+    group: "Album",
+    services: ["Tidal", "Apple Music"],
+  },
 ] as const;
 export type LandingAlbum = (typeof albums)[number];
 export type AlbumId = LandingAlbum["id"];
@@ -226,9 +276,6 @@ export function albumById(id: AlbumId): LandingAlbum {
   return found;
 }
 
-export function thumbnail(album: LandingAlbum) {
-  return "/art/" + album.id + "-small.webp";
-}
 function list(
   folder: string,
   name: string,
@@ -244,7 +291,7 @@ function list(
       recordingYearStart: a.id === "roundhouse" ? 1998 : null,
       recordingYearEnd: null,
       isLive: a.group === "Live",
-      artworkUrl: thumbnail(a),
+      artworkUrl: thumbnail(a.id),
     })),
     new Map(),
   );
@@ -258,23 +305,23 @@ export const lateNight = list(
   "For the last train home. Start with Field Notes and let the city go quiet.",
   [
     "field",
-    "tide",
-    "bus",
+    "pass",
     "bloom",
+    "bluehour",
+    "frost",
+    "prism",
+    "uv",
+    "bus",
+    "tide",
     "radio",
     "suns",
     "machines",
-    "garden",
-    "bluehour",
-    "uv",
+    "mire",
     "orbit",
     "koen",
     "spiral",
-    "brass",
     "ferry",
     "velvet",
-    "postcards",
-    "copper",
   ],
 );
 export const lists = [
@@ -301,6 +348,8 @@ export const lists = [
   ]),
   list("Moods", "Road trips", "bus", "The long way to the coast, windows down.", [
     "bus",
+    "pass",
+    "forge",
     "radio",
     "heatwave",
     "telegraph",
@@ -309,13 +358,27 @@ export const lists = [
     "sunbleached",
     "bloom",
   ]),
+  list("Genres", "Rock", "pass", "From the first tour van to a sold-out room.", [
+    "pass",
+    "prism",
+    "bloom",
+    "radio",
+    "roundhouse",
+    "telegraph",
+    "sunbleached",
+  ]),
+  list("Genres", "Metal", "mire", "Steel, snow and slow riffs.", [
+    "forge",
+    "vault",
+    "frost",
+    "mire",
+  ]),
   list("Genres", "Jazz", "bluehour", "Small rooms, big brass and a few live favourites.", [
     "bluehour",
     "lantern",
     "brass",
     "spiral",
     "koen",
-    "roundhouse",
     "copper",
   ]),
   list("Genres", "Ambient", "machines", "A quiet hour with headphones on.", [
@@ -345,6 +408,8 @@ export const lists = [
     "tide",
   ]),
   list("Decades", "1950s to 1970s", "suns", "Early favourites from the collection.", [
+    "pass",
+    "prism",
     "lantern",
     "bluehour",
     "brass",
@@ -353,6 +418,9 @@ export const lists = [
     "saudade",
   ]),
   list("Decades", "1980s & 1990s", "bloom", "From late-night radio to the Roundhouse.", [
+    "forge",
+    "vault",
+    "frost",
     "koen",
     "radio",
     "ferry",
@@ -361,6 +429,7 @@ export const lists = [
     "roundhouse",
   ]),
   list("Decades", "2000s & 2010s", "garden", "The first records I saved online.", [
+    "mire",
     "harbour",
     "garden",
     "orbit",

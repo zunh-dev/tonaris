@@ -926,7 +926,7 @@ Restoring or re-adding an album reuses its slot, even at capacity.
 
 **FR-16.5 Ways into Help.** Help is a link away wherever people start: the landing page, sign-in, shared pages, the account menu, ⌘K and the shortcut sheet (decided 21 November 2026, TON-315). Where people hesitate, and only there, "Learn more" opens the part of Help about what's in front of them. From inside the app, Help opens in a new tab, so nothing there is lost.
 
-**FR-16.6 Public demo.** Visitors can explore an invented collection from the welcome page without signing in. The demo has no account data, external album destinations or writes. The single welcome page opens with a populated, interactive view of folders, lists and albums. Visitors can switch layouts and inspect an album in place. Examples below show how to save, organize and open albums. Membership still requires an invitation.
+**FR-16.6 Public demo.** Visitors can explore an invented collection from the welcome page without signing in. The demo has no account data, external album destinations or writes. The single welcome page opens with a populated, interactive view of folders, lists and albums. Visitors can switch layouts and inspect an album in place. The sample lists include rock, metal, jazz and electronic music with original covers inspired by each genre. Examples below show how to save, organize and open albums. Membership still requires an invitation.
 
 ## 6. Quality requirements
 
@@ -1150,6 +1150,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#643).** Added Rock and Metal to the public demo and gave each sample album its own genre-inspired artwork (FR-16.6).
 
 **25 December 2026 (#639).** Show a browsable collection and examples together on the welcome page. Give Help a shared navigation column and a task index. Add direct access to Settings above Activity (FR-11.13).
 

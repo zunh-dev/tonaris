@@ -277,7 +277,7 @@
 }
 .feature-covers img:nth-child(2) {
   z-index: 1;
-  transform: translateY(-8%);
+  transform: translateY(-12%);
 }
 .feature-covers img:last-child {
   transform: rotate(13deg);

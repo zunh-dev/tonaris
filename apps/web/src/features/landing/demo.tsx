@@ -16,7 +16,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Wordmark } from "@tonaris/ui/components/logo";
 
-import { albums, lateNight, lists, thumbnail, type LandingAlbum, type SampleList } from "./albums";
+import { albums, lateNight, lists, type LandingAlbum, type SampleList } from "./albums";
+import { panorama, thumbnail } from "./artwork";
 import { Cover } from "./samples";
 
 const folders = [
@@ -222,7 +223,11 @@ function Gatefold({
         <Cover album={album} />
       </div>
       <div>
-        <Cover album={album} />
+        {/* Keep the warmed thumbnail visible while a sharper sleeve arrives. */}
+        <span className="sample-sleeve" key={album.id}>
+          <Cover album={album} />
+          <Cover album={album} size="feature" />
+        </span>
         <div aria-live="polite">
           <small>
             {album.year} · {album.group}
@@ -269,10 +274,10 @@ export function Demo() {
   const detail = useRef<HTMLElement>(null);
   const previous = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    // Warm only the bundled thumbnails and list panoramas. Selection never requests a full cover.
+    // Warm the grid and list headers. Let the browser request larger sleeves only where needed.
     const sources = new Set([
-      ...albums.map(thumbnail),
-      ...lists.map((item) => "/art/" + item.header + "-wide.webp"),
+      ...albums.map((item) => thumbnail(item.id)),
+      ...lists.map((item) => panorama(item.header)),
     ]);
     for (const src of sources) {
       const img = new Image();
@@ -320,7 +325,7 @@ export function Demo() {
       <Library list={list} choose={choose} />
       <div className="sample-main" data-layout={layout}>
         <div className="sample-landscape">
-          <img alt="" src={"/art/" + list.header + "-wide.webp"} />
+          <img alt="" src={panorama(list.header)} />
           <span>
             Collection <ChevronRight aria-hidden /> {list.folder}
           </span>

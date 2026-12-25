@@ -5,6 +5,7 @@ import { useId } from "react";
 
 import { cn } from "@tonaris/ui/lib/utils";
 
+import { panorama } from "../landing/artwork";
 import { HelpFrame, useOpenHelpSearch } from "./help-frame";
 import { Keys } from "./keys";
 import { helpPage, sectionsWithPages, sectionText } from "./pages";
@@ -98,7 +99,7 @@ export function HelpHome() {
                     <div className="relative h-32 shrink-0 overflow-hidden max-sm:h-auto max-sm:w-[30%] md:max-lg:h-auto md:max-lg:w-[28%]">
                       <img
                         alt=""
-                        src={`/art/${image}-wide.webp`}
+                        src={panorama(image)}
                         className="absolute inset-0 size-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105"
                       />
                     </div>
