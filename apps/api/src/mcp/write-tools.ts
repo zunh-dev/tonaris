@@ -650,6 +650,38 @@ export function registerWriteTools(
   );
 
   server.registerTool(
+    "describe_album",
+    {
+      title: "Describe an album",
+      description: `Sets a description shared by everyone who can view the album in any list. Use up to ${count(maxDescriptionLength)} characters, or null to clear it. ${markdownNote} Pass base to check for changes since your read.`,
+      inputSchema: z.object({
+        albumId: uuid,
+        description: z.string().nullable(),
+        base: z.object({ description: z.string().nullable() }).optional(),
+        idempotencyKey,
+      }),
+      outputSchema: output({ albumId: uuid }),
+      annotations: writes,
+    },
+    async (args) => {
+      const current = await albumBase(db, { userId, albumId: args.albumId });
+      const base = args.base ?? { description: current?.description ?? null };
+      return run("describe_album", args, () =>
+        each(
+          [
+            {
+              name: "album.describe",
+              args: { id: args.albumId, description: args.description },
+              base,
+            },
+          ],
+          [{ albumId: args.albumId }],
+        ),
+      );
+    },
+  );
+
+  server.registerTool(
     "set_artwork",
     {
       title: "Set an album's artwork",

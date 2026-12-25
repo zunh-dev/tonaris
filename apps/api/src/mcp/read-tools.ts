@@ -258,6 +258,7 @@ export function registerReadTools(server: McpServer, { db, principal }: ReadTool
           "When it was recorded, live or not; the year it sorts by when set.",
         ),
         recordingYearEnd: agentValue(year.nullable()),
+        description: z.string().nullable(),
         artworkUrl: agentValue(z.string().nullable()),
         inTrash: z.boolean(),
         sharedBy,
@@ -301,6 +302,7 @@ export function registerReadTools(server: McpServer, { db, principal }: ReadTool
           : `in ${countOf(detail.lists.length, "list")}`;
       return result(`The album is ${where}.`, {
         ...album,
+        description: detail.album.description ?? null,
         inTrash: detail.inTrash,
         sharedBy: ownerName(detail.owner),
         lists: detail.lists,

@@ -4252,7 +4252,7 @@
     "/v1/export": {
       "get": {
         "summary": "Download your data",
-        "description": "The signed-in owner's whole collection as a ZIP (FR-08, TS-80): `tonaris-export.json` (format 1.4), `tonaris-export.schema.json`, `collection.md` and `README.md`, read in one consistent snapshot. Unsorted and Trash are included; sharing, Shared with me and the account's profile are not. 5 exports an hour; over that, `429` with `Retry-After`.",
+        "description": "The signed-in owner's whole collection as a ZIP (FR-08, TS-80): `tonaris-export.json` (format 1.5), `tonaris-export.schema.json`, `collection.md` and `README.md`, read in one consistent snapshot. Unsorted and Trash are included; sharing, Shared with me and the account's profile are not. 5 exports an hour; over that, `429` with `Retry-After`.",
         "tags": [
           "export"
         ],
@@ -7895,6 +7895,12 @@
                             ],
                             "maxLength": 2048
                           },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "artworkSignature": {
                             "description": "The API's signature of the artwork URL, for its image proxy (TS-103).",
                             "type": "string"
@@ -8798,6 +8804,12 @@
                             ],
                             "maxLength": 2048
                           },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "artworkSignature": {
                             "description": "The API's signature of the artwork URL, for its image proxy (TS-103).",
                             "type": "string"
@@ -9421,6 +9433,61 @@
                         },
                         "required": [
                           "artworkUrl"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "name",
+                      "args",
+                      "base"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                        "description": "Made once per intent by the client, and sent again on every retry (TS-22)."
+                      },
+                      "name": {
+                        "type": "string",
+                        "const": "album.describe"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "description"
+                        ]
+                      },
+                      "base": {
+                        "type": "object",
+                        "properties": {
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "description"
                         ]
                       }
                     },
@@ -12702,6 +12769,61 @@
                       },
                       "name": {
                         "type": "string",
+                        "const": "album.describe"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "description"
+                        ]
+                      },
+                      "base": {
+                        "type": "object",
+                        "properties": {
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "description"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "name",
+                      "args",
+                      "base"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                        "description": "Made once per intent by the client, and sent again on every retry (TS-22)."
+                      },
+                      "name": {
+                        "type": "string",
                         "const": "album.capture"
                       },
                       "args": {
@@ -15941,6 +16063,61 @@
                         },
                         "required": [
                           "artworkUrl"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "mutationId",
+                      "name",
+                      "args",
+                      "base"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mutationId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                        "description": "Made once per intent by the client, and sent again on every retry (TS-22)."
+                      },
+                      "name": {
+                        "type": "string",
+                        "const": "album.describe"
+                      },
+                      "args": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "description"
+                        ]
+                      },
+                      "base": {
+                        "type": "object",
+                        "properties": {
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "description"
                         ]
                       }
                     },
@@ -20204,6 +20381,12 @@
                             ],
                             "maxLength": 2048
                           },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "artworkSignature": {
                             "description": "The image proxy's signature of `artworkUrl`, when it has one (TS-103).",
                             "type": "string"
@@ -21173,6 +21356,12 @@
                               "null"
                             ],
                             "maxLength": 2048
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           },
                           "artworkSignature": {
                             "description": "The image proxy's signature of `artworkUrl`, when it has one (TS-103).",
@@ -22283,6 +22472,12 @@
                           }
                         ],
                         "description": "The artwork's https URL, from the Cover Art Archive or the person (FR-03.4). Clients show it through the API's image proxy, never directly (TS-103)."
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "artworkSignature": {
                         "description": "The image proxy's signature of `artworkUrl`, when it has one (TS-103).",
@@ -23729,6 +23924,12 @@
                           }
                         ],
                         "description": "The artwork's https URL, from the Cover Art Archive or the person (FR-03.4). Clients show it through the API's image proxy, never directly (TS-103)."
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "artworkSignature": {
                         "description": "The image proxy's signature of `artworkUrl`, when it has one (TS-103).",
@@ -25488,6 +25689,64 @@
                     },
                     "required": [
                       "artworkUrl"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "mutationId",
+                  "name",
+                  "args",
+                  "base"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mutationId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+                    "description": "Made once per intent by the client, and sent again on every retry (TS-22)."
+                  },
+                  "name": {
+                    "type": "string",
+                    "const": "album.describe"
+                  },
+                  "args": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "description"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "base": {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "description"
                     ],
                     "additionalProperties": false
                   }

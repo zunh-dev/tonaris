@@ -292,7 +292,7 @@ This is an outline. The Drizzle schema in `packages/db` is authoritative. All ta
 | `account_sync` | `account_id` PK, `seq bigint`, `writes bigint` | Per-account write serializer and cursor (TS-23); `writes` counts writes, an editor's position (TS-24, TON-198) | FR-09 |
 | `spent_unit_ids` | `id` PK, `owner_id` | Trash unit IDs an editor's album deletion spent without making a unit (TON-198) | FR-07 |
 | `containers` | `id`, `owner_id`, `kind` (`folder`\|`list`), `parent_id` (null = root), `name`, `name_key`, `search_name_key` (TON-62), `description`, `color` (TON-175), `icon` (TON-306), `trashed_at`, `trash_unit_id` | Partial unique index `(owner_id, coalesce(parent_id, nil UUID), name_key) WHERE trashed_at IS NULL`, so root-level names collide too; drizzle-kit can't emit `NULLS NOT DISTINCT` on a partial index. No foreign key on `parent_id`: a container trashed on its own keeps its parent's id after that parent is purged, so recovery can see the parent is missing (FR-01.15). CHECK: name not blank. Depth ≤ 32 enforced in the move/create command (TS-31). Clients hold `description` (null for none) with each container; `container.describe` sets it, at most 2,000 characters (TON-54). It is simple Markdown, stored as written: the domain's `parseDescription` reads it into paragraphs, lists and runs, which React renders without HTML made from the text (TS-101), with links to http and https addresses only; the export's readable copy writes it back escaped (`descriptionMarkdown`, TON-292). `color` (null for none, else one of `containerColors`, CHECKed) travels the same way; `container.setColor` sets it, with the prior color as its base (TON-175). So does `icon` (null for none, else one of `containerIcons`, CHECKed), which `container.setIcon` sets (TON-306). A GIN trigram index on `search_name_key` (TS-50). | FR-01.1–FR-01.5, FR-01.19, FR-01.20, X-06 |
-| `albums` | `id`, `owner_id`, `title`, `artist_credit`, `release_type` (`album`\|`ep`\|`single`\|`compilation`\|null), `is_live` (bool\|null), `original_year`, `recording_year_start`, `recording_year_end`, `artwork_url` (on client records since TON-48), `mb_release_group_id`, `mb_release_id`, `trashed_at`, `trash_unit_id`, `search_title_key`, `search_artist_key` | CHECK on the year: `original_year IS NOT NULL OR recording_year_start IS NOT NULL`, live or not (TON-326; until then the recording year counted only with `is_live IS TRUE`). CHECK: `recording_year_end >= recording_year_start`. CHECK: title and artist not blank. One record per album (FR-02.12): `mb_release_group_id` is the album's identity (TS-44), and `mb_release_id` only records the release a link resolved to. There is no edition label or barcode: TON-27 dropped `edition_label` and `barcode`. GIN trigram indexes on both search keys (TS-50, TON-62). | FR-02.6, FR-02.8, FR-02.12, FR-05.5 |
+| `albums` | `id`, `owner_id`, `title`, `artist_credit`, `release_type` (`album`\|`ep`\|`single`\|`compilation`\|null), `is_live` (bool\|null), `original_year`, `recording_year_start`, `recording_year_end`, `artwork_url` (on client records since TON-48), `description` (nullable text, FR-03.5), `mb_release_group_id`, `mb_release_id`, `trashed_at`, `trash_unit_id`, `search_title_key`, `search_artist_key` | CHECK on the year: `original_year IS NOT NULL OR recording_year_start IS NOT NULL`, live or not (TON-326; until then the recording year counted only with `is_live IS TRUE`). CHECK: `recording_year_end >= recording_year_start`. CHECK: title and artist not blank. One record per album (FR-02.12): `mb_release_group_id` is the album's identity (TS-44), and `mb_release_id` only records the release a link resolved to. There is no edition label or barcode: TON-27 dropped `edition_label` and `barcode`. GIN trigram indexes on both search keys (TS-50, TON-62). | FR-02.6, FR-02.8, FR-02.12, FR-05.5 |
 | `album_provenance` | `album_id`, `field`, `source` (`user`\|`musicbrainz`\|`coverartarchive`\|`itunes-lookup`), `source_ref`, `retrieved_at`. PK `(album_id, field)` | Policy flags are *derived* from `source` through a versioned policy map in `packages/providers` (TS-15). Spotify-derived values are never stored, so there is no `spotify` source (TS-41). | G1, FR-08.8 |
 | `album_service_links` | `album_id`, `owner_id` (copied from the album), `service`, `url` (canonical), `entity_id`: the album's id when the link names one, else `track:{id}` (`linkEntityId()`, TON-42). PK `(album_id, service)` | One current link per service. Index on `(owner_id, service, entity_id)` for matching. Clients hold `{albumId, service, url}` per row, keyed `<albumId>:<service>`, and edit it with `link.set` and `link.remove` (TON-46). | FR-06.2–FR-06.4 |
 | `memberships` | `list_id`, `album_id`, `owner_id`, `added_at`. PK `(list_id, album_id)` | A membership is *effective* when both list and album are active. Rows survive the trashing of either side (TS-13). | FR-01.6–FR-01.10, FR-14.2 |
@@ -1402,6 +1402,7 @@ There are deliberately **no** tools for sharing management, Trash purge, export,
 - **The path.** Each tool plans the app's own mutation envelopes, and `mcpWriter()` runs them as a batch: through the API's mutation runner, by `executeBatch`'s rules, item by item. Each item's changes go to the person's streams as it commits (X-08). A step that needs an earlier one, such as setting a field after applying it, depends on it (TS-25).
 - **Tools beyond the table:**
   - `move_albums`, a list-to-list move of albums: join the target, then leave the source;
+  - `describe_album` over `album.describe`. Like other album edits it checks the saved base and the caller’s access to the album.
   - `set_artwork`, `set_link` and `remove_link`, over `album.setArtwork`, `link.set` and `link.remove`.
 - **`base`.** A change the agent doesn't base on values it read is based on the values saved now. Passing `base` gets a `conflict` with the current values when they changed (TS-21).
 - **`set_order`** places items, in the order given, at the top, at the bottom, or before or after an item, with the app's own `planMove`, through `planMoves` (both in `packages/domain`), as one `order.set`.
@@ -1685,11 +1686,11 @@ Tonaris verifies the user's approval itself, so an agent's claim is never truste
 - **CORS** exposes `Content-Disposition`, so the web app names the file as the server does.
 - **The workload:** 5,005 albums download in 0.19–0.27 s, end to end against a local API, as a 1.27 MB ZIP.
 
-**TS-81 JSON format (Decided shape; version 1).** IDs are stable UUIDs. Albums appear once, and lists reference them.
+**TS-81 JSON format (Decided shape; version 1).** Version 1.5 adds the album description (#661). IDs are stable UUIDs. Albums appear once, and lists reference them.
 
 ```jsonc
 {
-  "format": "tonaris-export", "formatVersion": "1.0", "exportedAt": "2026-10-17T12:00:00Z",
+  "format": "tonaris-export", "formatVersion": "1.5", "exportedAt": "2026-10-17T12:00:00Z",
   "conventions": { "unknown": "null", "unusedField": "field absent from album.fields",
                    "appliedEmpty": "field present with value null", "dates": "ISO 8601" },
   "accountDefaults": { "sortMode": "chronological", "sortDirection": "asc", "grouped": true },
@@ -1697,7 +1698,7 @@ Tonaris verifies the user's approval itself, so an agent's claim is never truste
                 "options": [ { "id": "…", "label": "★★★★★" } ] } ],
   "albums": [ { "id": "…", "title": "…", "artistCredit": "…", "releaseType": "album|ep|single|compilation|null",
                 "isLive": false, "originalYear": 1977, "recordingYears": null,
-                "artworkUrl": "…", "serviceLinks": { "spotify": "https://open.spotify.com/album/…" },
+                "description": "…", "artworkUrl": "…", "serviceLinks": { "spotify": "https://open.spotify.com/album/…" },
                 "identifiers": { "musicbrainzReleaseGroup": "…" },
                 "fields": { "<fieldId>": { "name": "Rating", "type": "singleChoice",
                                             "value": { "optionId": "…", "label": "★★★★★" } } },
@@ -1888,6 +1889,7 @@ There is no resizing in v1.
 
 *As built in TON-48:*
 - **Clients hold `artworkUrl`** on album records. It must be an https URL on the default port without credentials (`isArtworkUrl()`).
+- **`album.describe {id, description}`** compares `base.description` under the same lock as other album edits (TS-21). An empty value clears it. Apply the same text limit and Markdown subset as folder descriptions (FR-03.5). The description is user text, independent of provider fields. Older snapshots, log rows and version 1 exports may omit it. Read an absent description as null. Include the text on saved album records, shared album details, new copies and in both export formats. Keep it out of search and profile favorites.
 - **`album.setArtwork {id, artworkUrl}`,** with `base.artworkUrl`, sets or clears it (TS-21). It is a mutation of its own so that `album.create`, `album.update` and capture's details keep their request shapes (TS-09). The CI's oasdiff reads any change to an existing mutation's inline schema as a removal.
 - **The API signs it as it sends albums,** in the bootstrap and on the stream: `artworkSignature`, HMAC-SHA256 of the URL, base64url, cut to 128 bits.
   - The key is HMAC-SHA256 of `tonaris:image-proxy:v1` under `BETTER_AUTH_SECRET`, so a deploy needs no new secret. Rotating the auth secret changes every path.

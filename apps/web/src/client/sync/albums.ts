@@ -15,11 +15,24 @@ const artworkWrite = (id: string, artworkUrl: string | null, base: string | null
   envelope("album.setArtwork", { id, artworkUrl }, { artworkUrl: base });
 
 /** The writes an edit makes: `album.update` for the fields it changed, and `album.setArtwork` for new artwork. */
-function updatesOf(original: Album, changes: Partial<Album>): Mutation[] {
+function updatesOf(original: Album, changes: Partial<Album>, metadata: unknown): Mutation[] {
+  // A new stream row can arrive while a person is still writing. Compare
+  // against the description they began editing.
+  const base =
+    metadata &&
+    typeof metadata === "object" &&
+    "descriptionBase" in metadata &&
+    (metadata.descriptionBase === null || typeof metadata.descriptionBase === "string")
+      ? metadata.descriptionBase
+      : (original.description ?? null);
   const update = diffFields(albumFields, original, changes);
+  const description = changes.description;
   const artwork = changes.artworkUrl !== undefined && changes.artworkUrl !== original.artworkUrl;
   return [
     ...(update ? [envelope("album.update", { ...update.args, id: original.id }, update.base)] : []),
+    ...(description !== undefined && description !== (original.description ?? null)
+      ? [envelope("album.describe", { id: original.id, description }, { description: base })]
+      : []),
     ...(artwork
       ? [artworkWrite(original.id, changes.artworkUrl ?? null, original.artworkUrl)]
       : []),
@@ -57,11 +70,22 @@ export function createAlbumCollection({ engine, writer }: { engine: SyncEngine; 
               id: modified.id,
               ...(listId === undefined ? {} : { listId }),
             }),
+            ...(modified.description
+              ? [
+                  envelope(
+                    "album.describe",
+                    { id: modified.id, description: modified.description },
+                    { description: null },
+                  ),
+                ]
+              : []),
             ...(modified.artworkUrl ? [artworkWrite(modified.id, modified.artworkUrl, null)] : []),
           ];
         }),
       onUpdate: ({ transaction }) =>
-        writer.persistEach(transaction, ({ original, changes }) => updatesOf(original, changes)),
+        writer.persistEach(transaction, ({ original, changes, metadata }) =>
+          updatesOf(original, changes, metadata),
+        ),
     },
   });
 }

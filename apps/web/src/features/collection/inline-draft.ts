@@ -128,6 +128,7 @@ export function useInlineDraft<Field extends TextField>({
 
   return {
     /** What the field shows: the draft, or the saved value. */
+    open,
     text: draft ?? value,
     /** Why the draft can't be saved, while it can't. */
     refusal,

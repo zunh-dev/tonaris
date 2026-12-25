@@ -22,6 +22,7 @@ import { ChronologyYear } from "./chronology-year";
 import { directionOf } from "./grid-keys";
 import { useListDock } from "./list-dock";
 import { chronology, groupNames, type Direction, type ReleaseGroup, type Section } from "./order";
+import { ReadDescription } from "./read-description";
 import { releaseLabel } from "./release-label";
 import type { AlbumSelection } from "./selection";
 
@@ -391,6 +392,7 @@ export function Gatefold({
                 {serviceNames[link.service]} <ArrowUpRight size={15} aria-hidden />
               </ServiceAnchor>
             ))}
+            {!onOpen && album.description && <ReadDescription key={album.id} album={album} />}
             {onOpen && !current && (
               <Button
                 variant="secondary"

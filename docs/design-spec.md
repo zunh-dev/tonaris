@@ -819,11 +819,12 @@ There's no description excerpt or Created column on cards; Rows keeps them.
 
 1. **Artwork** (240px), title and artist credit.
 2. **Chronology:** release type (Album / EP / Single / Compilation / Unknown), a Live switch, original release year, and recording year or range (for every album since TON-326; until then only when Live was on). Hints explain which year sorts.
-3. **Links:** one row per service, each with Open, Replace, and Remove (editing). A pending alternative link from capture (FR-06.4) shows as a notice: "Another Spotify link was found for this album · Replace · Dismiss".
-4. **Custom fields:** applied fields with editors (DS-26), then "+ Add field".
-5. **Lists:** membership chips with × to remove and "+ Add to list" (`L`). With no memberships, an "Unsorted" chip.
-6. **Info:** source service and date added to the collection.
-7. **Footer (editing):** "Delete from collection…" in danger text. *Moved to the header, beside Close, in TON-162 (below).*
+3. **Description** (FR-03.5). In View, show the formatted text when present. In Edit, show a labeled Markdown field with a 2,000-character count. Explain “Anyone who can view this album can read this in every list.” Save on blur or ⌘↵. Esc discards a draft. The same section appears in the persistent panel, the narrower inspector and the phone sheet in their supported modes. In read-only shared lists and on guest pages, a Description button opens the text in a dialog from a row, card or Gatefold.
+4. **Links:** one row per service, each with Open, Replace, and Remove (editing). A pending alternative link from capture (FR-06.4) shows as a notice: "Another Spotify link was found for this album · Replace · Dismiss".
+5. **Custom fields:** applied fields with editors (DS-26), then "+ Add field".
+6. **Lists:** membership chips with × to remove and "+ Add to list" (`L`). With no memberships, an "Unsorted" chip.
+7. **Info:** source service and date added to the collection.
+8. **Footer (editing):** "Delete from collection…" in danger text. *Moved to the header, beside Close, in TON-162 (below).*
 
 *As built in TON-38:*
 - **Opening:**

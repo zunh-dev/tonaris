@@ -649,6 +649,17 @@
   "text": "In Editing mode, click the album to open it in the album panel. Change the title and the artist, under the cover. Under Chronology, choose the Release type, switch Live on or off, or change Original release year and Recording year or range. Any album can have a recording year; switching Live off keeps it. Each field saves when you press Enter or leave it. Esc cancels. In Editing mode, everything in the album panel can be changed."
  },
  {
+  "id": "add-albums/fix-details#write-an-album-description",
+  "slug": "add-albums/fix-details",
+  "page": "Fix an album's details, cover and links",
+  "section": "Add albums",
+  "heading": "Write an album description",
+  "anchor": "write-an-album-description",
+  "keywords": "",
+  "keys": "Enter cmd command ctrl control ↵ esc escape",
+  "text": "In Edit, open the album and type in Description. Anyone who can view the album can read what you write, including people who open another shared list or a sharing link. The same description stays with the album in Unsorted. Use up to 2,000 characters, with simple Markdown. Press Enter for a new line. Leave the field or press ⌘ ↵ to save. Press Esc to discard your draft. To remove the description everywhere, clear the field and leave it."
+ },
+ {
   "id": "add-albums/fix-details#change-the-cover",
   "slug": "add-albums/fix-details",
   "page": "Fix an album's details, cover and links",
@@ -1196,7 +1207,7 @@
   "anchor": "what-it-shows",
   "keywords": "",
   "keys": "",
-  "text": "From the top: The cover, title and artist. In a list or Unsorted, the top of the panel keeps the list header's color; on an album's own page, it takes the cover's color. Links: each streaming service the album has a link for. Choose one to listen there. Custom fields: your own fields and their values, such as a rating or where you bought it. Lists: every list the album is in. Choose one to open it. An album in no list shows Unsorted. Properties: its release type, whether it's live, its year and its recording years, when you added it, how many lists it's in, and its services. A line under them says which year it sorts by."
+  "text": "From the top: The cover, title and artist. In a list or Unsorted, the top of the panel keeps the list header's color; on an album's own page, it takes the cover's color. Description, if someone wrote one. The same description appears in every list and Unsorted. Links: each streaming service the album has a link for. Choose one to listen there. Custom fields: your own fields and their values, such as a rating or where you bought it. Lists: every list the album is in. Choose one to open it. An album in no list shows Unsorted. Properties: its release type, whether it's live, its year and its recording years, when you added it, how many lists it's in, and its services. A line under them says which year it sorts by."
  },
  {
   "id": "browse/album-panel#make-it-wider-or-narrower",
@@ -2010,7 +2021,7 @@
   "anchor": "what-you-can-do",
   "keywords": "",
   "keys": "N shift F2 M C",
-  "text": "Inside the share you can: Make lists and folders: choose New list or New folder at the top of a folder, or press N or ⇧ N. Rename folders and lists: choose Rename at the top, or press F2. You can also give them descriptions, colors and icons. Move them to other folders in the share: press M for Move to…. Add albums to its lists, from links or by hand: choose Add album in the sidebar, or press C, and pick one of the share's lists. Change an album's details, cover, links and custom-field values. You see all the owner's fields. The change shows wherever the album is in their collection. Take albums out of its lists, and delete folders, lists and albums."
+  "text": "Inside the share you can: Write an album description that anyone who can view the album can read, including people who see it in other lists. Make lists and folders: choose New list or New folder at the top of a folder, or press N or ⇧ N. Rename folders and lists: choose Rename at the top, or press F2. You can also give them descriptions, colors and icons. Move them to other folders in the share: press M for Move to…. Add albums to its lists, from links or by hand: choose Add album in the sidebar, or press C, and pick one of the share's lists. Change an album's details, cover, links and custom-field values. You see all the owner's fields. The change shows wherever the album is in their collection. Take albums out of its lists, and delete folders, lists and albums."
  },
  {
   "id": "share/editing-a-share#what-stays-with-the-owner",
@@ -2307,7 +2318,7 @@
   "anchor": "what-you-can-ask",
   "keywords": "",
   "keys": "",
-  "text": "For example: \"Which albums in Late night came out before 1970?\" \"Make a list called Live favorites with every live album I have.\" \"Add these links to To listen,\" followed by a few album links. \"Set Format to Vinyl for every album in Hard bop.\" \"Which albums are in Unsorted, and which of my lists would suit them?\" \"Give the folder Jazz a blue color and a saxophone icon.\" Agents add albums from links only. Tonaris doesn't look for albums in the streaming services, so the agent finds a link itself or asks you for one. Every change an agent makes follows the same rules as yours, and shows in Tonaris as it happens."
+  "text": "For example: \"Which albums in Late night came out before 1970?\" \"Make a list called Live favorites with every live album I have.\" \"Add these links to To listen,\" followed by a few album links. \"Set Format to Vinyl for every album in Hard bop.\" \"Add this description to the album I just saved.\" Anyone who can view the album can read the description. \"Which albums are in Unsorted, and which of my lists would suit them?\" \"Give the folder Jazz a blue color and a saxophone icon.\" Agents add albums from links only. Tonaris doesn't look for albums in the streaming services, so the agent finds a link itself or asks you for one. Every change an agent makes follows the same rules as yours, and shows in Tonaris as it happens."
  },
  {
   "id": "agents/what-agents-do#read-only-or-manage-collection",

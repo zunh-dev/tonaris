@@ -55,6 +55,12 @@ test("a guest browses a shared folder, live, with the visit's own view", async (
   await added(page, [nightfall, epicus], doom.id);
   await send(
     page,
+    "album.describe",
+    { id: nightfall.id, description: "Play **loud**" },
+    { description: null },
+  );
+  await send(
+    page,
     "link.set",
     {
       albumId: nightfall.id,
@@ -114,6 +120,11 @@ test("a guest browses a shared folder, live, with the visit's own view", async (
   await expect(guest).toHaveURL(new RegExp(`\\?c=${doom.id}$`));
   const albums = guest.getByRole("list", { name: "Albums in Doom" }).getByRole("listitem");
   await expect(albums).toHaveCount(2);
+  await guest.getByRole("button", { name: "Read description of Nightfall" }).click();
+  const description = guest.getByRole("dialog", { name: "Nightfall" });
+  await expect(description.locator("strong")).toHaveText("loud");
+  await expect(description.getByRole("textbox")).toHaveCount(0);
+  await description.getByRole("button", { name: "Close" }).click();
   // By year first, DS-44's default.
   await expect(albums.first()).toContainText("Epicus Doomicus Metallicus");
   expect(await violations(guest, "main")).toEqual([]);

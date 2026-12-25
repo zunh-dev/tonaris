@@ -22,6 +22,7 @@ const captureTargetColumns = {
   recordingYearStart: albums.recordingYearStart,
   recordingYearEnd: albums.recordingYearEnd,
   artworkUrl: albums.artworkUrl,
+  description: albums.description,
   releaseGroupId: albums.mbReleaseGroupId,
   trashedAt: albums.trashedAt,
 };

@@ -14,11 +14,14 @@ import { useConnection, useSyncClient } from "@/features/sync/sync-provider";
 import { Link } from "@tanstack/react-router";
 import { useLocation } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import {
   artworkUrlRefusal,
   chronology,
+  descriptionProblem,
+  maxDescriptionLength,
+  textLength,
   groupNames,
   isArtworkUrl,
   serviceNames,
@@ -31,6 +34,7 @@ import { Field } from "@tonaris/ui/components/field";
 import { Input } from "@tonaris/ui/components/input";
 import { SegmentedControl } from "@tonaris/ui/components/segmented-control";
 import { Switch } from "@tonaris/ui/components/switch";
+import { Textarea } from "@tonaris/ui/components/textarea";
 import { cn } from "@tonaris/ui/lib/utils";
 
 import {
@@ -50,6 +54,7 @@ import { useViewContainerId } from "./collection-ui";
 import { effectiveColor, tintedChip } from "./container-palette";
 import { CoverWash } from "./cover-wash";
 import { useCollectionData } from "./data";
+import { DescriptionMarkdown } from "./description-text";
 import { FindArtwork } from "./find-artwork";
 import { useInlineDraft } from "./inline-draft";
 import { usePanorama } from "./panorama";
@@ -177,6 +182,14 @@ export function AlbumDetails({ album }: { album: Album }) {
         </Section>
       )}
 
+      {canEdit ? (
+        <DescriptionEditor album={album} />
+      ) : album.description ? (
+        <Section title="Description">
+          <DescriptionMarkdown text={album.description} />
+        </Section>
+      ) : null}
+
       <Section title="Links">
         <LinksSection album={album} canEdit={canEdit} />
       </Section>
@@ -189,6 +202,60 @@ export function AlbumDetails({ album }: { album: Album }) {
 
       <PropertiesSection album={album} withChronology={!canEdit} />
     </div>
+  );
+}
+
+function DescriptionEditor({ album }: { album: Album }) {
+  const client = useSyncClient();
+  const base = useRef(album.description ?? null);
+  const draft = useInlineDraft<HTMLTextAreaElement>({
+    value: album.description ?? "",
+    opensOn: "typing",
+    check: (text) => descriptionProblem(text.trim())?.problem.detail,
+    save: (text) => {
+      const description = text.trim() || null;
+      if (!client || description === base.current || description === (album.description ?? null))
+        return;
+      sent(
+        client.albums.update(album.id, { metadata: { descriptionBase: base.current } }, (row) => {
+          row.description = description;
+        }),
+      );
+    },
+  });
+  return (
+    <Section title="Description">
+      <Field
+        label="Album description"
+        hideLabel
+        problem={draft.refusal}
+        hint="Anyone who can view this album can read this in every list."
+      >
+        {(control) => (
+          <Textarea
+            {...control}
+            {...draft.props}
+            rows={3}
+            className="max-h-64 min-h-20 resize-y"
+            placeholder="Add a description"
+            onChange={(event) => {
+              if (!draft.open) base.current = album.description ?? null;
+              draft.props.onChange(event);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.ctrlKey && !event.metaKey) return;
+              draft.props.onKeyDown(event);
+            }}
+          />
+        )}
+      </Field>
+      <div className="flex items-center justify-between gap-2 text-small text-fg-tertiary">
+        <span>Simple Markdown</span>
+        <span className="tabular-nums">
+          {textLength(draft.text.trim())} / {maxDescriptionLength.toLocaleString("en")}
+        </span>
+      </div>
+    </Section>
   );
 }
 

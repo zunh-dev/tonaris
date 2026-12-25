@@ -163,6 +163,7 @@ export {
   type BatchItem,
   type BatchResult,
 } from "./batches";
+export { descriptionProblem, descriptionTooLong } from "./descriptions";
 export {
   containerColors,
   containerFieldsSchema,
@@ -170,8 +171,6 @@ export {
   containerKinds,
   containerNameProblem,
   containerSchema,
-  descriptionProblem,
-  descriptionTooLong,
   nameTakenProblem,
   type Container,
   type ContainerColor,

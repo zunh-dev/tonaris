@@ -739,3 +739,58 @@ test("the release type's five choices fit, also in the panel at its narrowest (T
   await expect(edge).toHaveAttribute("aria-valuenow", "320");
   expect(await spills()).toEqual([]);
 });
+
+test("an album description follows every list and Unsorted, then clears", async ({ page }) => {
+  await signIn(page, accounts.albumDescription);
+  await live(page);
+  const doom = await created(page, "Doom");
+  const epic = await created(page, "Epic");
+  const nightfall = album("Nightfall");
+  await added(page, [nightfall], doom.id);
+  await page.evaluate(
+    async ({ listId, albumId }) => {
+      await window.tonarisSync?.memberships
+        .insert({ listId, albumId, addedAt: new Date().toISOString() })
+        .when("settled");
+    },
+    { listId: epic.id, albumId: nightfall.id },
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const open = async (path: string) => {
+    await page.goto(`${path}?album=${nightfall.id}`);
+    await live(page);
+  };
+  await open("/l/" + doom.id);
+  await mode(page, "Edit").click();
+  const description = inspector(page).getByRole("textbox", { name: "Album description" });
+  await expect(description).toHaveAccessibleDescription(/Anyone who can view/);
+  await description.fill("First **listen**");
+  await description.press("Enter");
+  await description.pressSequentially("At home");
+  await description.press("Control+Enter");
+  await saved(page);
+  await open("/l/" + epic.id);
+  await mode(page, "View").click();
+  await expect(inspector(page).locator("strong").filter({ hasText: "listen" })).toBeVisible();
+  await mode(page, "Edit").click();
+  for (const name of ["Doom", "Epic"]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await lists(page)
+      .getByRole("button", { name: "Remove from " + name })
+      .click();
+  }
+  await saved(page);
+  await page.setViewportSize({ width: 980, height: 850 });
+  await open("/unsorted");
+  await expect(mode(page, "Edit")).toBeChecked();
+  await expect(description).toHaveValue("First **listen**\nAt home");
+  await description.fill("discard");
+  await description.press("Escape");
+  await expect(description).toHaveValue("First **listen**\nAt home");
+  await description.fill("");
+  await description.blur();
+  await saved(page);
+  await page.keyboard.press("e");
+  await expect(mode(page, "View")).toBeChecked();
+  await expect(inspector(page).getByRole("region", { name: "Description" })).toHaveCount(0);
+});

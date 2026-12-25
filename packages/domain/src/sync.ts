@@ -319,6 +319,11 @@ export const containerDescribeSchema = z.object({
   base: z.object({ description: z.string().nullable() }),
 });
 
+/** One description per album, with the same input rules and base as a list (FR-03.5). */
+export const albumDescribeSchema = containerDescribeSchema.extend({
+  name: z.literal("album.describe"),
+});
+
 /**
  * `container.setColor`: sets a folder's or list's own color, or clears it with null (TON-175); `base.color` is the one
  * the client last saw (TS-21).
@@ -617,6 +622,7 @@ export const mutationSchema = z
     albumCreateSchema,
     albumUpdateSchema,
     albumSetArtworkSchema,
+    albumDescribeSchema,
     albumCaptureSchema,
     albumImportSchema,
     fieldCreateSchema,

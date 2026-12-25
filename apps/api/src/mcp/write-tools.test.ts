@@ -82,6 +82,7 @@ describe("the tools a Manage connection gets (TS-62, TS-63, X-03)", () => {
         "create_field",
         "delete_field",
         "delete_items",
+        "describe_album",
         "get_album",
         "get_approval",
         "get_operation",
@@ -121,7 +122,7 @@ describe("the tools a Manage connection gets (TS-62, TS-63, X-03)", () => {
       ),
     ).toEqual([]);
     const writing = tools.filter((tool) => tool.annotations?.readOnlyHint === false);
-    expect(writing.length).toBe(30);
+    expect(writing.length).toBe(31);
   });
 
   test("a Read-only connection can't call a write tool, even by name", async () => {
@@ -467,6 +468,28 @@ describe("albums (FR-10.4, FR-10.5)", () => {
       ],
     });
     expect(answered.items[0]?.outcome).toMatchObject({ code: "provider_unavailable" });
+  });
+
+  test("an album description follows the album, and checks its own base and limit", async () => {
+    const { userId, mcp } = await manager();
+    const albumId = await insertAlbum(userId, "Nightfall", "Candlemass", 1987);
+    const describeAlbum = (description: string | null, base: string | null) =>
+      write(mcp, "describe_album", { albumId, description, base: { description: base } });
+    expect(statuses(await describeAlbum("  **First** listen  ", null))).toEqual(["confirmed"]);
+    expect(
+      statuses(await write(mcp, "update_album", { albumId, values: { title: "Nightfall!" } })),
+    ).toEqual(["confirmed"]);
+    expect(await read(mcp, "get_album", { albumId })).toMatchObject({
+      description: "**First** listen",
+    });
+    const stale = await describeAlbum("My copy", null);
+    expect(stale.items[0]?.outcome).toMatchObject({
+      status: "conflict",
+      conflicts: [{ field: "description", current: "**First** listen" }],
+    });
+    expect(statuses(await describeAlbum("a".repeat(2001), "**First** listen"))).toEqual(["failed"]);
+    expect(statuses(await describeAlbum(" ", "**First** listen"))).toEqual(["confirmed"]);
+    expect(await read(mcp, "get_album", { albumId })).toMatchObject({ description: null });
   });
 
   test("edits an album's values, with a stale base a conflict", async () => {

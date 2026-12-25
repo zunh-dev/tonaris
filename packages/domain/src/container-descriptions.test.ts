@@ -5,7 +5,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { runCommand, type CommandResult } from "./commands";
-import { descriptionProblem, type StoredContainer } from "./containers";
+import type { StoredContainer } from "./containers";
+import { descriptionProblem } from "./descriptions";
 import { uuidv7 } from "./ids";
 import { exceedsLength } from "./names";
 import type { Principal } from "./principals";

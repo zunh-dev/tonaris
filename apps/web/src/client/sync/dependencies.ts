@@ -27,6 +27,7 @@ function created(mutation: Mutation): string[] {
     case "album.delete":
       return [mutation.args.unitId];
     case "album.update":
+    case "album.describe":
     case "album.setArtwork":
     case "field.rename":
     case "field.changeType":
@@ -95,6 +96,7 @@ function referenced(mutation: Mutation): (string | null)[] {
     case "field.changeType":
     case "field.delete":
     case "album.update":
+    case "album.describe":
     case "album.setArtwork":
     case "container.rename":
     case "container.describe":

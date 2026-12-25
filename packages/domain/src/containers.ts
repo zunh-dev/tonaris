@@ -16,7 +16,8 @@ import {
 } from "./command-kit";
 import type { CommandContext, CommandResult } from "./commands";
 import { exceedsMaxDepth, moveCheck } from "./container-tree";
-import { maxContainerDepth, maxContainers, maxDescriptionLength, maxNameLength } from "./limits";
+import { descriptionEdit } from "./descriptions";
+import { maxContainerDepth, maxContainers, maxNameLength } from "./limits";
 import { exceedsLength, findNameConflict, isBlankName } from "./names";
 import { failure, type Failure } from "./outcomes";
 import { forgetPlace } from "./positions";
@@ -220,20 +221,6 @@ export function containerOf({
   icon,
 }: Container): Container {
   return { id, kind, parentId, name, description, color, icon };
-}
-
-/** The refusal of a description over the limit (FR-03.5, TS-18). Clients check it too, with these words. */
-export const descriptionTooLong = `Descriptions can be at most ${maxDescriptionLength.toLocaleString("en")} characters.`;
-
-/**
- * Why `text`, already trimmed, can't describe a folder or list, if it can't (FR-03.5, TS-18). Empty text clears the
- * description. Clients check it before sending too, with the same words.
- */
-export function descriptionProblem(text: string): Failure | undefined {
-  if (!exceedsLength(text, maxDescriptionLength)) return undefined;
-  return failure("validation_failed", descriptionTooLong, [
-    { path: "args.description", message: `At most ${maxDescriptionLength} characters` },
-  ]);
 }
 
 /**
@@ -497,13 +484,9 @@ export async function describeContainer(
 ): Promise<CommandResult> {
   const container = await changeableContainer(id, context);
   if (isFailure(container)) return container;
-  const text = description?.trim() ?? "";
-  const described = text === "" ? null : text;
-  const problem = descriptionProblem(text);
-  if (problem) return problem;
-  if (container.description !== base.description) {
-    return conflict("description", container.description, described, base.description);
-  }
+  const edit = descriptionEdit(description, container.description, base.description);
+  if (!("value" in edit)) return edit;
+  const described = edit.value;
   if (described === container.description) return applied();
 
   await context.store.updateContainer(id, { description: described });
