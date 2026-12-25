@@ -33,6 +33,15 @@ const byId = id => document.getElementById(id);
 const data = JSON.parse(byId("collection").textContent);
 const albums = new Map(data.albums.map(a => [a.id, a]));
 const groups = new Map(data.tree.containers.map(c => [c.id, c]));
+const units = new Map(data.trash.units.map(unit => [unit.id,unit]));
+function dates(id) {
+  const unit = units.get(id);
+  return unit ? "Deleted " + unit.deletedAt.slice(0,10) + " · Expires " + unit.expiresAt.slice(0,10) + " UTC" : "";
+}
+function parentOf(c) {
+  const p = groups.get(c.parentId);
+  return p && p.trashUnitId === c.trashUnitId ? p : undefined;
+}
 const active = data.albums.filter(a => a.status === "active");
 const lists = new Map();
 for (const group of groups.values()) {
@@ -58,7 +67,7 @@ function path(group) {
   const names = [];
   while (group && names.length < groups.size) {
     names.unshift(group.name);
-    group = groups.get(group.parentId);
+    group = parentOf(group);
   }
   return names.join(" › ");
 }
@@ -96,6 +105,7 @@ function details(album) {
     row("Recording start", album.recordingYearStart);
     row("Recording end", album.recordingYearEnd);
     row("Status", album.status === "trashed" ? "Trash" : "Active");
+    if (album.trashUnitId) row("Trash", dates(album.trashUnitId));
     if (lists.has(album.id)) row("Lists", lists.get(album.id).map(path).join("\n"));
     for (const field of Object.values(album.fields)) row(field.name, field.value ?? "Empty");
     for (const [service, address] of Object.entries(album.serviceLinks)) row(service, address);
@@ -112,9 +122,9 @@ function draw() {
   const terms = query.value.toLowerCase().trim().split(/\s+/);
   const matches = s => terms.every(word => s.toLowerCase().includes(word));
   byId("heading").textContent = group ? path(group) : names[current];
-  byId("description").textContent = group?.description ?? "";
+  byId("description").textContent = [group?.description, dates(group?.trashUnitId)].filter(Boolean).join("\n");
   navigation.replaceChildren();
-  if (group) navigation.append(button("↑ Back", groups.has(group.parentId) && groups.get(group.parentId).status === scope ? group.parentId : (scope === "active" ? "all" : "trash")));
+  if (group) navigation.append(button("↑ Back", parentOf(group)?.id ?? (scope === "active" ? "all" : "trash")));
   for (const tab of document.querySelectorAll("[data-view]")) {
     tab.setAttribute("aria-pressed", String(current === tab.dataset.view));
   }
@@ -125,14 +135,14 @@ function draw() {
   const folders = [];
   if (folder || current === "all" || current === "trash") {
     const children = [...groups.values()].filter(c => c.status === scope &&
-      (group ? c.parentId === group.id : groups.get(c.parentId)?.status !== scope));
+      (group ? parentOf(c)?.id === group.id : !parentOf(c)));
     const nested = new Set(children.map(c => c.id));
     if (folder) {
       const ids = new Set();
       const queue = [...children];
       const byParent = new Map();
       for (const c of groups.values()) {
-        if (c.status !== scope) continue;
+        if (c.status !== scope || c.trashUnitId !== group.trashUnitId) continue;
         if (!byParent.has(c.parentId)) byParent.set(c.parentId, []);
         byParent.get(c.parentId).push(c);
       }
@@ -173,11 +183,16 @@ query.addEventListener("input", () => {offset = 0; draw();});
 draw();`;
 
 const policy =
-  "default-src 'none'; script-src 'sha256-7VWusObYDUGPbGmxKLiIY5uXt8FJ5bNISYwoOdmsqzQ='; style-src 'sha256-FQhAlWBcGKDXhzGxpJhfqtDfXFfegj7y5BGod7yZpbU='; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; script-src 'sha256-ffhU7LwEMImI/ixvYFe3JbQbiMkfSd8wrgAGcNs4UF4='; style-src 'sha256-FQhAlWBcGKDXhzGxpJhfqtDfXFfegj7y5BGod7yZpbU='; base-uri 'none'; form-action 'none'";
 
 export function renderViewer(data: TonarisExport): string {
   // A literal less-than could end the inert JSON block in the HTML tokenizer.
-  const payload = JSON.stringify(data).replaceAll("<", "\\u003c");
+  const payload = JSON.stringify({
+    exportedAt: data.exportedAt,
+    albums: data.albums,
+    tree: data.tree,
+    trash: data.trash,
+  }).replaceAll("<", "\\u003c");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">

@@ -24,6 +24,12 @@ import {
 const excludedKeys =
   /^(e-?mail|.*Email|displayName|password|token.*|.*Token|session.*|cookie|grant.*|invit.*|share.*|recipient.*|connection.*)$/i;
 
+// Validate without changing the order of object keys. Rebuilding the viewer
+// must use the exact values and order serialized by the export builder.
+function isExport(raw: unknown): raw is TonarisExport {
+  return exportSchema.safeParse(raw).success;
+}
+
 /** The problems with an archive; none means it's valid. */
 export function validateArchive(zip: Uint8Array): string[] {
   let files: Record<string, Uint8Array>;
@@ -54,7 +60,8 @@ export function validateArchive(zip: Uint8Array): string[] {
   problems.push(...againstSchema(data, schema));
   if (problems.length > 0) return problems;
 
-  const exported = exportSchema.parse(data);
+  if (!isExport(data)) return ["The data does not match the export format."];
+  const exported = data;
   if (
     exported.formatVersion === exportFormatVersion &&
     JSON.stringify(schema) !== JSON.stringify(exportJsonSchema())
