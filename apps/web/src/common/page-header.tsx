@@ -30,7 +30,7 @@ import { useShell } from "./shell-context";
 export const pageTitleId = "page-title";
 
 /** A view above this one, as a phone's Back and path name it (DS-110). */
-export type PathStep = { to: string; label: string };
+export type PathStep = { to: string; label: string; useHistory?: boolean };
 
 /** Collection, the top of every path. */
 export const toCollection: PathStep = { to: "/c", label: "Collection" };
@@ -86,7 +86,7 @@ export function PageHeader({
             size="icon"
             aria-label={`Back to ${back.label}`}
             className="size-11"
-            onClick={() => router.history.push(back.to)}
+            onClick={() => (back.useHistory ? router.history.back() : router.history.push(back.to))}
           >
             <ChevronLeft strokeWidth={1.5} aria-hidden />
           </Button>

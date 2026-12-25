@@ -612,5 +612,15 @@ test("a phone opens the collection map and follows a branch by touch", async ({ 
   await expect(folder).toBeFocused();
   await expect(map.getByText("0 folders · 1 list")).toBeVisible();
   await folder.tap();
+  await expect(page).toHaveURL("/map?folder=" + metal.id);
+  await expect(show).toBeChecked();
+  await expect(show).toBeDisabled();
+  await expect(map.getByRole("link", { name: "Doom, list" })).toBeVisible();
+  await map.getByRole("button", { name: "Back to Collection map" }).tap();
+  await expect(page).toHaveURL("/map");
+  await expect(show).not.toBeChecked();
+  await expect(map.getByRole("button", { name: "Zoom out" })).toBeEnabled();
+  await folder.tap();
+  await map.getByRole("link", { name: "Open folder Metal" }).tap();
   await expect(page).toHaveURL("/f/" + metal.id);
 });

@@ -1,6 +1,6 @@
 // The map uses the same sibling order as the tree. The layout lives on a unit disk so resizing,
 // panning and zooming never reshuffle the branches (FR-04.5).
-import type { Container, ContainerColor } from "@tonaris/domain";
+import { pathOf, type Container, type ContainerColor } from "@tonaris/domain";
 
 import type { Tree } from "./tree";
 
@@ -30,20 +30,40 @@ const palette: ContainerColor[] = [
   "pink",
 ];
 
+// Only a centered folder can reveal its lists automatically. Keep the saved switch separate.
+export function mapScope(tree: Tree, folderId?: string) {
+  const match = folderId ? tree.byId.get(folderId) : undefined;
+  const center = match?.kind === "folder" ? match : undefined;
+  const path = center ? pathOf(tree.walks, center.id) : [];
+  const roots = center ? (tree.children.get(center.id) ?? []) : tree.roots;
+  const automatic = !!center && roots.length > 0 && roots.every((item) => item.kind === "list");
+  return { id: center?.id ?? "collection", center, path, roots, automatic };
+}
+
 export function arrange(
   tree: Tree,
-  { phone = false, showLists = false }: { phone?: boolean; showLists?: boolean } = {},
+  {
+    phone = false,
+    showLists = false,
+    roots: items = tree.roots,
+    color,
+  }: {
+    phone?: boolean;
+    showLists?: boolean;
+    roots?: Container[];
+    color?: ContainerColor | null;
+  } = {},
 ) {
   const branches: Branch[] = [];
   let levels = 1;
-  function collect(item: Container, parent: Branch | null, color: ContainerColor): Branch {
+  function collect(item: Container, parent: Branch | null, inherited: ContainerColor): Branch {
     const depth = (parent?.depth ?? 0) + 1;
     levels = Math.max(levels, depth);
     const branch: Branch = {
       item,
       parent,
       depth,
-      color: item.color ?? color,
+      color: item.color ?? inherited,
       x: 0,
       y: 0,
       angle: 0,
@@ -69,9 +89,9 @@ export function arrange(
     return branch;
   }
   const roots: Branch[] = [];
-  for (const item of tree.roots) {
+  for (const item of items) {
     if (showLists || item.kind === "folder")
-      roots.push(collect(item, null, palette[roots.length % palette.length]!));
+      roots.push(collect(item, null, color ?? palette[roots.length % palette.length]!));
   }
   // Give every root a base share of the circle. Distribute the rest by the number of tips in
   // its fan. Inside the fan, contiguous ranges of tips keep cousins from crossing each other.

@@ -1,12 +1,12 @@
 import { useLocation } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { frame, overview, type Camera, type Frame } from "./map-layout";
 
 // Keep a bounded, in-memory camera per history entry. No names or collection records survive a visit.
 // Fit returns to overview. Only the initial visit should trace lines and fade in links.
 const openingView: Camera = { ...overview };
-const views = new Map<string, Camera>();
+const views = new Map<string, { mapKey: string; camera: Camera }>();
 const limit = (n: number) => Math.max(-1, Math.min(1, n));
 type Pointer = { x: number; y: number };
 
@@ -30,15 +30,43 @@ function gesture(points: Map<number, Pointer>) {
   };
 }
 
-export function useCamera(mapKey: string) {
-  const key = useLocation({ select: (l) => mapKey + ":" + l.state.key });
-  const [camera, setCamera] = useState(() => views.get(key) ?? openingView);
+export function useCamera(mapKey: string, folderId: string | undefined, empty: boolean) {
+  // During a navigation the router publishes the incoming history key before the new
+  // route has rendered. Never save the outgoing camera under the incoming key.
+  const key = useLocation({
+    select: (l) =>
+      l.pathname === "/map" && l.search.folder === folderId ? (l.state.key ?? l.href) : undefined,
+  });
+  const saved = key ? views.get(key) : undefined;
+  const [visit, setVisit] = useState({ key, mapKey });
+  const [camera, setCamera] = useState(() =>
+    saved?.mapKey === mapKey ? saved.camera : openingView,
+  );
+  // A new folder changes the URL without unmounting the map. Restore before paint.
+  if (key && (visit.key !== key || visit.mapKey !== mapKey)) {
+    setVisit({ key, mapKey });
+    setCamera(saved?.mapKey === mapKey ? saved.camera : overview);
+  }
   const [bounds, setBounds] = useState(() => frame(0, 0));
   const surface = useRef<HTMLDivElement>(null);
+  // A path or toolbar can change the canvas height. Measure before the transition starts
+  // so its destination is already in place when the first frame paints.
+  const measured = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (measured.current === mapKey) return;
+    measured.current = mapKey;
+    const el = surface.current!;
+    if (
+      el.clientHeight !== Math.round(bounds.height) ||
+      el.clientWidth !== Math.round(bounds.width)
+    )
+      setBounds(frame(el.clientWidth, el.clientHeight));
+  }, [mapKey, bounds]);
   useEffect(() => {
-    views.set(key, camera);
+    if (!key) return;
+    views.set(key, { mapKey, camera: camera === openingView ? overview : camera });
     if (views.size > 50) views.delete(views.keys().next().value!);
-  }, [key, camera]);
+  }, [key, mapKey, camera]);
   useEffect(() => {
     const el = surface.current!;
     const observer = new ResizeObserver(([entry]) => {
@@ -49,6 +77,8 @@ export function useCamera(mapKey: string) {
   }, []);
 
   useEffect(() => {
+    // With no branches there is no Fit button. Keep the center within reach.
+    if (empty) return undefined;
     const el = surface.current!;
     const points = new Map<number, Pointer>();
     let dragged = false;
@@ -107,7 +137,7 @@ export function useCamera(mapKey: string) {
       window.removeEventListener("pointercancel", end);
       el.removeEventListener("click", suppress, true);
     };
-  }, [bounds]);
+  }, [bounds, empty]);
 
   function zoomBy(factor: number) {
     setCamera((c) => move(c, bounds, factor, { x: 0, y: 0 }));

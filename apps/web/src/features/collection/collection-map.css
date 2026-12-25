@@ -17,8 +17,11 @@
     var(--bg-app) 60%
   );
 }
-.map-dim {
+.map-branch.map-dim {
   opacity: 0.32;
+}
+.map-link.map-dim {
+  opacity: 0.76;
 }
 .map-active {
   background: var(--bg-hover);
