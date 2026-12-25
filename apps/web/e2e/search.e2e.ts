@@ -112,6 +112,8 @@ test("results are grouped, located and highlighted; Trash and descriptions aren'
   const albums = group(page, "Albums").getByRole("option");
   await expect(albums).toHaveCount(9);
   await expect(albums.nth(8)).toHaveText("Show all 10");
+  const count = palette(page).locator("output");
+  await expect(count).toHaveText("10 results");
   expect(await violations(page, '[data-slot="command-content"]')).toEqual([]);
   // Up from the first goes round to the last, Search help, then to Show all.
   await page.keyboard.press("ArrowUp");
@@ -121,6 +123,10 @@ test("results are grouped, located and highlighted; Trash and descriptions aren'
   await page.keyboard.press("Enter");
   await expect(albums).toHaveCount(10);
   await expect(albums.nth(8)).toHaveAttribute("aria-selected", "true");
+
+  await expect(count).toHaveText("10 results");
+  await field(page).fill("epicus");
+  await expect(albums.nth(8)).toHaveText("Show all 10");
 
   // Esc closes it, and ⌘K opens it again.
   await page.keyboard.press("Escape");

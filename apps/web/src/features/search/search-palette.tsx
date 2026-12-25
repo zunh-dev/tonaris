@@ -504,7 +504,8 @@ function PaletteBody({
   const total = blank
     ? 0
     : sections.reduce(
-        (sum, section) => sum + (section.group === "help" ? 0 : section.items.length),
+        (sum, section) =>
+          sum + (section.group === "help" ? 0 : (section.total ?? section.items.length)),
         0,
       );
   const nothing = rows.length === 0 || (!blank && !commandMode && total === 0);
@@ -536,6 +537,7 @@ function PaletteBody({
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
+            if (expanded.size) setExpanded(new Set());
             setActive(0);
           }}
           onKeyDown={onKeyDown}

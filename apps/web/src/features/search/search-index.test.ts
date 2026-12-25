@@ -283,7 +283,16 @@ test("collapsed groups count every match and keep the first page in the full ord
     keys.map((k) => container("list", k)),
     keys.map((k) => album(k, "Björk")),
   );
-  for (const term of ["kino", "bjork", "aerzte", "o", "e", "1", " "]) {
+  for (const term of [
+    "kino",
+    "bjork",
+    "aerzte",
+    "o",
+    "e",
+    "1",
+    " ",
+    ..."abcdefghijklmnopqrstuvwxyz".split(""),
+  ]) {
     const full = search(collection, term);
     const page = search(collection, term, new Set());
     expect(page.totals).toEqual({

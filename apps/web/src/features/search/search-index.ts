@@ -7,7 +7,7 @@
 import {
   defaultSearchLimit,
   latinKey,
-  rankAlbums,
+  prepareAlbumSearch,
   rankNames,
   searchKey,
   searchText,
@@ -25,7 +25,7 @@ type AlbumEntry = { album: Album; title: SearchText; artist: SearchText };
 export type SearchIndex = {
   folders: ContainerEntry[];
   lists: ContainerEntry[];
-  albums: AlbumEntry[];
+  albums: ReturnType<typeof prepareAlbumSearch<AlbumEntry>>;
   tree: Tree;
   /** The lists each album is in, by ID; one no longer in the tree is skipped where it's read. */
   listsByAlbum: ReadonlyMap<string, readonly string[]>;
@@ -67,7 +67,13 @@ export function buildSearchIndex({
     const { title, artist } = textsOf(album);
     albums.push({ album, title, artist });
   }
-  return { folders, lists, albums, tree, listsByAlbum };
+  return {
+    folders,
+    lists,
+    albums: prepareAlbumSearch(albums, (entry) => entry.album.id),
+    tree,
+    listsByAlbum,
+  };
 }
 
 type Groups = { folders: Container[]; lists: Container[]; albums: Album[] };
@@ -99,13 +105,7 @@ export function search(
     );
   const folders = containers("folders"),
     lists = containers("lists");
-  const albums = rankAlbums(
-    index.albums,
-    key,
-    (entry) => entry,
-    (entry) => entry.album.id,
-    limit("albums"),
-  );
+  const albums = index.albums(key, limit("albums"));
   return {
     folders: folders.items.map((e) => e.container),
     lists: lists.items.map((e) => e.container),
