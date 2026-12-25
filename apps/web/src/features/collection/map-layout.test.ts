@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { maxContainerDepth, maxContainers, uuidv7, type Container } from "@tonaris/domain";
 
-import { arrange, frame, overview, plot, project, type Branch } from "./map-layout";
+import { arrange, frame, mapScope, overview, plot, project, type Branch } from "./map-layout";
 import { buildTree } from "./tree";
 
 function item(
@@ -144,4 +144,32 @@ test("folders keep list counts and get the full arc when lists are off", () => {
   expect(map.map((b) => b.color)).toEqual(baseline.map((b) => b.color));
   expect(map.map((b) => b.lists)).toEqual([3, 0, 2, 0]);
   expect(arrange(tree, { showLists: true })).toHaveLength(8);
+});
+
+test("centering a folder scopes its branches and only reveals lists at the last folder", () => {
+  const jazz = item("Jazz");
+  const modal = item("Modal", jazz.id);
+  const albumList = item("Miles", modal.id, "list");
+  const single = item("Concerts", jazz.id, "list");
+  const empty = item("Empty", jazz.id);
+  const other = item("Metal");
+  const tree = buildTree([jazz, modal, albumList, single, empty, other]);
+  const mixed = mapScope(tree, jazz.id);
+  expect(mixed.automatic).toBe(false);
+  const branches = arrange(tree, { roots: mixed.roots });
+  expect(branches.map((b) => b.item)).toEqual([modal, empty]);
+  expect(branches[0]!.lists).toBe(1);
+  expect(branches.every((b) => b.parent === null && b.depth === 1)).toBe(true);
+  const leaf = mapScope(tree, modal.id);
+  expect(leaf.path).toEqual([jazz, modal]);
+  expect(leaf.automatic).toBe(true);
+  expect(
+    arrange(tree, { roots: leaf.roots, showLists: leaf.automatic }).map((b) => b.item),
+  ).toEqual([albumList]);
+  expect(mapScope(tree, empty.id).automatic).toBe(false);
+  expect(mapScope(tree, empty.id).roots).toEqual([]);
+  expect(mapScope(tree, albumList.id)).toEqual(mapScope(tree));
+  expect(mapScope(buildTree([other]), modal.id).center).toBeUndefined();
+  expect(mapScope(buildTree([item("Only", null, "list")])).automatic).toBe(false);
+  expect(tree.roots).toEqual([jazz, other]);
 });

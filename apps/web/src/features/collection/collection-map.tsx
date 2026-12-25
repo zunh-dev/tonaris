@@ -1,8 +1,8 @@
 import { mapLists } from "@/common/device";
 import { useNarrowScreen } from "@/common/media";
+import { PageHeader, toCollection } from "@/common/page-header";
 import { count } from "@/common/words";
-import { Avatar } from "@/features/account/avatar";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Maximize, Minus, Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -12,12 +12,21 @@ import { Input } from "@tonaris/ui/components/input";
 import { Switch } from "@tonaris/ui/components/switch";
 import { cn } from "@tonaris/ui/lib/utils";
 
-import { iconColorClass, tintedChip } from "./container-palette";
+import { effectiveColor, iconColorClass, tintedChip } from "./container-palette";
 import { useOwnCollectionData } from "./data";
 import { ContainerIcon } from "./icons";
 import { useCamera } from "./map-camera";
-import { arrange, overview, plot, project, type Branch, type MapLink } from "./map-layout";
-import { ContainerLink } from "./place";
+import {
+  arrange,
+  mapScope,
+  overview,
+  plot,
+  project,
+  type Branch,
+  type MapLink,
+} from "./map-layout";
+import { MapCenter, mapLink, MapPath } from "./map-navigation";
+import { MapTransition } from "./map-transition";
 
 function pathOf(b: Branch) {
   const parts = [b.item.name];
@@ -174,8 +183,8 @@ function Destination({
   const folder = item.kind === "folder";
   const path = pathOf(b);
   return (
-    <ContainerLink
-      container={item}
+    <Link
+      {...(folder ? mapLink(item.id) : { to: "/l/$listId" as const, params: { listId: item.id } })}
       draggable={false}
       title={path}
       aria-label={path + ", " + item.kind}
@@ -218,7 +227,7 @@ function Destination({
           {!compact && <bdi className="truncate text-small text-fg-secondary">{item.name}</bdi>}
         </>
       )}
-    </ContainerLink>
+    </Link>
   );
 }
 
@@ -228,18 +237,35 @@ function textMeasure(phone: boolean) {
   return (name: string) => ctx.measureText(name).width;
 }
 
-export function CollectionMap({ account }: { account: Account }) {
+export function CollectionMap({ account, folderId }: { account: Account; folderId?: string }) {
   const { tree, ready, counts } = useOwnCollectionData();
   const phone = useNarrowScreen();
-  const [showLists, setShowLists] = useState(() => mapLists.read(account.id));
+  const navigate = useNavigate();
+  const fromMap = useLocation({ select: (location) => location.state.fromMap });
+  const {
+    center,
+    path: trail,
+    roots,
+    automatic,
+  } = useMemo(() => mapScope(tree, folderId), [tree, folderId]);
+  const color = center ? effectiveColor(center, tree.byId) : null;
+  const [preference, setShowLists] = useState(() => mapLists.read(account.id));
+  const showLists = preference || automatic;
+  useEffect(() => {
+    if (ready && folderId && !center) void navigate({ to: "/map", replace: true });
+  }, [ready, folderId, center, navigate]);
   const { bounds, surface, camera, setCamera, zoomBy, opening } = useCamera(
-    account.id + (showLists ? ":all" : ":folders"),
+    account.id + ":" + (center?.id ?? "collection") + (showLists ? ":all" : ":folders"),
+    folderId,
   );
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const highlight = hovered ?? focused;
   const [result, setResult] = useState<{ id: string }>();
-  const branches = useMemo(() => arrange(tree, { phone, showLists }), [tree, phone, showLists]);
+  const branches = useMemo(
+    () => arrange(tree, { phone, showLists, roots, color }),
+    [tree, phone, showLists, roots, color],
+  );
   const measure = useMemo(() => textMeasure(phone), [phone]);
   const { zoom, target } = camera;
   const layout = useMemo(
@@ -253,7 +279,13 @@ export function CollectionMap({ account }: { account: Account }) {
     () => branches.filter((b) => b.item.kind === "folder").length,
     [branches],
   );
-  const empty = ready && !tree.roots.length;
+  const lists = useMemo(
+    () =>
+      roots.filter((item) => item.kind === "list").length +
+      branches.reduce((sum, b) => sum + (b.parent ? 0 : b.lists), 0),
+    [roots, branches],
+  );
+  const empty = ready && !roots.length;
   const listsOnly = ready && !empty && !branches.length;
   function changeLists(on: boolean) {
     mapLists.write(account.id, on);
@@ -265,7 +297,7 @@ export function CollectionMap({ account }: { account: Account }) {
   useEffect(() => {
     if (!result) return;
     surface.current
-      ?.querySelector<HTMLAnchorElement>(`[data-map-id="${result.id}"]`)
+      ?.querySelector<HTMLAnchorElement>(`[data-current-map] [data-map-id="${result.id}"]`)
       ?.focus({ preventScroll: true });
   }, [result, surface]);
 
@@ -280,167 +312,182 @@ export function CollectionMap({ account }: { account: Account }) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-app">
-      {!empty && (
-        <div className="relative mx-4 flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 max-md:mx-3 max-md:pt-2">
-          <Find branches={branches} locate={locate} showLists={showLists} />
-          <label
-            htmlFor="map-show-lists"
-            className="flex items-center gap-2 text-small font-medium text-fg-secondary max-md:min-h-11"
-          >
-            Show lists
-            <Switch id="map-show-lists" checked={showLists} onCheckedChange={changeLists} />
-          </label>
-          <div className="ml-auto flex items-center gap-0.5 rounded-lg border border-subtle bg-panel p-0.5">
-            <Button
-              {...iconButton}
-              aria-label="Zoom out"
-              title="Zoom out"
-              disabled={camera.zoom === 1}
-              onClick={() => zoomBy(1 / 1.5)}
+    <>
+      <PageHeader
+        title="Collection map"
+        path={
+          center ? [{ label: "Collection map", to: "/map", useHistory: fromMap }] : [toCollection]
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col bg-app">
+        {center && <MapPath key={center.id} account={account} path={trail} />}
+        {!empty && (
+          <div className="relative mx-4 flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 max-md:mx-3 max-md:pt-2">
+            <Find
+              key={center?.id ?? "collection"}
+              branches={branches}
+              locate={locate}
+              showLists={showLists}
+            />
+            <label
+              htmlFor="map-show-lists"
+              title={automatic ? "Lists appear automatically in this folder." : undefined}
+              className="flex items-center gap-2 text-small font-medium text-fg-secondary max-md:min-h-11"
             >
-              <Minus />
-            </Button>
-            <Button
-              {...iconButton}
-              aria-label="Zoom in"
-              title="Zoom in"
-              disabled={camera.zoom >= 8192}
-              onClick={() => zoomBy(1.5)}
-            >
-              <Plus />
-            </Button>
-            <Button
-              {...iconButton}
-              aria-label="Fit map"
-              title="Fit map"
-              onClick={() => setCamera(overview)}
-            >
-              <Maximize />
-            </Button>
-          </div>
-        </div>
-      )}
-      <div
-        ref={surface}
-        data-opening={opening || undefined}
-        className="map-surface relative min-h-0 flex-1 cursor-grab touch-none overflow-clip select-none active:cursor-grabbing"
-      >
-        {bounds.width > 0 && (
-          <>
-            <svg className="pointer-events-none absolute inset-0 size-full" fill="none" aria-hidden>
-              <g
-                className="text-fg-tertiary"
-                stroke="currentColor"
-                opacity=".16"
-                strokeDasharray="1 6"
-              >
-                {[0.46, 0.73, 1].map((r) => (
-                  <ellipse
-                    key={r}
-                    cx={origin.x}
-                    cy={origin.y}
-                    rx={bounds.rx * r * camera.zoom}
-                    ry={bounds.ry * r * camera.zoom}
-                  />
-                ))}
-              </g>
-              <g stroke="currentColor" className="text-accent-fill" opacity=".07">
-                {[37, 40, 43, 46, 49, 52, 55, 58].map((r) => (
-                  <circle key={r} cx={origin.x} cy={origin.y} r={r} />
-                ))}
-              </g>
-              <g transform={`translate(${origin.x} ${origin.y})`}>
-                {marks.map(({ branch: b, path, labeled, strength }) => (
-                  <g
-                    key={b.item.id}
-                    className={cn(
-                      "map-branch",
-                      iconColorClass[b.color],
-                      lit && !lit.has(b) && "map-dim",
-                    )}
-                  >
-                    <path
-                      d={path}
-                      pathLength={1}
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeWidth={b.depth === 1 ? 1.7 : 1.2}
-                      opacity={strength * (lit?.has(b) ? 1 : labeled ? 0.68 : 0.22)}
-                      style={{ animationDelay: Math.min(b.depth - 1, 3) * 95 + "ms" }}
-                    />
-                  </g>
-                ))}
-              </g>
-            </svg>
-            {origin.x >= 32 &&
-              origin.y >= 32 &&
-              origin.x <= bounds.width - 32 &&
-              origin.y <= bounds.height - 32 && (
-                <Link
-                  to="/c"
-                  title="Collection"
-                  aria-label="Collection"
-                  draggable={false}
-                  className="absolute grid size-16 place-items-center rounded-full border border-strong bg-app focus-ring outline-none hover:border-fg-primary"
-                  style={{ left: origin.x - 32, top: origin.y - 32 }}
-                >
-                  <Avatar
-                    name={account.displayName ?? account.email}
-                    hue={account.avatarHue}
-                    className="size-14 text-title text-fg-on-artwork"
-                  />
-                </Link>
-              )}
-            {links.map((mark) => (
-              <Destination
-                key={mark.branch.item.id}
-                mark={mark}
-                active={mark.branch === active}
-                dim={!!lit && !lit.has(mark.branch)}
-                onHighlight={setHovered}
-                onFocusChange={setFocused}
+              Show lists
+              <Switch
+                id="map-show-lists"
+                disabled={automatic}
+                checked={showLists}
+                onCheckedChange={changeLists}
               />
-            ))}
-          </>
+            </label>
+            <div className="ml-auto flex items-center gap-0.5 rounded-lg border border-subtle bg-panel p-0.5">
+              <Button
+                {...iconButton}
+                aria-label="Zoom out"
+                title="Zoom out"
+                disabled={camera.zoom === 1}
+                onClick={() => zoomBy(1 / 1.5)}
+              >
+                <Minus />
+              </Button>
+              <Button
+                {...iconButton}
+                aria-label="Zoom in"
+                title="Zoom in"
+                disabled={camera.zoom >= 8192}
+                onClick={() => zoomBy(1.5)}
+              >
+                <Plus />
+              </Button>
+              <Button
+                {...iconButton}
+                aria-label="Fit map"
+                title="Fit map"
+                onClick={() => setCamera(overview)}
+              >
+                <Maximize />
+              </Button>
+            </div>
+          </div>
         )}
-      </div>
-      <div className="flex min-h-12 shrink-0 items-center justify-between gap-x-3 border-t border-subtle bg-panel px-4 py-2 text-small text-fg-secondary">
-        {empty ? (
-          <span>
-            {phone
-              ? "Make a folder or list on a computer to see it here."
-              : "Use + beside Collection to make your first folder or list."}
-          </span>
-        ) : (
-          ready && (
-            <>
-              {active ? (
-                <span
-                  dir="rtl"
-                  className="min-w-0 truncate font-medium text-fg-primary"
-                  title={pathOf(active)}
+        <div
+          ref={surface}
+          data-opening={opening || undefined}
+          className="map-surface relative min-h-0 flex-1 cursor-grab touch-none overflow-clip select-none active:cursor-grabbing"
+        >
+          {bounds.width > 0 && (
+            <MapTransition scope={center?.id ?? "collection"} camera={camera}>
+              <svg
+                className="pointer-events-none absolute inset-0 size-full"
+                fill="none"
+                aria-hidden
+              >
+                <g
+                  className="text-fg-tertiary"
+                  stroke="currentColor"
+                  opacity=".16"
+                  strokeDasharray="1 6"
                 >
-                  <bdi>{pathOf(active)}</bdi>
+                  {[0.46, 0.73, 1].map((r) => (
+                    <ellipse
+                      key={r}
+                      cx={origin.x}
+                      cy={origin.y}
+                      rx={bounds.rx * r * camera.zoom}
+                      ry={bounds.ry * r * camera.zoom}
+                    />
+                  ))}
+                </g>
+                <g stroke="currentColor" className="text-accent-fill" opacity=".07">
+                  {[37, 40, 43, 46, 49, 52, 55, 58].map((r) => (
+                    <circle key={r} cx={origin.x} cy={origin.y} r={r} />
+                  ))}
+                </g>
+                <g transform={`translate(${origin.x} ${origin.y})`}>
+                  {marks.map(({ branch: b, path, labeled, strength }) => (
+                    <g
+                      key={b.item.id}
+                      className={cn(
+                        "map-branch",
+                        iconColorClass[b.color],
+                        lit && !lit.has(b) && "map-dim",
+                      )}
+                    >
+                      <path
+                        d={path}
+                        pathLength={1}
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeWidth={b.depth === 1 ? 1.7 : 1.2}
+                        opacity={strength * (lit?.has(b) ? 1 : labeled ? 0.68 : 0.22)}
+                        style={{ animationDelay: Math.min(b.depth - 1, 3) * 95 + "ms" }}
+                      />
+                    </g>
+                  ))}
+                </g>
+              </svg>
+              {origin.x >= 32 &&
+                origin.y >= 32 &&
+                origin.x <= bounds.width - 32 &&
+                origin.y <= bounds.height - 32 && (
+                  <MapCenter account={account} center={center} origin={origin} color={color} />
+                )}
+              {links.map((mark) => (
+                <Destination
+                  key={mark.branch.item.id}
+                  mark={mark}
+                  active={mark.branch === active}
+                  dim={!!lit && !lit.has(mark.branch)}
+                  onHighlight={setHovered}
+                  onFocusChange={setFocused}
+                />
+              ))}
+            </MapTransition>
+          )}
+        </div>
+        <div className="flex min-h-12 shrink-0 items-center justify-between gap-x-3 border-t border-subtle bg-panel px-4 py-2 text-small text-fg-secondary">
+          {empty ? (
+            <span>
+              {center
+                ? "This folder is empty."
+                : phone
+                  ? "Make a folder or list on a computer to see it here."
+                  : "Use + beside Collection to make your first folder or list."}
+            </span>
+          ) : (
+            ready && (
+              <>
+                {active ? (
+                  <span
+                    dir="rtl"
+                    className="min-w-0 truncate font-medium text-fg-primary"
+                    title={pathOf(active)}
+                  >
+                    <bdi>{pathOf(active)}</bdi>
+                  </span>
+                ) : center ? (
+                  <span>Select the center to open this folder.</span>
+                ) : listsOnly ? (
+                  <span>Turn on Show lists to see your lists.</span>
+                ) : (
+                  <span className="truncate">
+                    {phone ? "Drag to pan · Pinch to zoom" : "Drag to pan · Scroll to zoom"}
+                  </span>
+                )}
+                <span className="shrink-0 tabular-nums">
+                  {active
+                    ? active.item.kind === "folder"
+                      ? totals(active.folders, active.lists)
+                      : count(counts.get(active.item.id) ?? 0, "album", "albums")
+                    : totals(folders, lists)}
                 </span>
-              ) : listsOnly ? (
-                <span>Turn on Show lists to see your lists.</span>
-              ) : (
-                <span className="truncate">
-                  {phone ? "Drag to pan · Pinch to zoom" : "Drag to pan · Scroll to zoom"}
-                </span>
-              )}
-              <span className="shrink-0 tabular-nums">
-                {active
-                  ? active.item.kind === "folder"
-                    ? totals(active.folders, active.lists)
-                    : count(counts.get(active.item.id) ?? 0, "album", "albums")
-                  : totals(folders, tree.byId.size - folders)}
-              </span>
-            </>
-          )
-        )}
+              </>
+            )
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

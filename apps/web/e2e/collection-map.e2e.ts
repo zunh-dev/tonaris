@@ -53,7 +53,11 @@ test("collection map follows the live tree, finds a list and restores its view o
   await expect(leaf).toBeFocused();
   await expect(map.getByText("0 albums")).toBeVisible();
   await map.getByRole("link", { name: "Metal, folder" }).click();
+  await expect(page).toHaveURL("/map?folder=" + metal.id);
+  await map.getByRole("link", { name: "Open folder Metal" }).click();
   await expect(page).toHaveURL("/f/" + metal.id);
+  await page.goBack();
+  await expect(map.getByRole("link", { name: "Open folder Metal" })).toBeVisible();
   await page.goBack();
   await expect(leaf).toBeVisible();
   await rename(page, bay.id, "München");
@@ -85,7 +89,21 @@ test("collection map follows the live tree, finds a list and restores its view o
   await expect(map.getByRole("link", { name: "Metal / Thrash, folder" })).toBeFocused();
   await expect(map.getByText("0 folders · 1 list")).toBeVisible();
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/map?folder=" + thrash.id);
+  const center = map.getByRole("link", { name: "Open folder Thrash" });
+  await expect(center).toBeFocused();
+  expect(
+    await map.evaluate((el) =>
+      el.getAnimations({ subtree: true }).some((a) => a.id === "map-flight"),
+    ),
+  ).toBe(false);
+  await expect(show).toBeChecked();
+  await expect(show).toBeDisabled();
+  await expect(map.getByRole("link", { name: "München, list" })).toBeVisible();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/f/" + thrash.id);
+  await page.goBack();
+  await expect(center).toBeVisible();
   await page.goBack();
   await expect(show).not.toBeChecked();
   await map.getByRole("button", { name: "Fit map" }).click();
@@ -152,4 +170,67 @@ test("panning a dense collection map keeps the same connections and never replay
   await map.getByRole("button", { name: "Fit map" }).click();
   await expect(lines.first()).toHaveCSS("animation-name", "none");
   await expect(map.locator(".map-link").first()).toHaveCSS("animation-name", "none");
+});
+
+test("the collection map explores a folder, reveals its lists and restores the previous camera", async ({
+  page,
+}) => {
+  await signIn(page, accounts.mapFocus);
+  await live(page);
+  const metal = folder("Metal");
+  const post = folder("Post-Metal", metal.id);
+  const empty = folder("Empty", metal.id);
+  const band = { ...list("Amenra"), parentId: post.id };
+  const sibling = folder("Jazz");
+  await insert(page, metal, post, empty, band, sibling);
+  await page.getByRole("link", { name: "Collection map" }).click();
+  const map = page.getByRole("main");
+  const link = (name: string) => map.getByRole("link", { name, exact: true });
+  const show = map.getByRole("switch", { name: "Show lists" });
+  const search = map.getByRole("searchbox");
+  const trail = map.getByRole("navigation", { name: "Map path" });
+  await link("Metal, folder").click();
+  await expect(link("Open folder Metal")).toBeVisible();
+  await expect(link("Jazz, folder")).toHaveCount(0);
+  await expect(map.getByText("2 folders · 1 list")).toBeVisible();
+  await search.fill("Jazz");
+  await expect(map.getByText(/No folders found/)).toBeVisible();
+  await search.press("Escape");
+  await search.fill("Post");
+  await search.press("Enter");
+  const node = link("Post-Metal, folder");
+  await expect(node).toBeVisible();
+  await expect(map.locator("[inert]")).toHaveCount(0);
+  const at = await node.boundingBox();
+  await node.click();
+  await expect(page).toHaveURL("/map?folder=" + post.id);
+  await expect(trail).toContainText("Post-Metal");
+  await expect(show).toBeChecked();
+  await expect(show).toBeDisabled();
+  await expect(link("Empty, folder")).toHaveCount(0);
+  await search.fill("Amenra");
+  await search.press("Enter");
+  await expect(link("Amenra, list")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/l/" + band.id);
+  await page.goBack();
+  await expect(link("Amenra, list")).toBeVisible();
+  await page.goBack();
+  await expect.poll(() => node.boundingBox()).toEqual(at);
+  await expect(show).not.toBeChecked();
+  await map.getByRole("button", { name: "Fit map" }).click();
+  await link("Empty, folder").click();
+  await expect(map.getByText("This folder is empty.")).toBeVisible();
+  await expect(link("Open folder Empty")).toBeVisible();
+  await rename(page, metal.id, "Heavy");
+  await trail.getByRole("link", { name: "Heavy" }).click();
+  await expect(link("Open folder Heavy")).toBeVisible();
+  await expect(map.locator("[inert]")).toHaveCount(0);
+  expect(await violations(page, "main")).toEqual([]);
+  await link("Whole collection map").click();
+  await expect(page).toHaveURL("/map");
+  await expect(link("Jazz, folder")).toBeVisible();
+  await page.goto("/map?folder=" + band.id);
+  await expect(page).toHaveURL("/map");
+  await expect(link("Heavy, folder")).toBeVisible();
 });

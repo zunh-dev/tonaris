@@ -296,6 +296,7 @@ export const accounts = {
   history: at("history"),
   collectionMap: at("collection-map"),
   mapPan: at("map-pan"),
+  mapFocus: at("map-focus"),
   phoneMap: at("phone-map"),
   exportBeforeDeleting: at("export-first"),
   hostile: at("hostile"),

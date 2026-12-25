@@ -6,7 +6,7 @@ import { frame, overview, type Camera, type Frame } from "./map-layout";
 // Keep a bounded, in-memory camera per history entry. No names or collection records survive a visit.
 // Fit returns to overview. Only the initial visit should trace lines and fade in links.
 const openingView: Camera = { ...overview };
-const views = new Map<string, Camera>();
+const views = new Map<string, { mapKey: string; camera: Camera }>();
 const limit = (n: number) => Math.max(-1, Math.min(1, n));
 type Pointer = { x: number; y: number };
 
@@ -30,15 +30,30 @@ function gesture(points: Map<number, Pointer>) {
   };
 }
 
-export function useCamera(mapKey: string) {
-  const key = useLocation({ select: (l) => mapKey + ":" + l.state.key });
-  const [camera, setCamera] = useState(() => views.get(key) ?? openingView);
+export function useCamera(mapKey: string, folderId?: string) {
+  // During a navigation the router publishes the incoming history key before the new
+  // route has rendered. Never save the outgoing camera under the incoming key.
+  const key = useLocation({
+    select: (l) =>
+      l.pathname === "/map" && l.search.folder === folderId ? (l.state.key ?? l.href) : undefined,
+  });
+  const saved = key ? views.get(key) : undefined;
+  const [visit, setVisit] = useState({ key, mapKey });
+  const [camera, setCamera] = useState(() =>
+    saved?.mapKey === mapKey ? saved.camera : openingView,
+  );
+  // A new folder changes the URL without unmounting the map. Restore before paint.
+  if (key && (visit.key !== key || visit.mapKey !== mapKey)) {
+    setVisit({ key, mapKey });
+    setCamera(saved?.mapKey === mapKey ? saved.camera : overview);
+  }
   const [bounds, setBounds] = useState(() => frame(0, 0));
   const surface = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    views.set(key, camera);
+    if (!key) return;
+    views.set(key, { mapKey, camera: camera === openingView ? overview : camera });
     if (views.size > 50) views.delete(views.keys().next().value!);
-  }, [key, camera]);
+  }, [key, mapKey, camera]);
   useEffect(() => {
     const el = surface.current!;
     const observer = new ResizeObserver(([entry]) => {
