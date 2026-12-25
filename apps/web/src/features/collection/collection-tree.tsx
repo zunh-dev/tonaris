@@ -544,7 +544,7 @@ function Chevron({ open, onToggle }: { open: boolean; onToggle: () => void }) {
     <span
       aria-hidden
       data-slot="row-chevron"
-      className="flex size-3.5 shrink-0 items-center justify-center rounded-sm hover:bg-hover"
+      className="flex size-3.5 shrink-0 items-center justify-center hover:text-fg-primary hover:[&>svg]:stroke-2"
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();

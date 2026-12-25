@@ -18,12 +18,12 @@ A visit to `/` without a session SHALL lead to the landing page, `/welcome` (DS-
 
 ### Requirement: The landing page says what Tonaris is
 
-Visitors SHALL see how to collect albums across services and how to join by invitation. They SHALL be able to open a four-step tour, feature examples, Help and sign-in (FR-16.6).
+Visitors SHALL see how to collect albums across services and how to join by invitation. They SHALL be able to reach examples and features on the same page, and open Help and sign-in (FR-16.6).
 
 #### Scenario: Following an album
 
 - **WHEN** someone opens How it works
-- **THEN** the same album appears through capture, filing, notes and service choice
+- **THEN** the same album appears through capture, filing and service choice
 
 #### Scenario: Reading the page
 - **WHEN** a visitor opens `/welcome`
@@ -35,11 +35,11 @@ Visitors SHALL see how to collect albums across services and how to join by invi
 
 ### Requirement: The landing page shows the app with invented albums
 
-The welcome page SHALL render with original artwork for fictional albums and a selector. Its demo SHALL be independent of account data and SHALL make no collection writes (FR-16.6).
+The welcome page SHALL render a populated read-only collection of fictional albums, with original artwork, folders and lists. Its demo SHALL be independent of account data and SHALL make no collection writes (FR-16.6).
 
 #### Scenario: No invitation
 
-- **WHEN** a visitor changes the featured album and explores the demo
+- **WHEN** a visitor chooses a list and opens an album
 - **THEN** the chosen album opens and the visitor can browse the sample lists
 
 #### Scenario: The workspace picture
@@ -60,11 +60,11 @@ The demo SHALL show the current Grid, Rows and Gatefold layouts with responsive 
 #### Scenario: Changing layout
 
 - **WHEN** a visitor switches from Gatefold to Grid and opens an album
-- **THEN** the demo shows the chosen album in Gatefold
+- **THEN** the details open without changing the layout
 
 #### Scenario: The workspace picture shows a grid
 - **WHEN** a visitor looks at the demo grid on a desktop
-- **THEN** it shows the ten invented albums in Late night with artwork and metadata
+- **THEN** it shows multiple rows of albums with artwork and metadata
 
 #### Scenario: On a phone
 - **WHEN** a visitor opens the landing page 390 px wide

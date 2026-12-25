@@ -1,220 +1,248 @@
 import { useSignedIn } from "@/features/account/session";
 import { InstallBanner } from "@/features/shell/install-banner";
-import { ArrowRight, ArrowUpRight, ChevronRight, Menu, X } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  Download,
+  Folder,
+  Link2,
+  ListMusic,
+  MousePointer2,
+  Share2,
+  Tags,
+  Terminal,
+} from "lucide-react";
 
-import { Logo } from "@tonaris/ui/components/logo";
+import { servicesSentence } from "@tonaris/domain";
+import { Wordmark } from "@tonaris/ui/components/logo";
 
-import { albums, albumById } from "./albums";
-import { Demo, AlbumRail, HeroCover } from "./demo";
-import { Sky, SamplePage, samples } from "./samples";
-import { Features, Tour } from "./tour";
-
-export const landingTitleId = "landing-title";
-export const pages = ["home", "tour", "features", "demo"] as const;
-export type LandingSection = (typeof pages)[number];
-
-export function Word() {
-  return (
-    <a className="word" href="/welcome" aria-label="Tonaris home">
-      <Logo className="chorus" />
-      Tonaris
-    </a>
-  );
-}
+import { albumById } from "./albums";
+import { Demo } from "./demo";
+import { Cover } from "./samples";
 
 function Entry({ member }: { member: boolean }) {
   return (
-    <a className="secondary enter" href={member ? "/" : "/sign-in"}>
-      {member ? "Open Tonaris" : "Sign in"}
-      <ArrowUpRight className="ico" aria-hidden />
+    <a className="welcome-entry" href={member ? "/" : "/sign-in"}>
+      {member ? "Open Tonaris" : "Sign in"} <ArrowUpRight size={15} aria-hidden />
     </a>
   );
 }
 
-function Mast({ page, member }: { page: LandingSection; member: boolean }) {
-  const [open, setOpen] = useState(false);
-  const links = (
-    <>
-      <a
-        className="navlink"
-        aria-current={page === "tour" ? "page" : undefined}
-        href="/welcome?page=tour"
-      >
-        How it works
-      </a>
-      <a
-        className="navlink"
-        aria-current={page === "features" ? "page" : undefined}
-        href="/welcome?page=features"
-      >
-        Features
-      </a>
-      <a className="navlink" href="/help">
-        Help
-      </a>
-    </>
-  );
+function HowItWorks() {
   return (
-    <header className="mast">
-      <Word />
-      <nav aria-label="Main">{links}</nav>
-      <div className="row">
-        <Entry member={member} />
-        <button
-          type="button"
-          className="hamburger"
-          aria-label="Menu"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? <X aria-hidden /> : <Menu aria-hidden />}
-        </button>
+    <section className="welcome-block" id="how-it-works">
+      <h2>
+        One album. <span>Many ways back to it.</span>
+      </h2>
+      <div className="welcome-steps">
+        <a href="/help/add-albums/paste-links">
+          <div className="step-art step-add" aria-hidden>
+            <div>
+              <Link2 />
+              open.spotify.com/album/…
+            </div>
+            <div>
+              <Cover album={albumById("field")} />
+              <span>
+                <b>Field Notes</b>Noor Halvorsen · 2021
+              </span>
+            </div>
+          </div>
+          <h3>
+            Paste a link <ArrowRight />
+          </h3>
+          <p>
+            Someone sends you an album. Paste the link and Tonaris fills in the cover, artist and
+            year.
+          </p>
+        </a>
+        <a href="/help/organize/one-album-many-lists">
+          <div className="step-art step-lists" aria-hidden>
+            <div>
+              <Folder />
+              Moods
+            </div>
+            <div>
+              <ListMusic />
+              Late night
+            </div>
+            <div>
+              <Cover album={albumById("field")} />
+              Field Notes
+            </div>
+          </div>
+          <h3>
+            File it in several lists <ArrowRight />
+          </h3>
+          <p>
+            Keep Field Notes in Late night, Ambient and 2020s. Change its details once and every
+            list stays up to date.
+          </p>
+        </a>
+        <a href="/help/browse/listen">
+          <div className="step-art step-listen" aria-hidden>
+            <div>
+              {albumById("field").services.map((name) => (
+                <span key={name}>
+                  {name}
+                  <ArrowUpRight />
+                </span>
+              ))}
+            </div>
+          </div>
+          <h3>
+            Choose where to listen <ArrowRight />
+          </h3>
+          <p>
+            Keep links to different services on the same album. Open it in the app you use today,
+            even if a friend uses another.
+          </p>
+        </a>
       </div>
-      {open && (
-        <div className="floatMenu">
-          {links}
-          <a href="/welcome?page=demo" className="navlink">
-            Explore demo <ArrowRight className="ico" aria-hidden />
+      <p className="welcome-services">Works with {servicesSentence("and")}.</p>
+    </section>
+  );
+}
+
+const features = [
+  {
+    icon: Tags,
+    title: "Make it personal",
+    copy: "Record who recommended an album, rate it or add a note about the night you heard it live.",
+    path: "fields/custom-fields",
+  },
+  {
+    icon: Share2,
+    title: "Share a corner of your collection",
+    copy: "Send a list to a friend or invite them to edit a folder together. Everything else stays private.",
+    path: "share/ways-to-share",
+  },
+  {
+    icon: Terminal,
+    title: "Connect an AI assistant",
+    copy: "Ask a connected assistant to sort new finds or build a list from your collection through MCP.",
+    path: "agents/what-agents-do",
+  },
+  {
+    icon: Download,
+    title: "Take your data with you",
+    copy: "Export your albums, lists and links to keep a copy outside Tonaris.",
+    path: "account/export",
+  },
+];
+function Features() {
+  return (
+    <section className="welcome-block" id="features">
+      <div className="welcome-feature">
+        <div>
+          <h2>
+            Find it by the cover.
+            <br />
+            <span>Or the year. Or the mood.</span>
+          </h2>
+          <p>
+            Browse the grid when you remember the artwork. Switch to rows to scan dates, or slow
+            down with one album at a time in Gatefold.
+          </p>
+          <a href="/help/browse/covers-or-rows">
+            Explore the views <ArrowRight />
           </a>
         </div>
-      )}
-    </header>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="footer">
-      <Word />
-      <p>
-        Album details from MusicBrainz and the Cover Art Archive.
-        <br />
-        All sample albums are fictional.
-      </p>
-      <div className="row right">
-        <a href="/help">Help</a>
-        <a href="/terms">Terms</a>
-        <a href="/privacy">Privacy</a>
+        <div className="feature-covers" aria-hidden>
+          {(["uv", "bloom", "suns"] as const).map((id) => (
+            <Cover key={id} album={albumById(id)} />
+          ))}
+        </div>
       </div>
-    </footer>
+      <div className="feature-links">
+        {features.map(({ icon: Icon, title, copy, path }) => (
+          <a key={path} href={"/help/" + path}>
+            <Icon aria-hidden />
+            <h3>
+              {title}
+              <ArrowRight aria-hidden />
+            </h3>
+            <p>{copy}</p>
+          </a>
+        ))}
+      </div>
+    </section>
   );
 }
 
-export function LandingPage({
-  page = "home",
-  album,
-}: {
-  page?: LandingSection;
-  album?: string | undefined;
-}) {
+export function LandingPage() {
   const member = useSignedIn();
-  const [chosen, setChosen] = useState(
-    () => albums.find((a) => a.id === album) ?? albumById("bluehour"),
-  );
-  const [feature, setFeature] = useState(0);
-  const mast = <Mast member={member} page={page} />;
-  const demo = "/welcome?page=demo&album=" + chosen.id;
-  const art =
-    page === "tour"
-      ? 8
-      : page === "features"
-        ? ([0, 4, 1, 0, 9, 7][feature] ?? 0)
-        : page === "demo"
-          ? 0
-          : samples.indexOf(chosen);
   return (
     <div data-install-room="">
-      <SamplePage art={art}>
-        {page === "demo" ? (
-          <Demo initial={chosen} brand={<Word />} />
-        ) : (
-          <>
-            {page === "home" ? (
-              <>
-                <div className="hero">
-                  <Sky album={chosen} />
-                  {mast}
-                  <main className="spread" aria-labelledby={landingTitleId}>
-                    <section className="intro">
-                      <h1 id={landingTitleId}>
-                        Your albums, <br />
-                        <em>in one place.</em>
-                      </h1>
-                      <p>
-                        Collect albums across streaming services. Organize them in lists, add notes
-                        and open them where you listen.
-                      </p>
-                      <div className="actions">
-                        <a href={demo} className="primary">
-                          Explore demo <ArrowRight className="ico" aria-hidden />
-                        </a>
-                        <span className="desktopOnly quiet free">No sign-in needed</span>
-                        <a href="/welcome?page=tour" className="smallOnly inline">
-                          How it works <ChevronRight className="ico" aria-hidden />
-                        </a>
-                      </div>
-                    </section>
-                    <div className="public-focus">
-                      <HeroCover chosen={chosen} items={samples} select={setChosen} href={demo} />
-                      <div className="caption" aria-live="polite">
-                        <strong>{chosen.title}</strong>
-                        <span>
-                          {chosen.artist} · {chosen.year}
-                        </span>
-                      </div>
-                    </div>
-                  </main>
-                  <section className="rail" aria-label="Late night sample list">
-                    <a className="railLabel" href={demo}>
-                      <span className="kicker">Sample list</span>
-                      <strong>
-                        Late night <ArrowUpRight className="ico" aria-hidden />
-                      </strong>
-                    </a>
-                    <AlbumRail chosen={chosen} select={setChosen} items={samples} />
-                  </section>
-                </div>
-                <section className="partners" aria-label="Supported services">
-                  <p className="kicker">Save links from</p>
-                  <div className="names">
-                    <span>Spotify</span>
-                    <i />
-                    <span>Apple Music</span>
-                    <i />
-                    <span>Qobuz</span>
-                    <i />
-                    <span>Tidal</span>
-                    <i />
-                    <span>YouTube Music</span>
-                  </div>
-                </section>
-                <section className="invite" aria-label="Invitations">
-                  <div>
-                    <h2>Tonaris is invite-only.</h2>
-                    <p>
-                      {member
-                        ? "You’re signed in. Your collection is ready."
-                        : "Already invited? Open the link in your email to join."}
-                    </p>
-                  </div>
-                  <Entry member={member} />
-                </section>
-              </>
-            ) : (
-              <>
-                {mast}
-                {page === "features" ? (
-                  <Features feature={feature} setFeature={setFeature} />
-                ) : (
-                  <Tour />
-                )}
-              </>
-            )}
-            <Footer />
-          </>
-        )}
-      </SamplePage>
+      <div className="welcome">
+        <header>
+          <div className="welcome-inner">
+            <a href="/welcome" aria-label="Tonaris home">
+              <Wordmark size="page" />
+            </a>
+            <nav aria-label="Main">
+              <a href="#how-it-works">How it works</a>
+              <a href="#features">Features</a>
+              <a href="/help">Help</a>
+            </nav>
+            <Entry member={member} />
+          </div>
+        </header>
+        <main className="welcome-inner">
+          <div className="welcome-intro">
+            <div>
+              <h1>
+                Your albums, <em>in one place.</em>
+              </h1>
+              <p>
+                Collect albums across streaming services. Organize them into folders and lists, then
+                open them wherever you listen.
+              </p>
+            </div>
+            <a href="#collection">
+              Try the collection <ArrowDown aria-hidden />
+            </a>
+          </div>
+          <Demo />
+          <p className="welcome-caption">
+            <MousePointer2 size={15} aria-hidden />
+            Choose a list, switch views or open an album in this sample collection.
+          </p>
+          <HowItWorks />
+          <Features />
+          <section className="welcome-join">
+            <div>
+              <h2>Tonaris is invite-only.</h2>
+              <p>
+                {member
+                  ? "You’re signed in. Your collection is ready."
+                  : "Already invited? Open the link in your email to join."}
+              </p>
+            </div>
+            <Entry member={member} />
+          </section>
+        </main>
+        <footer className="welcome-inner">
+          <Wordmark />
+          <p>
+            Album details from MusicBrainz and the Cover Art Archive.
+            <br />
+            All sample albums are fictional.
+          </p>
+          <nav aria-label="Footer">
+            <a href="#how-it-works" className="min-[701px]:hidden">
+              How it works
+            </a>
+            <a href="#features" className="min-[701px]:hidden">
+              Features
+            </a>
+            <a href="/help">Help</a>
+            <a href="/terms">Terms</a>
+            <a href="/privacy">Privacy</a>
+          </nav>
+        </footer>
+      </div>
       <InstallBanner signedIn={member} />
     </div>
   );

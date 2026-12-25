@@ -1,118 +1,38 @@
-// Help's home (DS-122, the creator's pick 1A): what Help is for and a search field, then "New here?" with the first
-// two pages, then every section as a tile with its pages. Typing in the field opens Help's search with what was typed
-// (TON-314); before the page's scripts run, it's a plain form that opens /help/search.
-
 import type { HelpSlug } from "@/help/pages.gen";
-import type { HelpIcon } from "@/help/sections";
 import { Link } from "@tanstack/react-router";
-import {
-  BookOpen,
-  Search,
-  CirclePlus,
-  Clock,
-  Folder,
-  Keyboard,
-  LayoutGrid,
-  LifeBuoy,
-  RefreshCw,
-  Smartphone,
-  Sparkles,
-  Tag,
-  Trash2,
-  UserRound,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
-import { useId, useState } from "react";
+import { ArrowUpRight, Search } from "lucide-react";
+import { useId } from "react";
 
 import { cn } from "@tonaris/ui/lib/utils";
 
 import { HelpFrame, useOpenHelpSearch } from "./help-frame";
 import { Keys } from "./keys";
-import { helpPage, sectionsWithPages, sectionText, type HelpPage } from "./pages";
+import { helpPage, sectionsWithPages, sectionText } from "./pages";
+import { sectionIcons } from "./section-icons";
 
-export const sectionIcons: Record<HelpIcon, LucideIcon> = {
-  book: BookOpen,
-  add: CirclePlus,
-  folder: Folder,
-  grid: LayoutGrid,
-  tag: Tag,
-  users: Users,
-  trash: Trash2,
-  sparkles: Sparkles,
-  phone: Smartphone,
-  user: UserRound,
-  sync: RefreshCw,
-  keyboard: Keyboard,
-  buoy: LifeBuoy,
-};
-
-const eyebrow = "text-small font-medium tracking-[0.06em] text-fg-tertiary uppercase";
-const pageLink = "text-fg-secondary hover:text-fg-primary hover:underline underline-offset-3";
-
-/** The two pages for someone new, with what each gives them. */
-const newHere: { slug: HelpSlug; icon: LucideIcon; line: string }[] = [
+const guides = [
   {
     slug: "start-here/what-tonaris-is",
-    icon: BookOpen,
-    line: "Albums, lists, folders and Unsorted: the ideas everything else builds on.",
+    line: "A quick introduction to albums, lists and folders.",
+    image: "tide",
   },
   {
     slug: "start-here/your-first-ten-minutes",
-    icon: Clock,
-    line: "Make a list, add an album from a link, and play it where you listen.",
+    line: "Save your first album and open it where you listen.",
+    image: "suns",
   },
-];
-
-function Tile({
-  title,
-  color,
-  icon,
-  pages,
-}: {
-  title: string;
-  color: keyof typeof sectionText;
-  icon: HelpIcon;
-  pages: HelpPage[];
-}) {
-  const [all, setAll] = useState(false);
-  const Icon = sectionIcons[icon];
-  const shown = all ? pages : pages.slice(0, 3);
-  return (
-    <li className="flex flex-col gap-3 border-t border-subtle py-5">
-      <h3 className="flex items-center gap-3 text-title text-fg-primary">
-        <span className="flex size-8 items-center justify-center rounded-md bg-raised">
-          <Icon aria-hidden strokeWidth={1.5} className={cn("size-4", sectionText[color])} />
-        </span>
-        {title}
-      </h3>
-      <ul className="flex flex-col gap-1.5 text-base">
-        {shown.map((page) => (
-          <li key={page.slug}>
-            <Link to="/help/$" params={{ _splat: page.slug }} className={pageLink}>
-              {page.title}
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {pages.length > 3 && !all && (
-        <button
-          type="button"
-          className="mt-auto self-start rounded-sm text-small text-fg-tertiary focus-ring hover:text-fg-primary"
-          onClick={() => setAll(true)}
-        >
-          {pages.length - 3} more
-        </button>
-      )}
-    </li>
-  );
-}
+  {
+    slug: "share/ways-to-share",
+    line: "Send a list to a friend or build a collection together.",
+    image: "bloom",
+  },
+] as const satisfies readonly { slug: HelpSlug; line: string; image: string }[];
 
 function HomeSearch() {
   const openSearch = useOpenHelpSearch();
   const id = useId();
   return (
-    <search className="w-full max-w-xl">
+    <search className="w-full max-w-2xl">
       <form action="/help/search" method="get" className="relative">
         <label htmlFor={id} className="sr-only">
           Search Help
@@ -131,7 +51,7 @@ function HomeSearch() {
           placeholder="Search Help, such as “share a list”"
           value=""
           onChange={(event) => openSearch(event.target.value)}
-          className="h-13 w-full rounded-lg border border-subtle bg-raised pr-4 pl-12 text-[1rem] text-fg-primary focus-ring transition-colors duration-100 outline-none placeholder:text-fg-tertiary hover:border-strong md:pr-20"
+          className="h-12 w-full rounded-lg border border-subtle bg-panel pr-4 pl-12 text-[1rem] text-fg-primary focus-ring transition-colors duration-100 outline-none placeholder:text-fg-tertiary hover:border-strong md:pr-20"
         />
         <span
           aria-hidden
@@ -145,32 +65,27 @@ function HomeSearch() {
 }
 
 export function HelpHome() {
-  const sections = sectionsWithPages();
   return (
-    <HelpFrame contents={false}>
-      <div className="mx-auto flex max-w-[65rem] flex-col gap-14">
-        <section className="relative isolate flex flex-col items-start gap-4 overflow-hidden rounded-xl bg-panel p-6 md:p-12">
-          <img
-            alt=""
-            src="/art/bluehour-wide.webp"
-            className="absolute inset-0 -z-20 size-full object-cover opacity-60"
-          />
-          <div className="absolute inset-0 -z-10 bg-linear-to-r from-app via-app/85 to-app/30" />
-          <h1 className="font-display text-[clamp(2.5rem,5vw,4.5rem)] leading-none tracking-tight text-fg-primary">
+    <HelpFrame>
+      <div className="flex flex-col gap-12">
+        <section className="flex flex-col gap-3">
+          <h1 className="text-[clamp(2rem,4vw,3rem)] leading-tight font-semibold tracking-[-0.05em] text-fg-primary">
             Tonaris Help
           </h1>
-          <p className="max-w-lg text-lead text-fg-primary">
-            Short answers to how Tonaris works, from your first album to sharing a whole folder.
+          <p className="mb-3 text-lead text-fg-secondary">
+            Learn how to save, organize and share the albums you love.
           </p>
           <HomeSearch />
         </section>
-
-        <section aria-labelledby="new-here" className="flex flex-col gap-4">
-          <h2 id="new-here" className={eyebrow}>
+        <section aria-labelledby="new-here">
+          <h2
+            className="mb-5 text-[1.25rem] font-semibold tracking-tight text-fg-primary"
+            id="new-here"
+          >
             New here?
           </h2>
-          <ul className="grid gap-4 md:grid-cols-2">
-            {newHere.map(({ slug, icon: Icon, line }) => {
+          <ul className="grid gap-4 sm:grid-cols-3 md:max-lg:grid-cols-1">
+            {guides.map(({ slug, line, image }) => {
               const page = helpPage(slug);
               if (!page) return null;
               return (
@@ -178,36 +93,67 @@ export function HelpHome() {
                   <Link
                     to="/help/$"
                     params={{ _splat: slug }}
-                    className="flex h-full gap-4 border-t border-subtle py-5 focus-ring hover:bg-hover"
+                    className="group flex h-full flex-col overflow-hidden rounded-xl border border-subtle bg-panel focus-ring transition-colors hover:border-strong max-sm:flex-row md:max-lg:flex-row"
                   >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-solid">
-                      <Icon aria-hidden strokeWidth={1.5} className="size-5" />
-                    </span>
-                    <span className="flex flex-col gap-1">
-                      <span className="font-semibold text-fg-primary">{page.title}</span>
-                      <span className="text-base text-fg-secondary">{line}</span>
-                    </span>
+                    <div className="relative h-32 shrink-0 overflow-hidden max-sm:h-auto max-sm:w-[30%] md:max-lg:h-auto md:max-lg:w-[28%]">
+                      <img
+                        alt=""
+                        src={`/art/${image}-wide.webp`}
+                        className="absolute inset-0 size-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105"
+                      />
+                    </div>
+                    <div className="flex flex-1 flex-col gap-1.5 p-5 max-sm:p-4">
+                      <h3 className="flex items-start justify-between gap-2 leading-snug font-semibold tracking-tight text-fg-primary">
+                        {page.title}
+                        <ArrowUpRight
+                          aria-hidden
+                          className="mt-0.5 size-4 shrink-0 text-fg-tertiary group-hover:text-fg-primary"
+                        />
+                      </h3>
+                      <p className="text-[0.875rem] leading-relaxed text-fg-secondary">{line}</p>
+                    </div>
                   </Link>
                 </li>
               );
             })}
           </ul>
         </section>
-
-        <section aria-labelledby="topics" className="flex flex-col gap-4">
-          <h2 id="topics" className={eyebrow}>
+        <section aria-labelledby="topics">
+          <h2
+            className="mb-5 text-[1.25rem] font-semibold tracking-tight text-fg-primary"
+            id="topics"
+          >
             Browse by topic
           </h2>
-          <ul className="grid gap-4 gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
-            {sections.map(({ section, pages }) => (
-              <Tile
-                key={section.id}
-                title={section.title}
-                color={section.color}
-                icon={section.icon}
-                pages={pages}
-              />
-            ))}
+          <ul className="grid gap-x-8 gap-y-9 sm:grid-cols-2 md:max-lg:grid-cols-1 xl:grid-cols-3">
+            {sectionsWithPages().map(({ section, pages }) => {
+              const Icon = sectionIcons[section.icon];
+              return (
+                <li key={section.id} className="border-t border-subtle pt-5">
+                  <h3 className="mb-3 flex items-center gap-2.5 font-semibold tracking-tight text-fg-primary">
+                    <Icon
+                      aria-hidden
+                      strokeWidth={1.6}
+                      className={cn("size-[18px]", sectionText[section.color])}
+                    />
+                    {section.title}
+                  </h3>
+                  <ul className="flex flex-col gap-2 text-[0.875rem] leading-relaxed">
+                    {pages.map((page) => (
+                      <li key={page.slug}>
+                        <Link
+                          to="/help/$"
+                          params={{ _splat: page.slug }}
+                          className="rounded-sm text-fg-secondary underline-offset-4 focus-ring hover:text-fg-primary hover:underline"
+                        >
+                          {page.title}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              );
+            })}
           </ul>
         </section>
       </div>

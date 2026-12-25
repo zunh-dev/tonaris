@@ -286,10 +286,16 @@ test("choices are remembered per view and synced, and defaults apply where none 
   await expect(lists.getByRole("radio", { name: "Release type" })).toBeChecked();
   await settings.getByRole("link", { name: "Connections" }).click();
   await expect(page).toHaveURL("/settings/connections");
+  const direct = page
+    .getByRole("navigation", { name: "Sidebar" })
+    .getByRole("link", { name: "Settings" });
+  await expect(direct).toHaveAttribute("aria-current", "location");
   await expect(settings.getByRole("link", { name: "Connections" })).toHaveAttribute(
     "aria-current",
     "page",
   );
+  await direct.click();
+  await expect(page).toHaveURL("/settings/preferences");
 });
 
 test("the root sorts folders first, the tree follows it, and Created shows the dates", async ({

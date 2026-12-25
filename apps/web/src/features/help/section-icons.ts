@@ -1,0 +1,32 @@
+import type { HelpIcon } from "@/help/sections";
+import {
+  BookOpen,
+  CirclePlus,
+  Folder,
+  Keyboard,
+  LayoutGrid,
+  LifeBuoy,
+  RefreshCw,
+  Smartphone,
+  Sparkles,
+  Tag,
+  Trash2,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+export const sectionIcons: Record<HelpIcon, LucideIcon> = {
+  book: BookOpen,
+  add: CirclePlus,
+  folder: Folder,
+  grid: LayoutGrid,
+  tag: Tag,
+  users: Users,
+  trash: Trash2,
+  sparkles: Sparkles,
+  phone: Smartphone,
+  user: UserRound,
+  sync: RefreshCw,
+  keyboard: Keyboard,
+  buoy: LifeBuoy,
+};

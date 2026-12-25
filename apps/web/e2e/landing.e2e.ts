@@ -23,15 +23,17 @@ test("a signed-out visit to the root arrives at the landing page, rendered on th
   expect(html).toContain("Your albums,");
   expect(html).toContain("in one place.");
   expect(html).toContain("/art/bluehour-wide.webp");
-  expect(html).toContain("Explore demo");
+  expect(html).toContain("Field Notes");
+  expect(html).toContain("Rainy Sundays");
+  expect(html).not.toContain("?page=");
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  await expect(
-    page.getByRole("group", { name: "Choose an album" }).getByRole("button"),
-  ).toHaveCount(10);
+  await expect(page.getByRole("group", { name: "Sample albums" }).getByRole("button")).toHaveCount(
+    18,
+  );
   expect(await violations(page, "body")).toEqual([]);
 });
 
@@ -81,40 +83,56 @@ async function inTheApp(page: Page) {
   expect(new URL(page.url()).pathname).not.toMatch(/^\/(welcome|sign-in)/);
 }
 
-test("the public sample follows the selected album and switches between layouts", async ({
+test("the public collection shows one album in several lists and keeps layout choices local", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  const images: string[] = [];
+  page.on("request", (r) => {
+    if (r.resourceType() === "image") images.push(new URL(r.url()).pathname);
+  });
   await page.goto("/welcome");
-  await page.getByRole("button", { name: "Paper Suns" }).click();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("button", { name: "Saltwater Radio" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.getByRole("link", { name: "Explore demo", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Saltwater Radio" })).toBeVisible();
-  async function checkLayout(name: string) {
-    const button = page.getByRole("button", { name, exact: true });
-    await button.click();
-    await expect(button).toHaveAttribute("aria-pressed", "true");
-  }
-  await checkLayout("Grid");
-  await checkLayout("Rows");
-  await checkLayout("Gatefold");
-  await page.getByRole("button", { name: "Apple Music" }).click();
-  await expect(page.getByRole("status")).toContainText("fictional");
-  await page.getByRole("link", { name: "How it works" }).click();
-  await page.getByRole("button", { name: /^02.*Choose lists/ }).click();
-  await page.getByRole("button", { name: "On repeat" }).click();
-  await expect(page.getByRole("button", { name: "On repeat" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.goto("/welcome?page=features");
-  await page.getByRole("button", { name: "Sharing", exact: true }).first().click();
-  await expect(
-    page.getByRole("heading", { name: "Share one part of your collection." }),
-  ).toBeVisible();
+  const region = page.getByRole("region", { name: "Sample collection" });
+  const grid = region.getByRole("group", { name: "Sample albums" });
+  const field = grid.getByRole("button", { name: /Field Notes/ });
+  const box = await field.boundingBox();
+  await field.click();
+  const details = region.getByRole("region", { name: "Album details" });
+  await expect(details).toContainText("Spotify · Apple Music · Qobuz");
+  expect(await field.boundingBox()).toEqual(box);
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await field.click();
+  await details.getByRole("button", { name: "Ambient" }).click();
+  await expect(region.getByRole("heading", { name: "Ambient" })).toBeVisible();
+  await expect(field).toBeVisible();
+  await region.getByRole("button", { name: /Morning coffee/ }).click();
+  await expect(grid.getByRole("button")).toHaveCount(9);
+  await region.getByRole("button", { name: "Rows" }).click();
+  await region.getByRole("searchbox").fill("Saudade");
+  await expect(grid.getByRole("button")).toHaveCount(1);
+  await region.getByRole("searchbox").clear();
+  await region.getByRole("button", { name: "Gatefold" }).click();
+  await region.getByRole("button", { name: "Next album" }).click();
+  await expect(region.getByRole("heading", { name: "Saudade Avenue" })).toBeVisible();
+  await region.getByRole("button", { name: "Grid" }).click();
+  await expect(page).toHaveURL(/\/welcome$/);
+  expect(images.filter((p) => /^\/art\/\w+\.webp$/.test(p))).toEqual([]);
+  await page.getByRole("navigation", { name: "Main" }).getByText("How it works").click();
+  await expect(page).toHaveURL(/#how-it-works$/);
+  await expect(page.getByRole("heading", { name: /Paste a link/ })).toBeInViewport();
+});
+
+test("on a phone the sample list picker and album panel stay inside the page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/welcome");
+  await page.getByRole("combobox", { name: "Sample list" }).selectOption("Ambient");
+  await page.getByRole("button", { name: /Field Notes/ }).click();
+  await expect(page.getByRole("region", { name: "Album details" })).toBeVisible();
+  await page.getByRole("button", { name: "Close album details" }).click();
+  await expect(page.getByRole("group", { name: "Sample albums" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test.describe("signed in", () => {

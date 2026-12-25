@@ -1,6 +1,6 @@
 // The sidebar (DS-30, DS-31): the wordmark, which goes to Collection (TON-119), and a button to hide it, the account
 // menu, Search, which opens the search palette (DS-75), and Add album, which opens the capture dialog (DS-48), the
-// collection's tree with a "+" menu for new lists and folders at the top level, and the SyncIndicator in the footer.
+// collection's tree with a "+" menu for new lists and folders at the top level, and Settings and Activity in the footer.
 // Its right edge resizes it, by pointer or with the arrow keys, between 200 and 360 px. Collection takes a dragged
 // folder or list, to move it to the root (DS-49).
 
@@ -16,8 +16,8 @@ import { useDestination } from "@/features/collection/drag";
 import { SyncIndicator } from "@/features/sync/sync-indicator";
 import { ScreenSyncProvider } from "@/features/sync/sync-provider";
 import { useConnection } from "@/features/sync/sync-provider";
-import { Link } from "@tanstack/react-router";
-import { PanelLeftClose, Plus, Search } from "lucide-react";
+import { Link, useLocation } from "@tanstack/react-router";
+import { PanelLeftClose, Plus, Search, Settings } from "lucide-react";
 import { useRef } from "react";
 
 import type { Account, ContainerKind } from "@tonaris/domain";
@@ -49,6 +49,9 @@ export function Sidebar({
   onResize: (width: number) => void;
 }) {
   const { toggleSidebar, openSearch } = useShell();
+  const settings = useLocation({
+    select: (location) => location.pathname.startsWith("/settings/"),
+  });
   return (
     <nav
       aria-label="Sidebar"
@@ -99,6 +102,14 @@ export function Sidebar({
         </div>
       </ScrollArea>
       <div className="shrink-0 border-t border-subtle p-2">
+        <Link
+          to="/settings/preferences"
+          aria-current={settings ? "location" : undefined}
+          className="mb-0.5 flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium text-fg-secondary focus-ring-inset hover:bg-hover hover:text-fg-primary aria-[current]:bg-selected aria-[current]:text-fg-primary"
+        >
+          <Settings size={16} strokeWidth={1.5} aria-hidden />
+          Settings
+        </Link>
         {/* The collection on screen's writes, a share's while one is open (DRIFT-091). */}
         <ScreenSyncProvider>
           <SyncIndicator />

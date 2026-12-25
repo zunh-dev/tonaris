@@ -140,6 +140,9 @@
   /* The window keeps its width when a panel opens, the panorama does not. */
   font: normal clamp(38px, 4.5vw, 76px)/1.07 var(--font-display);
   letter-spacing: -0.05em;
+  /* Leave room for descenders below the ellipsis clipping box without moving the metadata. */
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -17,7 +17,7 @@ export function SignInCard({ children, home = false }: { children: ReactNode; ho
   if (home) {
     const album = albumById("bluehour");
     return (
-      <SamplePage art={0}>
+      <SamplePage>
         <div className="sign">
           <header className="mast">
             <Link to="/welcome" aria-label="Tonaris, what it is" className="word">

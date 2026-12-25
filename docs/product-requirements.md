@@ -786,7 +786,7 @@ Other users' collections are untouched, and their references to the deleted cont
 
 **FR-11.12 Provider separation.** App authentication and streaming-account connection are separate, and signing in never connects a streaming account. Spotify or Apple authorization may be added where an agreed feature needs it. It does not imply extra catalog permissions or lift provider restrictions.
 
-**FR-11.13 Settings inventory.** Required settings are display name, avatar color and About text (FR-11.16), sign-in email, passkeys (FR-11.1), viewing defaults, MCP connections (FR-10.3), data export (FR-08), and account deletion. The creator also has admission administration (FR-11.6).
+**FR-11.13 Settings inventory.** On desktop a Settings link above Activity opens Preferences. The account menu keeps the same shortcut. Required settings are display name, avatar color and About text (FR-11.16), sign-in email, passkeys (FR-11.1), viewing defaults, MCP connections (FR-10.3), data export (FR-08), and account deletion. The creator also has admission administration (FR-11.6).
 
 **FR-11.14 Terms of use and privacy notice.** Tonaris publishes terms of use and a privacy notice, public and always reachable: from the sign-in pages, shared pages, and the account menu. They name zunh.dev as who runs Tonaris, with the support address (decided 31 October 2026). As YouTube's Developer Policies require, the terms bind people to YouTube's Terms of Service, and the notice says Tonaris uses YouTube API Services and links Google's Privacy Policy. Joining says that continuing agrees to both, and the account records the version agreed to. A member who hasn't agreed to the current version, such as one who joined before, agrees on a one-time screen before reaching their collection, or signs out. YouTube's API is read only for members who agreed (TON-131).
 
@@ -916,7 +916,7 @@ Restoring or re-adding an album reuses its slot, even at capacity.
 
 ### FR-16 — Help
 
-**FR-16.1 Help pages.** Public pages at `/help` explain every workflow of the app to the people who use it, before and after they sign in (decided 21 November 2026, P-TON-58). They are organized by what people want to do, not by how the app is built; each page answers one question, answer first, in the app's own words and in plain English, and closes with related pages. The creator's admin pages are left out. Help is in English only.
+**FR-16.1 Help pages.** Public pages at `/help` explain every workflow of the app to the people who use it, before and after they sign in (decided 21 November 2026, P-TON-58). They are organized by what people want to do, not by how the app is built; each page answers one question, answer first, in the app's own words and in plain English, and closes with related pages. The creator's admin pages are left out. Help is in English only. Its home includes the same contents as articles, a search field and links to common tasks.
 
 **FR-16.2 Keys.** Every step that has a key names it beside the mouse action, as the reader's computer labels it, and a keyboard shortcuts page lists every key (the creator, 21 November 2026). Help itself works by keyboard alone.
 
@@ -926,7 +926,7 @@ Restoring or re-adding an album reuses its slot, even at capacity.
 
 **FR-16.5 Ways into Help.** Help is a link away wherever people start: the landing page, sign-in, shared pages, the account menu, ⌘K and the shortcut sheet (decided 21 November 2026, TON-315). Where people hesitate, and only there, "Learn more" opens the part of Help about what's in front of them. From inside the app, Help opens in a new tab, so nothing there is lost.
 
-**FR-16.6 Public demo.** Visitors can explore an invented collection from the welcome page without signing in. The demo has no account data, external album destinations or writes. A tour follows an album from a pasted link to opening a service. Membership still requires an invitation.
+**FR-16.6 Public demo.** Visitors can explore an invented collection from the welcome page without signing in. The demo has no account data, external album destinations or writes. The single welcome page opens with a populated, interactive view of folders, lists and albums. Visitors can switch layouts and inspect an album in place. Examples below show how to save, organize and open albums. Membership still requires an invitation.
 
 ## 6. Quality requirements
 
@@ -1150,6 +1150,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#639).** Show a browsable collection and examples together on the welcome page. Give Help a shared navigation column and a task index. Add direct access to Settings above Activity (FR-11.13).
 
 **25 December 2026 (#637).** Kept the List panel open on wide screens in Edit mode. Added missing details, list statistics and decade navigation (FR-04.4).
 

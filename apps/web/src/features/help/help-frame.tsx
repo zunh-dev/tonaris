@@ -62,7 +62,10 @@ function SearchButton({ onOpen }: { onOpen: () => void }) {
 
 function EntryLink() {
   const signedIn = useSignedIn();
-  const className = buttonVariants({ variant: "primary", className: "h-9 px-3.5 max-md:h-11" });
+  const className = buttonVariants({
+    variant: "primary",
+    className: "h-9 px-4 rounded-full max-md:h-11",
+  });
   return signedIn ? (
     <Link to="/" className={className}>
       Open Tonaris
@@ -103,15 +106,14 @@ function PhoneContents({ current }: { current?: string }) {
 export function HelpFrame({
   current,
   aside,
-  contents = true,
+
   children,
 }: {
   /** The page on view, which the contents mark and open to. */
   current?: string;
   /** What sits on the right on a wide screen: a page's On this page. */
   aside?: ReactNode;
-  /** Whether the contents show beside the page on a computer; the home lists them itself (the creator's pick 1A). */
-  contents?: boolean;
+
   children: ReactNode;
 }) {
   const [search, setSearch] = useState({ open: false, initial: "" });
@@ -141,32 +143,30 @@ export function HelpFrame({
           Skip to content
         </a>
         <header className="sticky top-0 z-10 border-b border-subtle bg-app/85 backdrop-blur-md print:hidden">
-          <div className="mx-auto flex h-14 max-w-[80rem] items-center gap-3 px-4 md:h-16 md:px-6">
+          <div className="mx-auto flex h-14 max-w-[88rem] items-center gap-3 px-4 md:h-16 md:px-6">
             <Link to="/welcome" aria-label="Tonaris, what it is" className="rounded-md focus-ring">
               <Wordmark />
             </Link>
             <span aria-hidden className="h-5 w-px bg-subtle" />
             <Link
               to="/help"
-              className="rounded-md text-brand font-medium text-fg-secondary focus-ring hover:text-fg-primary"
+              className="rounded-md text-body font-medium text-fg-secondary focus-ring hover:text-fg-primary"
             >
               Help
             </Link>
             <span className="flex-1" />
-            {contents && <SearchButton onOpen={() => openSearch()} />}
+            {current && <SearchButton onOpen={() => openSearch()} />}
             <PhoneContents current={current} />
             <span className="max-md:hidden">
               <EntryLink />
             </span>
           </div>
         </header>
-        <div className="mx-auto flex max-w-[80rem]">
-          {contents && (
-            <aside className="sticky top-16 hidden max-h-[calc(100dvh-4rem)] w-64 shrink-0 overflow-y-auto border-r border-subtle py-6 pr-3 pl-4 md:block print:hidden">
-              <HelpNav current={current} />
-            </aside>
-          )}
-          <div className="flex min-w-0 flex-1 gap-12 px-4 pt-8 pb-20 md:px-10 md:pt-10 xl:pr-6">
+        <div className="mx-auto flex max-w-[88rem]">
+          <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 overflow-y-auto border-r border-subtle py-6 pr-3 pl-4 md:block xl:w-[17rem] print:hidden">
+            <HelpNav key={current} current={current} />
+          </aside>
+          <div className="flex min-w-0 flex-1 gap-12 px-5 pt-9 pb-20 md:px-8 md:pt-12 xl:px-14 xl:pt-14">
             <main id={helpContentId} tabIndex={-1} className="min-w-0 flex-1 outline-none">
               {children}
             </main>
@@ -174,7 +174,7 @@ export function HelpFrame({
           </div>
         </div>
         <footer className="border-t border-subtle print:hidden">
-          <div className="mx-auto flex max-w-[80rem] flex-wrap items-center justify-between gap-4 px-4 py-6 text-small text-fg-tertiary md:px-6">
+          <div className="mx-auto flex max-w-[88rem] flex-wrap items-center justify-between gap-4 px-4 py-6 text-small text-fg-tertiary md:px-6">
             <Wordmark className="text-fg-secondary" />
             <p className="flex gap-3">
               <Link to="/terms" className="hover:text-fg-primary">

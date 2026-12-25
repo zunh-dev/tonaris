@@ -25,10 +25,10 @@ Help's pages SHALL be grouped in sections named for goals, such as Start here, A
 
 #### Scenario: The home
 - **WHEN** a visitor opens `/help`
-- **THEN** they see "Tonaris Help", "New here?" with What Tonaris is and Your first ten minutes, and a tile per section listing its pages
+- **THEN** they see "Tonaris Help", "New here?" with What Tonaris is and Your first ten minutes, and a searchable directory grouped by topic
 
 ### Requirement: Help's contents follow the page on view
-On a computer, Help's contents SHALL sit beside every page but the home, with the current section open and the current page marked; on a phone, a Contents button SHALL open them in a sheet that closes on a choice (DS-122). From 1280 px, a page with two or more sections SHALL show On this page, marking the section in view.
+On a computer, Help's contents SHALL sit beside every page including the home, with the current section open and the current page marked. On a phone, a Contents button SHALL open them in a sheet that closes on a choice (DS-122). From 1280 px, a page with two or more sections SHALL show On this page, marking the section in view.
 
 #### Scenario: On a phone
 - **WHEN** a visitor on a phone chooses Contents, then a page

@@ -325,7 +325,9 @@ test("the tree draws a guide line under each level above a row, and the account 
     { left: 21, top: -1, bottom: 0 },
   ]);
   // Hover on the folder and selection on the list both start beyond the last guide.
-  await item(page, /^Thrash\b/).hover();
+  const arrow = item(page, /^Thrash\b/).locator('[data-slot="row-chevron"]');
+  await arrow.hover();
+  await expect(arrow).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const guideGap = (name: RegExp) =>
     guides(name)
       .last()

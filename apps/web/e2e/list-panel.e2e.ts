@@ -11,7 +11,7 @@ test("a wide list keeps its place through review, decade jumps and album edits",
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, accounts.listPanel);
   await live(page);
-  const list = await created(page, "Shows");
+  const list = await created(page, "Origin");
   const concert = album("On stage", { isLive: true, originalYear: null, recordingYearStart: 1995 });
   const studio = Array.from({ length: 35 }, (_, i) =>
     album(`Studio ${i + 1}`, {
@@ -48,7 +48,7 @@ test("a wide list keeps its place through review, decade jumps and album edits",
   await review.getByRole("button", { name: "List", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Link 35" })).toBeVisible();
   await saved(page);
-  const grid = page.getByRole("grid", { name: "Shows" });
+  const grid = page.getByRole("grid", { name: "Origin" });
   const item = grid.getByText("On stage", { exact: true });
   const checkLayout = async (layout: "Grid" | "Rows") => {
     await page.getByRole("button", { name: layout, exact: true }).click();
@@ -64,6 +64,22 @@ test("a wide list keeps its place through review, decade jumps and album edits",
     await expect.poll(() => item.boundingBox()).toEqual(box);
   };
   await checkLayout("Grid");
+  const heading = page.locator(".panorama-name");
+  expect(
+    await heading.evaluate((node) => parseFloat(getComputedStyle(node).paddingBottom)),
+  ).toBeGreaterThan(0);
+  await item.click();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
+  const card = grid.getByRole("gridcell").filter({ hasText: "On stage" });
+  await expect(card).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(card).toHaveAttribute("data-open", "true");
+  await expect(card).toBeFocused();
+  await expect(card).toHaveCSS("outline-style", "solid");
+  await expect(card.locator('[data-slot="artwork"]')).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
   await checkLayout("Rows");
   const listName = panel.getByRole("textbox", { name: "Name", exact: true });
   await listName.fill("");
@@ -73,7 +89,7 @@ test("a wide list keeps its place through review, decade jumps and album edits",
   await expect(listName).toBeFocused();
   await expect(listName).toHaveAttribute("aria-invalid", "true");
   await listName.press("Escape");
-  await expect(listName).toHaveValue("Shows");
+  await expect(listName).toHaveValue("Origin");
   await panel.getByRole("button", { name: /Last opened.*On stage/ }).click();
   await page.getByRole("button", { name: "Previous album", exact: true }).click();
   await expect(page.getByRole("complementary", { name: "Album" })).toContainText("35 / 36");

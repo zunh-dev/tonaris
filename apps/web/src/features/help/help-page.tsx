@@ -56,17 +56,17 @@ function OnThisPage({ page }: { page: HelpPage }) {
   return (
     <nav
       aria-label="On this page"
-      className="sticky top-24 hidden w-52 shrink-0 self-start xl:block print:hidden"
+      className="sticky top-28 hidden w-48 shrink-0 self-start xl:block print:hidden"
     >
       <p className="mb-2 text-small font-medium text-fg-primary">On this page</p>
-      <ul className="flex flex-col gap-1.5 text-small">
+      <ul className="flex flex-col text-[0.8125rem] leading-relaxed">
         {sections.map((heading) => (
           <li key={heading.id}>
             <a
               href={`#${heading.id}`}
               aria-current={heading.id === inView ? "location" : undefined}
               className={cn(
-                "block border-l-2 py-0.5 pl-2.5 hover:text-fg-primary",
+                "block border-l-2 py-1.5 pl-4 hover:text-fg-primary",
                 heading.id === inView ? "border-accent-solid text-fg-primary" : "border-subtle",
               )}
             >
@@ -119,12 +119,12 @@ export function HelpPageView({
   const related = page.related.flatMap((slug) => helpPage(slug) ?? []);
   return (
     <HelpFrame current={page.slug} aside={<OnThisPage page={page} />}>
-      <article className="flex max-w-[42.5rem] flex-col gap-5 [&>p]:m-0">
-        <header className="flex flex-col gap-3">
+      <article className="mx-auto flex max-w-[42.5rem] flex-col gap-6 leading-[1.7] [&>p]:m-0">
+        <header className="flex flex-col gap-4 border-b border-subtle pb-7">
           <p className={cn("text-small font-medium", sectionText[section.color])}>
             {section.title}
           </p>
-          <h1 className="font-display text-[clamp(2rem,4vw,3.5rem)] leading-[1.06] tracking-tight text-fg-primary">
+          <h1 className="text-[clamp(2rem,3.5vw,3rem)] leading-[1.12] font-semibold tracking-[-0.05em] text-fg-primary">
             {page.title}
           </h1>
           <p className="text-lead text-fg-secondary">{page.summary}</p>
