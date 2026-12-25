@@ -65,6 +65,15 @@ test("a wide list keeps its place through review, decade jumps and album edits",
   };
   await checkLayout("Grid");
   await checkLayout("Rows");
+  const listName = panel.getByRole("textbox", { name: "Name", exact: true });
+  await listName.fill("");
+  await panel.getByRole("button", { name: /Last opened.*On stage/ }).click();
+  await expect(page.getByRole("complementary", { name: "Album" })).toBeVisible();
+  await page.getByRole("radio", { name: "View", exact: true }).click();
+  await expect(listName).toBeFocused();
+  await expect(listName).toHaveAttribute("aria-invalid", "true");
+  await listName.press("Escape");
+  await expect(listName).toHaveValue("Shows");
   await panel.getByRole("button", { name: /Last opened.*On stage/ }).click();
   await page.getByRole("button", { name: "Previous album", exact: true }).click();
   await expect(page.getByRole("complementary", { name: "Album" })).toContainText("35 / 36");

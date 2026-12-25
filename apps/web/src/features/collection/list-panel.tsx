@@ -13,7 +13,7 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { descriptionProblem, type Album, type Container } from "@tonaris/domain";
 import { parseLink } from "@tonaris/providers/links";
@@ -36,7 +36,7 @@ import { useCollectionData } from "./data";
 import { useDeleteContainer } from "./delete-containers";
 import { useDescriptionPanel } from "./description-panel";
 import { nameRefusal } from "./editing";
-import { useInlineDraft } from "./inline-draft";
+import { RevealDraft, useInlineDraft } from "./inline-draft";
 import { SidePanel } from "./inspector";
 import { useInspector } from "./inspector-state";
 import type { ListWorkspace } from "./list-dock";
@@ -239,7 +239,27 @@ export function ListPanel({
 }) {
   const { list, albums, jump } = dock;
   const { linksByAlbum } = useCollectionData();
-  const { albumId, open } = useInspector();
+  const { albumId, open, close } = useInspector();
+  const { containerId, close: closeDescription } = useDescriptionPanel();
+  // Hidden editors keep their drafts. Reveal a refused one before returning focus to it.
+  const refused = useRef<HTMLElement | null>(null);
+  const reveal = useCallback(
+    (field: HTMLElement) => {
+      if (!albumId && !containerId) {
+        field.focus();
+        return;
+      }
+      refused.current = field;
+      if (albumId) close();
+      if (containerId) closeDescription();
+    },
+    [albumId, containerId, close, closeDescription],
+  );
+  useLayoutEffect(() => {
+    if (albumId || containerId) return;
+    refused.current?.focus();
+    refused.current = null;
+  }, [albumId, containerId]);
   const { startShare } = useCollectionDialogs();
   const place = useCollectionPlace();
   const isShareTop = useIsShareTop();
@@ -322,54 +342,56 @@ export function ListPanel({
       closing={false}
       actions={actions}
     >
-      <div className="min-h-0 flex-1 overflow-y-auto p-4" key={gap ?? "list"}>
-        {gap ? (
-          <>
-            <SegmentedControl
-              aria-label="Missing details"
-              value={gap}
-              onValueChange={setGap}
-              options={gaps.map((k) => ({
-                value: k,
-                label: `${gapLabels[k]} ${missing[k].length}`,
-              }))}
-            />
-            <h2 className="my-3 font-medium">
-              Missing {gap === "artwork" ? "artwork" : "service links"}
-            </h2>
-            <Review key={gap} albums={missing[gap]} gap={gap} offline={offline} open={show} />
-          </>
-        ) : (
-          <div className="flex min-h-full flex-col gap-3">
-            <ListFields list={list} offline={offline} nameRef={nameRef} />
-            <ListHeader dock={dock} />
-            {available.length > 0 && (
-              <section className="border-t border-subtle pt-2">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <h2 className="font-medium">Missing details</h2>
-                  <Button variant="ghost" size="sm" onClick={() => setGap(available[0])}>
-                    Review <ChevronRight aria-hidden />
-                  </Button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {available.map((k) => (
-                    <Button key={k} className="text-small" onClick={() => setGap(k)}>
-                      {k === "artwork" ? <Image aria-hidden /> : <Link2 aria-hidden />}
-                      {gapLabels[k]} <span className="tabular-nums">{missing[k].length}</span>
+      <RevealDraft value={reveal}>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4" key={gap ?? "list"}>
+          {gap ? (
+            <>
+              <SegmentedControl
+                aria-label="Missing details"
+                value={gap}
+                onValueChange={setGap}
+                options={gaps.map((k) => ({
+                  value: k,
+                  label: `${gapLabels[k]} ${missing[k].length}`,
+                }))}
+              />
+              <h2 className="my-3 font-medium">
+                Missing {gap === "artwork" ? "artwork" : "service links"}
+              </h2>
+              <Review key={gap} albums={missing[gap]} gap={gap} offline={offline} open={show} />
+            </>
+          ) : (
+            <div className="flex min-h-full flex-col gap-3">
+              <ListFields list={list} offline={offline} nameRef={nameRef} />
+              <ListHeader dock={dock} />
+              {available.length > 0 && (
+                <section className="border-t border-subtle pt-2">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <h2 className="font-medium">Missing details</h2>
+                    <Button variant="ghost" size="sm" onClick={() => setGap(available[0])}>
+                      Review <ChevronRight aria-hidden />
                     </Button>
-                  ))}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {available.map((k) => (
+                      <Button key={k} className="text-small" onClick={() => setGap(k)}>
+                        {k === "artwork" ? <Image aria-hidden /> : <Link2 aria-hidden />}
+                        {gapLabels[k]} <span className="tabular-nums">{missing[k].length}</span>
+                      </Button>
+                    ))}
+                  </div>
+                </section>
+              )}
+              <ListStats summary={summary} jump={(id) => jump(id, true)} />
+              {last && (
+                <div className="mt-auto border-t border-subtle pt-3">
+                  <AlbumShortcut album={last} open={() => show(last.id)} last />
                 </div>
-              </section>
-            )}
-            <ListStats summary={summary} jump={(id) => jump(id, true)} />
-            {last && (
-              <div className="mt-auto border-t border-subtle pt-3">
-                <AlbumShortcut album={last} open={() => show(last.id)} last />
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+              )}
+            </div>
+          )}
+        </div>
+      </RevealDraft>
     </SidePanel>
   );
 }

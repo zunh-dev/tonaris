@@ -4,6 +4,8 @@
 // brings its own check and save; this holds the draft, the refusal and the registration with Editing mode.
 
 import {
+  createContext,
+  useContext,
   useCallback,
   useEffect,
   useRef,
@@ -16,6 +18,9 @@ import { useCollectionMode } from "./collection-mode";
 
 /** An input or a textarea; its handlers take either, so one draft serves a field that is one or the other. */
 type TextField = HTMLInputElement | HTMLTextAreaElement;
+
+/** A panel behind another editor can reveal the field that blocked leaving Edit. */
+export const RevealDraft = createContext<((field: TextField) => void) | undefined>(undefined);
 
 /** What a key does to a draft: commit it, discard it, or nothing, leaving the key to the field and the page. */
 export function draftKeyAction(
@@ -65,6 +70,7 @@ export function useInlineDraft<Field extends TextField>({
   onClose?: () => void;
 }) {
   const { registerEditor } = useCollectionMode();
+  const reveal = useContext(RevealDraft);
   const field = useRef<Field>(null);
   const [draft, setDraftState] = useState<string | undefined>(
     onClose === undefined ? undefined : value,
@@ -112,10 +118,13 @@ export function useInlineDraft<Field extends TextField>({
     if (!open || !register) return undefined;
     return registerEditor(() => {
       const done = commit();
-      if (!done) field.current?.focus();
+      if (!done && field.current) {
+        if (reveal) reveal(field.current);
+        else field.current.focus();
+      }
       return done;
     });
-  }, [open, register, registerEditor, commit]);
+  }, [open, register, registerEditor, commit, reveal]);
 
   return {
     /** What the field shows: the draft, or the saved value. */
