@@ -331,7 +331,9 @@ function AlbumCard({
           raised
           className={cn(
             "w-full rounded-md",
-            open && "outline-2 outline-offset-3 outline-accent-solid outline-solid",
+            // The keyboard focus ring already outlines the whole card when returning from the inspector.
+            open &&
+              "outline-2 outline-offset-3 outline-accent-solid outline-solid group-focus-visible/card:outline-none",
           )}
           letterClassName="text-display"
         />
