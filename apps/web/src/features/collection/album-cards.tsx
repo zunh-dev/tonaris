@@ -5,9 +5,9 @@
 // header on a row of its own, the one in view sticking at the top (DS-43). A click or Enter opens a card's album in the
 // inspector (DS-46).
 //
-// TON-167: the open album's card has an accent ring around its cover and its title on an accent highlight; a hovering
+// TON-167: the open album's card has an accent ring around its cover and its title in the accent; a hovering
 // pointer raises a surface behind a card, which takes no clicks, so the service links still open their service; and
-// a cover names a release that isn't a plain studio album (`ReleaseLabel`).
+// a caption names a release that isn't a plain studio album (`ReleaseLabel`).
 //
 // TON-280: the title takes up to two lines, and the artist two under a one-line title; cut words show whole in a
 // tooltip. The year and the links that fit whole share a line, then "+N" opens the chooser for the rest. Each row is
@@ -293,10 +293,14 @@ function AlbumCard({
   const label = releaseLabel(album);
   const links = linksByAlbum.get(album.id);
   const services = ordered(links, useServiceOrder()).map((link) => link.service);
-  const shown =
-    services.length === 0
-      ? 0
-      : linksThatFit(services, yearWidth(album, true, type, measureText), width, type, measureText);
+  const lead = yearWidth(album, services.length > 0, type, measureText);
+  const labelWidth = label
+    ? Math.min(width * 0.45, measureText(label.toUpperCase(), type.smallStrong) + 16)
+    : 0;
+  // Prioritize a direct service link over keeping a release label beside the year on narrow cards.
+  const withLabel = linksThatFit(services, lead + labelWidth, width, type, measureText);
+  const labelByArtist = !!label && services.length > 0 && withLabel === 0;
+  const shown = labelByArtist ? linksThatFit(services, lead, width, type, measureText) : withLabel;
   return (
     <div
       ref={cardRef}
@@ -331,7 +335,6 @@ function AlbumCard({
           )}
           letterClassName="text-display"
         />
-        <ReleaseLabel label={label} />
         {status && (
           // Beside the checkbox, when there is one, which takes the corner (TON-234).
           <span
@@ -348,28 +351,23 @@ function AlbumCard({
         slot="card-title"
         text={album.title}
         lines={lines.title}
-        // The open album's title on the accent, line by line, its text in line with the other cards'. A shadow, not
-        // padding pulled back by a margin, reaches 6 px past each line's ends: Safari doesn't repeat a margin on a
-        // second line (TON-286). The title's own padding keeps its line clamp from cutting the shadow off.
-        className={cn("mt-1 font-medium text-fg-primary", open && "-mx-1.5 px-1.5")}
-      >
-        {open ? (
-          <span className="rounded-sm bg-accent-fill box-decoration-clone text-fg-on-accent shadow-[-6px_0_var(--accent-fill),6px_0_var(--accent-fill)]">
-            {album.title}
-          </span>
-        ) : undefined}
-      </CardWords>
-      <CardWords
-        slot="card-artist"
-        text={album.artistCredit}
-        lines={lines.artist}
-        className="text-small text-fg-secondary"
+        className={cn("mt-1 font-medium", open ? "text-accent-solid" : "text-fg-primary")}
       />
+      <span className="flex min-w-0">
+        <CardWords
+          slot="card-artist"
+          text={album.artistCredit}
+          lines={lines.artist}
+          className="min-w-0 text-small text-fg-secondary"
+        />
+        {labelByArtist && <ReleaseLabel label={label} />}
+      </span>
       {/* Right after the artist, the year, then the links that fit whole (TON-284). */}
       <span data-slot="card-foot" className="flex min-w-0 text-small text-fg-tertiary">
         <span className="shrink-0">
           <ChronologyYear album={album} />
         </span>
+        {!labelByArtist && <ReleaseLabel label={label} />}
         <ReleaseLabelText label={label} />
         {services.length > 0 && (
           <>
@@ -393,7 +391,7 @@ function AlbumCard({
           onSelect={onSelect}
           variant="card"
           className={cn(
-            // The top-right corner: the top-left holds the release label (TON-234).
+            // Keep the checkbox clear of the caption.
             "absolute top-2 right-2",
             // Only on the card's hover or focus until albums are selected (TON-232).
             !anySelected &&

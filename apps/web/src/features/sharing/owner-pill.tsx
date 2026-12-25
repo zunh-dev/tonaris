@@ -61,6 +61,7 @@ export function OwnerPill({
         render={
           <button
             type="button"
+            data-slot="owner-pill"
             // The same words it shows; the avatar is the letter only.
             aria-label={`${prefix} · Shared by ${ownerLabel(displayName)}`}
             className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-subtle px-2.5 text-small text-fg-secondary focus-ring outline-none hover:bg-hover"

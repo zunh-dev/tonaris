@@ -15,9 +15,14 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@tonaris/ui/components/button";
 
+import publicStyles from "@/features/landing/public.css?url";
+
 export const Route = createFileRoute("/account-deleted")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Account deleted · Tonaris" }] }),
+  head: () => ({
+    links: [{ rel: "stylesheet", href: publicStyles }],
+    meta: [{ title: "Account deleted · Tonaris" }],
+  }),
   component: AccountDeleted,
 });
 

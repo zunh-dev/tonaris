@@ -8,6 +8,7 @@
 import { ariaShortcut } from "@/common/shortcuts";
 import { emptyForm } from "@/features/collection/album-form";
 import { useCollectionDialogs } from "@/features/collection/collection-dialogs";
+import { useCollectionData } from "@/features/collection/data";
 import { ListField } from "@/features/collection/list-field";
 import { useCollectionPlace } from "@/features/collection/place";
 import { LearnMore } from "@/features/help/links";
@@ -60,6 +61,8 @@ function CaptureForm({
   const { startNewAlbum } = useCollectionDialogs();
   const [text, setText] = useState(initialText);
   const [listId, setListId] = useState(initialList);
+  const { tree } = useCollectionData();
+  const destination = listId ? tree.byId.get(listId)?.name : undefined;
   const [problem, setProblem] = useState<string>();
   const linksRef = useRef<HTMLTextAreaElement>(null);
   const inShare = useCollectionPlace().kind === "share";
@@ -192,7 +195,7 @@ function CaptureForm({
 
           <ListField listId={listId} onChange={setListId} />
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
               type="button"
               variant="ghost"
@@ -203,7 +206,7 @@ function CaptureForm({
             >
               Enter manually
             </Button>
-            <div className="flex gap-2">
+            <div className="ml-auto flex max-w-full gap-2">
               <Button type="button" onClick={() => ui?.closeDialog()}>
                 Cancel
               </Button>
@@ -212,9 +215,15 @@ function CaptureForm({
                 variant="primary"
                 aria-keyshortcuts={ariaShortcut("Meta+Enter")}
               >
-                {read
-                  ? `Add ${selected.size === 1 ? "1 album" : `${selected.size} albums`}`
-                  : "Add"}
+                {read ? (
+                  `Add ${selected.size === 1 ? "1 album" : `${selected.size} albums`}`
+                ) : destination ? (
+                  <span className="max-w-[min(13rem,42vw)] truncate" title={destination}>
+                    Add to {destination}
+                  </span>
+                ) : (
+                  "Add"
+                )}
               </Button>
             </div>
           </div>

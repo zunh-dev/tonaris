@@ -14,9 +14,12 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@tonaris/ui/components/button";
 
+import publicStyles from "@/features/landing/public.css?url";
+
 export const Route = createFileRoute("/recover/$token")({
   ssr: false,
   head: () => ({
+    links: [{ rel: "stylesheet", href: publicStyles }],
     meta: [
       { title: "Confirm your new sign-in email · Tonaris" },
       { name: "robots", content: "noindex" },

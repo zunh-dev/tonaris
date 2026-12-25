@@ -124,7 +124,9 @@ export function HelpPageView({
           <p className={cn("text-small font-medium", sectionText[section.color])}>
             {section.title}
           </p>
-          <h1 className="text-display text-balance text-fg-primary">{page.title}</h1>
+          <h1 className="font-display text-[clamp(2rem,4vw,3.5rem)] leading-[1.06] tracking-tight text-fg-primary">
+            {page.title}
+          </h1>
           <p className="text-lead text-fg-secondary">{page.summary}</p>
           {page.device === "computer" && (
             <p className="mt-1 inline-flex items-center gap-1.5 self-start rounded-full border border-subtle px-2.5 py-0.5 text-small text-fg-secondary">

@@ -1,0 +1,660 @@
+/* DS-19, DS-40. Artwork is the color source. Keep chrome on opaque surfaces over bright covers. */
+
+/* Workspace chrome adjustments (#630): sidebar branch selection, dialog footers, inspector fields. */
+.tree-entry::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 var(--level-inset, 0);
+  border-radius: var(--radius-md);
+  z-index: -1;
+  transition: background 100ms var(--ease-enter);
+}
+.tree-entry:hover::before {
+  background: var(--bg-hover);
+}
+.tree-entry[aria-selected="true"]::before {
+  background: var(--bg-selected);
+}
+[data-slot="dialog-footer"] [data-slot="button"]:is([data-size="md"], [data-size="lg"]) {
+  height: var(--control-height);
+  padding-inline: 1rem;
+}
+.artwork-editor {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+}
+.artwork-editor :is(input, div) {
+  min-width: 0;
+}
+.album-section :is(button, a)[aria-expanded] {
+  padding-inline: 12px;
+}
+/* Panorama list/folder header and personal header editor. */
+.panorama {
+  flex: none;
+  container-type: inline-size;
+}
+.panorama-top {
+  overflow: clip;
+  isolation: isolate;
+  position: relative;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.panorama-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: 82%;
+  object-fit: cover;
+  z-index: -1;
+  mask-image: linear-gradient(to right, transparent 0%, var(--bg-app) 70%);
+  opacity: 0.84;
+}
+.panorama-top:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, var(--bg-app), transparent 90%),
+    linear-gradient(to bottom, var(--bg-on-artwork), transparent 75%);
+}
+.panorama-top [data-page-chrome] {
+  border: 0;
+  min-height: 44px;
+  height: auto;
+  padding-block: 6px;
+  flex-wrap: wrap;
+}
+.panorama-top [data-page-chrome] > div:last-child {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.panorama-top [data-page-chrome] nav li:last-child > span:last-child {
+  display: none;
+}
+.panorama-top [data-page-chrome] nav ol {
+  color: var(--fg-primary);
+}
+.panorama-top [data-slot="button"]:not([aria-pressed="true"]),
+.panorama-top [data-slot="owner-pill"] {
+  background-color: var(--bg-on-artwork);
+  color: var(--fg-on-artwork);
+  backdrop-filter: blur(12px);
+}
+.panorama-top [data-slot="button"]:hover,
+.panorama-top [data-slot="owner-pill"]:hover {
+  background-color: var(--bg-hover);
+  color: var(--fg-primary);
+}
+.panorama-heading {
+  padding: 4px 24px 18px;
+  display: flex;
+  align-items: end;
+  gap: 16px;
+  justify-content: space-between;
+}
+.panorama-name {
+  font: normal clamp(38px, 6cqw, 76px)/1.07 var(--font-display);
+  letter-spacing: -0.05em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-on-artwork);
+  text-shadow: 0 1px 8px var(--shadow-color);
+}
+.panorama-info {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  gap: 12px;
+  color: var(--fg-on-artwork);
+  font-variant-numeric: tabular-nums;
+}
+.panorama-info span:before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  background: currentColor;
+  opacity: 0.5;
+  width: 22px;
+  height: 1px;
+  margin-right: 12px;
+}
+.panorama-toolbar,
+.layout-buttons,
+.layout-buttons button,
+.gatefold-tools {
+  display: flex;
+  align-items: center;
+}
+.panorama-toolbar {
+  gap: 12px;
+  padding: 8px 20px;
+}
+.layout-buttons {
+  margin-left: auto;
+  gap: 2px;
+  background: var(--bg-panel);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 3px;
+}
+.layout-buttons button {
+  border-radius: var(--radius-md);
+  padding: 0 10px;
+  height: 30px;
+  gap: 6px;
+  color: var(--fg-secondary);
+}
+.layout-buttons button[aria-pressed="true"],
+.layout-buttons button:hover,
+.gatefold-tools button[aria-pressed="true"],
+.header-editor [aria-pressed="true"] {
+  color: var(--fg-primary);
+  background: var(--bg-selected);
+}
+.header-editor {
+  padding: 12px 20px;
+  display: grid;
+  gap: 10px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-subtle);
+  max-height: 36dvh;
+  overflow: auto;
+}
+.header-editor button:has(img)[aria-pressed="true"] {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.panorama :focus-visible,
+.gatefold :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+/* Gatefold Spotlight stage and album selector. */
+.gatefold {
+  isolation: isolate;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 24px 18px;
+  gap: 12px;
+  background: var(--bg-app);
+}
+.gatefold-tools {
+  gap: 6px;
+  color: var(--fg-secondary);
+  flex-wrap: wrap;
+}
+.gatefold-index {
+  position: absolute;
+  inset: 44px auto auto 18px;
+  background: var(--bg-raised);
+  color: var(--fg-primary);
+  z-index: 2;
+  padding: 8px;
+  box-shadow: var(--shadow-floating);
+  border-radius: var(--radius-lg);
+  width: min(28rem, 90%);
+  max-height: 75%;
+  overflow-y: auto;
+}
+.gatefold-index button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  border-radius: var(--radius-md);
+  padding: 6px 10px;
+}
+.gatefold-index button:hover {
+  background: var(--bg-hover);
+}
+.gatefold-index input,
+.header-editor input[type="search"] {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+}
+.gatefold-index input {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* In Spotlight the full-size jacket is the only hero. The user's panorama remains intact for the other layouts. */
+.panorama:has(~ .gatefold) .panorama-top {
+  background: var(--bg-app);
+}
+.panorama:has(~ .gatefold)
+  .panorama-top
+  :is(.panorama-art, .panorama-heading, [data-slot="cover-wash"]),
+.panorama:has(~ .gatefold) .panorama-top::after {
+  display: none;
+}
+.panorama:has(~ .gatefold) .panorama-top [data-page-chrome] h1 {
+  position: static;
+  clip-path: none;
+  width: auto;
+  height: auto;
+  font-weight: 600;
+}
+.panorama:has(~ .gatefold) .panorama-top nav li:last-child > span:last-child {
+  display: inline;
+}
+.panorama:has(~ .gatefold) .panorama-toolbar {
+  border: 0;
+}
+@media (min-width: 768px) {
+  main > .gatefold {
+    container-type: size;
+    min-height: 320px;
+  }
+}
+@media (max-width: 767px) {
+  main > .gatefold {
+    min-height: calc(100svh - 120px);
+    overflow: visible;
+    flex: none;
+  }
+}
+.gatefold:has(.spotlight-zoom[open]) .spotlight-art {
+  transform: none;
+}
+.spotlight-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, transparent, var(--bg-app) 37%, transparent 93%);
+}
+.spotlight-light img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(70px) saturate(1.3);
+  opacity: 0.48;
+  scale: 1.2;
+}
+.spotlight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  margin: auto;
+  width: min(100%, 900px);
+  touch-action: pan-y;
+}
+.spotlight-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 6cqw, 76px);
+  width: 100%;
+}
+.spotlight-stage .advance {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--border-artwork);
+  background: var(--bg-field);
+  color: var(--fg-primary);
+}
+.spotlight-stage .advance:hover {
+  background: var(--bg-hover);
+}
+.spotlight-art {
+  position: relative;
+  display: block;
+  width: min(52cqw, 44dvh, 560px);
+  aspect-ratio: 1;
+  border-radius: var(--radius-md);
+  box-shadow: 0 18px 48px var(--shadow-color);
+}
+main > .gatefold .spotlight-art {
+  width: min(calc(100cqw - 112px), max(190px, calc(100cqh - 330px)), 540px);
+}
+.spotlight-art:after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at var(--glint, 40% 15%),
+    var(--border-artwork),
+    transparent 62%
+  );
+  border-radius: inherit;
+}
+.spotlight-art [data-slot="artwork"] {
+  border-radius: inherit;
+}
+.spotlight-copy {
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: min(100%, 740px);
+}
+.spotlight-copy h2 {
+  font: 400 clamp(29px, 4.6cqw, 48px)/1.07 var(--font-display);
+  letter-spacing: -0.043em;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-bottom: 8px;
+  color: var(--fg-primary);
+}
+.spotlight-type {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--fg-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.spotlight-type strong {
+  color: var(--fg-primary);
+  font-weight: 550;
+}
+.spotlight-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.spotlight-actions :is(a, button) {
+  min-height: var(--control-height);
+  border-radius: var(--radius-lg);
+}
+.spotlight-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  color: var(--fg-primary);
+  background: var(--bg-raised);
+  font-weight: 550;
+}
+.spotlight-actions a:first-child {
+  background: var(--accent-fill);
+  color: var(--fg-on-accent);
+}
+.spotlight-actions a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.spotlight-zoom {
+  margin: auto;
+  background: none;
+  color: var(--fg-primary);
+  max-width: 96vw;
+  max-height: 96dvh;
+}
+.spotlight-zoom::backdrop {
+  background: var(--bg-on-artwork);
+  backdrop-filter: blur(18px);
+}
+.spotlight-zoom button {
+  display: block;
+  width: min(90vw, 88dvh);
+}
+.spotlight-zoom svg {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  background: var(--bg-app);
+  border-radius: 50%;
+  padding: 5px;
+  width: 32px;
+  height: 32px;
+  z-index: 1;
+}
+.sleeve-selector {
+  margin: 10px auto 0;
+  width: min(100%, 780px);
+  position: relative;
+}
+.sleeve-preview {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--fg-primary);
+  padding: 5px 10px;
+  white-space: nowrap;
+  max-width: 94%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: var(--shadow-floating);
+  pointer-events: none;
+}
+.sleeves {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 0.58cqw, 9px);
+  padding: 5px;
+  --sleeve-size: clamp(44px, 7cqw, 70px);
+  touch-action: pan-y;
+}
+.sleeves button {
+  flex: 0 1 var(--sleeve-size);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  display: grid;
+  grid-template-rows: var(--sleeve-size) 20px;
+  gap: 8px;
+  container-type: inline-size;
+  user-select: none;
+}
+.sleeve-art {
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+  place-content: center;
+  overflow: hidden;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  filter: saturate(0.8) brightness(0.78);
+}
+.sleeves button:is([aria-current="true"], :hover, :focus-visible) {
+  flex-shrink: 0;
+}
+.sleeves button:is([aria-current="true"], :hover, :focus-visible) .sleeve-art {
+  filter: none;
+  translate: 0 -3px;
+}
+.sleeves button[aria-current="true"] .sleeve-art {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 3px;
+}
+.sleeves .sleeve {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+.sleeves img {
+  -webkit-user-drag: none;
+}
+.sleeves button[aria-current="true"] {
+  margin-inline: 4px;
+}
+.sleeves button[data-marked="true"] .sleeve-date {
+  font-weight: 750;
+  text-decoration: underline;
+}
+@container (max-width:850px) {
+  .panorama [data-action-caption] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .panorama [data-slot="button"]:has([data-action-caption]) {
+    width: 32px;
+    padding: 0;
+  }
+}
+@container (max-width:560px) {
+  .panorama-top [data-page-chrome] {
+    padding-inline: 12px;
+  }
+  .panorama-heading {
+    padding-inline: 14px;
+  }
+}
+.panorama:has(~ .gatefold) .panorama-toolbar {
+  background: var(--bg-app);
+}
+
+.sleeve-date {
+  color: var(--fg-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.sleeves button[aria-current="true"] .sleeve-date {
+  color: var(--fg-primary);
+  font-weight: 600;
+}
+@container (max-width:34px) {
+  .sleeve-date {
+    visibility: hidden;
+  }
+}
+@media (pointer: coarse) {
+  .spotlight-actions :is(a, button),
+  .gatefold-tools button {
+    min-height: 44px;
+  }
+}
+.gatefold input[type="range"],
+.header-editor input[type="range"] {
+  accent-color: var(--accent-solid);
+  width: 100%;
+}
+@media (min-width: 768px) {
+  .panorama-top [data-page-chrome] h1 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+}
+@media (max-width: 767px) {
+  .panorama-heading {
+    padding: 10px 16px;
+  }
+  .panorama-name {
+    display: none;
+  }
+  .panorama-info {
+    margin: 0;
+  }
+  .panorama-toolbar {
+    padding: 6px 12px;
+  }
+  .panorama-top [data-page-chrome] {
+    flex-wrap: nowrap;
+  }
+  .gatefold {
+    padding: 0 12px 20px;
+  }
+  .layout-buttons button {
+    height: 38px;
+    min-width: 40px;
+    justify-content: center;
+  }
+}
+@container (max-width:560px) {
+  .layout-buttons button span {
+    display: none;
+  }
+  .spotlight-stage {
+    gap: 10px;
+  }
+  .spotlight-copy h2 {
+    font-size: 30px;
+  }
+  .spotlight-stage .advance {
+    width: 40px;
+    height: 40px;
+  }
+  .sleeves {
+    gap: 2px;
+  }
+}
+@media (max-height: 650px) {
+  .panorama-heading {
+    padding-block: 3px 7px;
+  }
+  .panorama-info {
+    display: none;
+  }
+  .panorama-name {
+    font-size: 28px;
+  }
+  .spotlight-art {
+    max-width: 38dvh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spotlight-art {
+    transform: var(--tilt, none);
+    transition: transform 240ms var(--ease-enter);
+  }
+  .sleeve-art {
+    transition:
+      filter 140ms,
+      translate 140ms;
+  }
+  .spotlight-copy h2,
+  .spotlight-art > [data-slot="artwork"],
+  .spotlight-light img {
+    animation: spotlight-arrive 220ms var(--ease-enter);
+  }
+  .sleeves button {
+    transition:
+      opacity 140ms,
+      flex-shrink 200ms var(--ease-enter);
+  }
+  .panorama-art {
+    animation: spotlight-arrive 180ms var(--ease-enter);
+  }
+}
+@media (min-width: 768px) {
+  body:has(main > .gatefold) .panel-jacket {
+    display: none;
+  }
+}
+@keyframes spotlight-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

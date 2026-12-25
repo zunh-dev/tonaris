@@ -406,7 +406,7 @@ function remake(
       const { viewKey, ...attempted } = mutation.args;
       if (viewGone(viewKey)) return "gone";
       const saved = views.get(viewKey);
-      const current = saved ?? unsetView(viewKey);
+      const current = { ...unsetView(viewKey), ...saved };
       const changes = diffFields(viewPrefsFields, current, attempted)?.args;
       if (!changes) return "unchanged";
       const target = { ...current, ...changes };
@@ -424,7 +424,11 @@ function remake(
     case "defaults.set": {
       const current = defaults.get(defaultsKey);
       if (!current) return "gone";
-      const changes = diffFields(viewDefaultsFields, current, mutation.args)?.args;
+      const changes = diffFields(
+        viewDefaultsFields,
+        { gatefold: false, ...current },
+        mutation.args,
+      )?.args;
       if (!changes) return "unchanged";
       Object.assign(planned.defaultsUpdate, changes);
       return planned.needs("defaults.update");

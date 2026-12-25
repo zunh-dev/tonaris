@@ -39,7 +39,7 @@ async function live(page: Page): Promise<void> {
 
 /** The account's data as the API has it. */
 async function saved(page: Page) {
-  const response = await page.request.get(`${apiUrl}/v1/sync/bootstrap`);
+  const response = await page.request.get(`${apiUrl}/v1/sync/full/bootstrap`);
   expect(response.status()).toBe(200);
   return bootstrapSchema.parse(await response.json());
 }
@@ -52,7 +52,7 @@ const stateOf = (page: Page, mutationId: string) =>
 function countStreams(context: BrowserContext) {
   let opened = 0;
   context.on("request", (request) => {
-    if (request.url().includes("/v1/sync/stream")) opened += 1;
+    if (request.url().includes("/v1/sync/full/stream")) opened += 1;
   });
   return () => opened;
 }
@@ -346,13 +346,13 @@ test("opened again, the workspace shows the browser's copy without a bootstrap, 
   }
   let bootstraps = 0;
   context.on("request", (request) => {
-    if (request.url().endsWith("/v1/sync/bootstrap")) bootstraps += 1;
+    if (request.url().endsWith("/v1/sync/full/bootstrap")) bootstraps += 1;
   });
 
   // A link to the list made meanwhile, with the stream held back: the copy shows, and the list isn't called missing.
   const again = await context.newPage();
   const { promise: held, resolve: release } = Promise.withResolvers<void>();
-  await again.route(`${apiUrl}/v1/sync/stream*`, async (route) => {
+  await again.route(`${apiUrl}/v1/sync/full/stream*`, async (route) => {
     await held;
     await route.continue();
   });

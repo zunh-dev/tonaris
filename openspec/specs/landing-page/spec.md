@@ -17,22 +17,34 @@ A visit to `/` without a session SHALL lead to the landing page, `/welcome` (DS-
 - **THEN** they land on their last collection view, or `/c`
 
 ### Requirement: The landing page says what Tonaris is
-The landing page SHALL say what Tonaris does, walk through adding an album in four steps, and show what sets it apart: folders within folders and lists, AI agents through MCP with approvals, sharing, export, and speed, and that it works on a phone (DS-120). It SHALL say Tonaris is invitation-only and offer Sign in, which opens `/sign-in`.
+
+Visitors SHALL see how to collect albums across services and how to join by invitation. They SHALL be able to open a four-step tour, feature examples, Help and sign-in (FR-16.6).
+
+#### Scenario: Following an album
+
+- **WHEN** someone opens How it works
+- **THEN** the same album appears through capture, filing, notes and service choice
 
 #### Scenario: Reading the page
 - **WHEN** a visitor opens `/welcome`
-- **THEN** they find How it works, What sets it apart and On your phone, each with its heading, and Sign in leads to `/sign-in`
+- **THEN** they can open How it works and Features, and Sign in leads to `/sign-in`
 
 #### Scenario: On a phone
 - **WHEN** a visitor opens `/welcome` on a phone
 - **THEN** the page fits the screen's width, and axe finds nothing at either width
 
 ### Requirement: The landing page shows the app with invented albums
-The landing page's pictures SHALL show the app as it looks, drawn from its own parts, with invented albums whose covers are drawn for them (DS-120). No real album's artwork or name SHALL appear. Each picture SHALL be one image with a text alternative.
+
+The welcome page SHALL render with original artwork for fictional albums and a selector. Its demo SHALL be independent of account data and SHALL make no collection writes (FR-16.6).
+
+#### Scenario: No invitation
+
+- **WHEN** a visitor changes the featured album and explores the demo
+- **THEN** the chosen album opens and the visitor can browse the sample lists
 
 #### Scenario: The workspace picture
-- **WHEN** a screen reader reaches the picture under the hero
-- **THEN** it hears one description of the workspace, not the text inside the picture
+- **WHEN** a screen reader reaches the sample list
+- **THEN** it hears named buttons and the selected album
 
 ### Requirement: Pages for signed-out visitors lead to the landing page
 On the sign-in steps, the admission landing, recovery help, account recovery, the account-deleted page and guest pages, the wordmark SHALL link to `/welcome` (DS-120). Pages for signed-in people in the same frame, such as approvals, SHALL keep it plain.
@@ -42,22 +54,30 @@ On the sign-in steps, the admission landing, recovery help, account recovery, th
 - **THEN** the landing page opens
 
 ### Requirement: The landing page's pictures keep up with the app's look
-The landing page's pictures SHALL show the app's current look (DS-120, TON-176): covers with their edge and shadow, an open album's ring and title, release labels, folders and lists in their colors with the tree's guide lines, the round avatar, frosted menus, filled fields, the album panel's wash and Properties, and a folder's cards with fanned covers.
+
+The demo SHALL show the current Grid, Rows and Gatefold layouts with responsive controls (DS-120).
+
+#### Scenario: Changing layout
+
+- **WHEN** a visitor switches from Gatefold to Grid and opens an album
+- **THEN** the demo shows the chosen album in Gatefold
 
 #### Scenario: The workspace picture shows a grid
-- **WHEN** a visitor looks at the picture under the hero on a desktop
-- **THEN** it shows the list Late night as covers with labels on its EPs and live album, Blue Hour Sessions open with its ring, and the panel with its wash, list chips in their colors, and Properties
+- **WHEN** a visitor looks at the demo grid on a desktop
+- **THEN** it shows the ten invented albums in Late night with artwork and metadata
 
 #### Scenario: On a phone
 - **WHEN** a visitor opens the landing page 390 px wide
 - **THEN** the pictures fit the screen, with no sideways scrolling
 
 ### Requirement: A signed-in visitor to the landing page is offered the app
-The server SHALL render the landing page the same for every visitor, with Sign in. Once the browser learns the visitor is signed in, each Sign in SHALL become Open Tonaris, leading to `/` (DS-120, TON-185).
+
+The server SHALL render Sign in for everyone. After a successful session check the browser SHALL offer Open Tonaris instead (DS-120).
 
 #### Scenario: Signed in
-- **WHEN** a signed-in person opens `/welcome`
-- **THEN** the header, the hero and the close offer Open Tonaris, and none offers Sign in
+
+- **WHEN** a signed-in visitor opens the landing page
+- **THEN** Open Tonaris leads to the workspace and the sample stays fictional
 
 #### Scenario: Opening the app
 - **WHEN** they choose Open Tonaris

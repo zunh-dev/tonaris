@@ -70,7 +70,7 @@ test("Which album is this?", async ({ browser }) => {
   await page.keyboard.press("c");
   const dialog = page.getByRole("dialog", { name: "Add albums" });
   await dialog.getByLabel("Links").fill(ambiguousLink);
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("button", { name: "Add to To listen", exact: true }).click();
   const question = page.getByText("Which album is this?");
   await expect(question).toBeVisible({ timeout: 15_000 });
   const row = page.locator('[data-slot="decision-card"]');

@@ -52,10 +52,13 @@ type StreamEvent = { id?: string; event?: string; data?: unknown };
  * holds the changes and the reset; `live` holds the `seq` of each `live` event, and `liveAfter` how many events came
  * before the first.
  */
-async function connect(cookie: string, cursor?: { lastEventId?: number; after?: number }) {
+async function connect(
+  cookie: string,
+  cursor?: { lastEventId?: number; after?: number; full?: boolean },
+) {
   const controller = new AbortController();
   const query = cursor?.after === undefined ? "" : `?after=${cursor.after}`;
-  const response = await fetch(`${base}/v1/sync/stream${query}`, {
+  const response = await fetch(`${base}/v1/sync/${cursor?.full ? "full/" : ""}stream${query}`, {
     headers: {
       cookie,
       ...(cursor?.lastEventId === undefined ? {} : { "last-event-id": String(cursor.lastEventId) }),
@@ -166,6 +169,7 @@ const retitle = (id: string, title: string, from: string): Mutation => ({
 describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
   test("a client bootstraps, writes, and receives its change from the bootstrap cursor", async () => {
     const anna = await t.signIn("anna@example.com");
+    const { gatefold: _gatefold, ...originalDefaults } = appAccountDefaults;
     expect(await bootstrap(anna.cookie)).toEqual({
       seq: 0,
       albums: [],
@@ -176,7 +180,7 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
       fieldValues: [],
       views: [],
       positions: [],
-      defaults: appAccountDefaults,
+      defaults: originalDefaults,
       trashUnits: [],
       references: [],
     });
@@ -783,6 +787,72 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
     expect(snapshot.views).toEqual([prefs]);
     expect(snapshot.defaults.layout).toBe("grid");
     expect((await bootstrap(ben.cookie)).defaults.layout).toBe("rows");
+  });
+
+  test("the original sync omits presentation extensions and full sync keeps them at the same cursor", async () => {
+    const anna = await t.signIn("anna@example.com");
+    const id = uuidv7();
+    await post(anna.cookie, {
+      mutationId: uuidv7(),
+      name: "view.set",
+      args: {
+        viewKey: "unsorted",
+        layout: "grid",
+        gatefold: true,
+        headerAlbumId: id,
+        headerQuiet: true,
+        headerPosition: 35,
+      },
+      base: {
+        layout: null,
+        gatefold: null,
+        headerAlbumId: null,
+        headerQuiet: null,
+        headerPosition: null,
+      },
+    });
+    await post(anna.cookie, {
+      mutationId: uuidv7(),
+      name: "defaults.set",
+      args: { gatefold: true },
+      base: { gatefold: false },
+    });
+    const original = await bootstrap(anna.cookie);
+    const full = bootstrapSchema.parse(
+      await (await t.call("/v1/sync/full/bootstrap", { headers: { cookie: anna.cookie } })).json(),
+    );
+    expect(original.seq).toBe(2);
+    expect(full.seq).toBe(original.seq);
+    const basic: ViewPrefs = {
+      viewKey: "unsorted",
+      sortMode: null,
+      sortDir: null,
+      grouped: null,
+      layout: "grid",
+    };
+    expect(original.views).toEqual([basic]);
+    expect(original.defaults).not.toHaveProperty("gatefold");
+    expect(full.views).toEqual([
+      {
+        ...basic,
+        gatefold: true,
+        headerAlbumId: id,
+        headerQuiet: true,
+        headerPosition: 35,
+      },
+    ]);
+    expect(full.defaults).toEqual({ ...original.defaults, gatefold: true });
+    async function checkStream(snapshot: Bootstrap, extended: boolean) {
+      const stream = await connect(anna.cookie, { full: extended });
+      await stream.until(() => stream.seqs().length === 2);
+      expect(stream.seqs()).toEqual([1, 2]);
+      expect(stream.events.map((event) => event.data)).toEqual([
+        expect.objectContaining({ entity: "view", data: snapshot.views[0] }),
+        expect.objectContaining({ entity: "defaults", data: snapshot.defaults }),
+      ]);
+      await stream.close();
+    }
+    await Promise.all([checkStream(original, false), checkStream(full, true)]);
   });
 
   test("another person's list can't take a choice", async () => {

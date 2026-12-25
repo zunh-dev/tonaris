@@ -33,7 +33,7 @@ export const defaultsKey = "defaults";
  * choice, so its mode and direction go together even when only one changed.
  */
 function viewWrite(before: ViewPrefs, next: Partial<ViewPrefsFields>): Mutation[] {
-  const changed = diffFields(viewPrefsFields, before, next);
+  const changed = diffFields(viewPrefsFields, { ...unsetView(before.viewKey), ...before }, next);
   if (!changed) return [];
   const { args, base } = changed;
   if ((args.sortMode === undefined) !== (args.sortDir === undefined)) {
@@ -104,7 +104,7 @@ export function defaultsWrites(
   next: Partial<AccountDefaults>,
 ): Mutation[] {
   const writes: Mutation[] = [];
-  const presentation = diffFields(viewDefaultsFields, before, next);
+  const presentation = diffFields(viewDefaultsFields, { gatefold: false, ...before }, next);
   if (presentation) writes.push(envelope("defaults.set", presentation.args, presentation.base));
   if (next.linkTarget !== undefined && next.linkTarget !== before.linkTarget) {
     writes.push(

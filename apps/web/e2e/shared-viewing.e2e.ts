@@ -35,7 +35,7 @@ async function signedIn(browser: Browser, address: string): Promise<Page> {
 }
 
 async function sortBy(page: Page, mode: "Name" | "Manual") {
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Display", exact: true }).click();
   await page
     .getByRole("dialog", { name: "View options" })
     .getByRole("radiogroup", { name: "Sort" })

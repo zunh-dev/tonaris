@@ -1,4 +1,4 @@
-// The album panel's slide (DS-17, TON-159): in from the right over 200 ms with the enter easing, and back out with the
+// The album panel's slide (DS-17, TON-159): in from the right over 180 ms with the enter easing, and back out with the
 // exit easing; the phone's sheet slides up and down instead. Under reduced motion it fades. Back and Forward, and a
 // panel open when the shell first renders, as after a reload, show it at once, as page switches do (page-fade.ts).
 // Switching albums in the panel doesn't move it, nor does switching between an album and a description (TON-292).
@@ -11,7 +11,7 @@ import type { InspectorPlacement } from "@/features/collection/inspector";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-const duration = 200;
+const duration = 180;
 const enter = "cubic-bezier(0.2, 0, 0, 1)";
 const exit = "cubic-bezier(0.4, 0, 1, 1)";
 
@@ -19,8 +19,11 @@ const exit = "cubic-bezier(0.4, 0, 1, 1)";
 function slide(placement: InspectorPlacement): Keyframe[] {
   if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
     return [{ opacity: 0 }, { opacity: 1 }];
-  const away = placement === "sheet" ? "translateY(100%)" : "translateX(100%)";
-  return [{ transform: away }, { transform: "none" }];
+  const away = placement === "sheet" ? "translateY(100%)" : "translateX(14px)";
+  return [
+    { transform: away, opacity: 0 },
+    { transform: "none", opacity: 1 },
+  ];
 }
 
 /**
@@ -73,7 +76,7 @@ export function useInspectorSlide(
     const element = panel.current;
     if (leaving === undefined || !element) return undefined;
     const animation = element.animate(slide(placed.current).toReversed(), {
-      duration: traversal.current ? 0 : duration,
+      duration: traversal.current ? 0 : 130,
       easing: exit,
       fill: "forwards",
     });

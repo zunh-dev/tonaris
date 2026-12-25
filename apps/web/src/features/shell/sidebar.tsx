@@ -78,7 +78,7 @@ export function Sidebar({
       <div className="mt-1 flex flex-col gap-0.5 px-2">
         <Button
           variant="ghost"
-          className="justify-start"
+          className="mb-1 h-8 justify-start border-subtle bg-field"
           aria-keyshortcuts="Meta+K Control+K"
           onClick={openSearch}
         >

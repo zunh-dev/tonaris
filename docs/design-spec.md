@@ -20,6 +20,14 @@ This spec defines how Tonaris looks, reads, and behaves on screen: visual system
 
 ---
 
+## Web redesign (#630)
+
+These decisions supersede earlier web mockups and values below.
+
+- **DS-12, DS-13, DS-15, DS-17, DS-19.** Use graphite surfaces, restrained borders, pale controls and high-contrast keyboard focus. Inter stays on controls and body copy. Use the system book serif for display headings. Buttons are 24, 30 and 34 px (`--control-height`), while inputs stay 32 px and dense menu items 28 px. Chorus uses five tilted ellipses, with a pale centre and darker pairs on the installed icon. Respect reduced motion.
+- **DS-30, DS-40, DS-46, DS-49.** Use a compact tree with selection inside the branch guides. Crop one list cover across the heading and use its hue throughout the view. Grid cards keep their width when the panel opens. Put release labels beside metadata. Keep artwork URL and Find in Edit. Gatefold uses Spotlight. Center one cover between two arrows, place the title, metadata and links below it and light the surrounding area from the active artwork. Keep the list palette in the inspector. Use a sliding window of up to 21 covers, with a full-range scrubber for longer lists and a searchable index. The selected album can change without replacing the header. Preserve sort, grouping and personal choices.
+- **DS-90, DS-120, DS-122.** Lead with a working album selector, a read-only fictional collection, a tour of Field Notes and feature examples. Keep the invitation and signed-in paths. Use the same mark and display type in Help and sign-in. Keep one search field at the top of Help.
+
 ## 1. Principles
 
 **DS-01 Local data answers first.** Every interaction reads from and writes to the client's local collection data immediately. The network works in the background. Navigation, sorting, grouping, and search never wait on a request after the initial load. *(Q-01, FR-09.3)*
@@ -56,46 +64,41 @@ Components consume semantic tokens only, never primitives. *(Q-10)*
 
 *(Q-10)*
 
-**DS-12 Color.** The neutral ramp is cool-tinted at hue ≈ 265 with chroma ≤ 0.012. These were starting values, tuned in implementation against the contrast targets in DS-14; the tuned values below are the ones in `packages/ui/src/styles/tokens.css` (18 October 2026), with the neutrals as tinted in TON-167 (below the table).
+**DS-12 Color.** Use graphite surfaces, pale primary actions and a light focus ring. The table follows the semantic layer of `packages/ui/src/styles/tokens.css` (#630).
 
 | Semantic token | Value (OKLCH) | Use |
 | --- | --- | --- |
-| `bg.app` | 0.16 0.021 274 | Window background, sidebar |
-| `bg.panel` | 0.19 0.023 274 | Main content, inspector |
-| `bg.raised` | 0.22 0.026 274 | Popovers, menus, dialogs, palette |
-| `bg.hover` | 0.24 0.028 274 | Row and item hover, a card under the pointer |
-| `bg.selected` | 0.28 0.05 276 | Selected row (tinted toward accent) |
-| `bg.frosted` | 0.22 0.026 274 / 94% | Menus, popovers, the palette, tooltips and toasts, under a background blur (DS-16, TON-168) |
+| `bg.app` | 0.174 0.003 285 | Window background, sidebar |
+| `bg.panel` | 0.207 0.003 285 | Main content, inspector |
+| `bg.raised` | 0.242 0.004 285 | Popovers, menus, dialogs, palette |
+| `bg.hover` | 0.275 0.004 285 | Row and item hover, a card under the pointer |
+| `bg.selected` | 0.295 0.006 285 | Selected row |
+| `bg.frosted` | 0.242 0.004 285 / 94% | Menus, popovers, the palette, tooltips and toasts, under a background blur (DS-16, TON-168) |
 | `bg.field` | 1 0 0 / 5% | A text field's fill, a veil that shows on every surface (DS-20, TON-168) |
-| `bg.on-artwork` | 0.14 0.02 274 / 75% | A release label's ground on a cover (DS-22) |
-| `border.subtle` | 0.26 0.026 274 | Dividers, row separators |
-| `border.strong` | 0.53 0.03 274 | Inputs, focused containers (raised from 0.32 to reach 3:1, DS-14) |
+| `bg.on-artwork` | 0.14 0.003 285 / 75% | A release label's ground on a cover (DS-22) |
+| `border.subtle` | 0.309 0.004 285 | Dividers, row separators |
+| `border.strong` | 0.565 0.006 285 | Inputs, focused containers (raised from 0.32 to reach 3:1, DS-14) |
 | `border.artwork` | 1 0 0 / 11% | The light edge inside every cover (DS-23) |
-| `fg.primary` | 0.955 0.008 274 | Titles, primary text |
-| `fg.secondary` | 0.77 0.02 274 | Artist, metadata |
-| `fg.tertiary` | 0.65 0.026 274 | Hints, timestamps, placeholders |
-| `fg.disabled` | 0.47 0.024 274 | Disabled controls only |
-| `fg.on-accent` | 0.98 0 0 | Labels on `accent.fill` (primary buttons) |
+| `fg.primary` | 0.963 0.004 85 | Titles, primary text |
+| `fg.secondary` | 0.824 0.006 285 | Artist, metadata |
+| `fg.tertiary` | 0.71 0.007 285 | Hints, timestamps, placeholders |
+| `fg.disabled` | 0.47 0.005 285 | Disabled controls only |
+| `fg.on-accent` | 0.174 0.003 285 | Labels on `accent.fill` (primary buttons) |
 | `fg.on-artwork` | 0.98 0 0 | A release label's words on `bg.on-artwork` |
 | `folder.red` … `folder.pink` | 0.70 0.16 25 · 0.75 0.15 55 · 0.81 0.14 85 · 0.75 0.14 150 · 0.75 0.11 195 · 0.71 0.13 250 · 0.71 0.15 295 · 0.73 0.15 350 | Folder and list colors (DS-27, TON-175): red, orange, amber, green, teal, blue, violet, pink; each 3:1 on every surface and on a selected row |
-| `accent.solid` | 0.66 0.17 275 | Focus ring (`focus`), selection marks |
-| `accent.fill` | 0.54 0.17 275 | Primary button backgrounds; dark enough for `fg.on-accent` labels at 4.5:1 |
-| `accent.soft` | 0.66 0.17 275 / 12% | Accent backgrounds, live-update flash |
+| `accent.solid` | 0.87 0.018 268 | Focus ring (`focus`), selection marks |
+| `accent.fill` | 0.925 0.006 85 | Primary button backgrounds with dark labels at 4.5:1 or higher |
+| `accent.soft` | 0.87 0.018 268 / 12% | Accent backgrounds, live-update flash |
 | `status.success` | 0.72 0.15 155 | Confirmed outcomes in reports |
 | `status.warning` | 0.80 0.14 80 | Conflicts, reconnecting, pending-approval notices |
 | `status.danger` | 0.66 0.19 25 | Failures, destructive actions |
 | `status.info` | 0.72 0.11 240 | Neutral notices |
 
-- The accent hue is a cool violet-indigo (decided 17 October 2026).
+- A list uses one artwork hue for the header and inspector. Gatefold hides the panorama and lights the active cover.
 - No service brand colors appear anywhere: services are named in text (DS-19).
 
-*As built in TON-167* (the creator picked variant 1B from a mock of their own list, 7 November 2026, finding the app "a tad dry"): **the neutrals lean toward the accent.**
-- Surfaces, borders and text moved from hue 265 at chroma 0.004–0.01 to hue 274 at about three times that, 0.008–0.03, so the app reads as dark indigo rather than graphite. Lightness rose by 0.005–0.01 to keep each step apart.
-- `bg.selected` grew to 0.28 0.05 276, so a selected row still stands out from `bg.hover`.
-- `fg.on-accent`, the accent and the status colors are unchanged. Every DS-14 pair still passes.
-- New tokens for covers: `border.artwork`, and `bg.on-artwork` with `fg.on-artwork` for release labels. The token test checks the label at 4.5:1 with its ground over a white cover, the worst case.
-
 **DS-13 Typography.**
+- Set list names, Gatefold titles and public display headings in the book serif from `font.display`. Keep controls in Inter.
 - **Font.** Inter Variable, self-hosted woff2. Fallback stack: `Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif`. The system fallback renders saved text in scripts Inter doesn't cover, such as CJK. *(Section 2.3)*
 - **Numerals.** `font-variant-numeric: tabular-nums` for years, counts, dates, and expiry countdowns.
 - **Bidirectional text.** Saved user text is rendered with `dir="auto"`.
@@ -142,6 +145,7 @@ Components consume semantic tokens only, never primitives. *(Q-10)*
 - **Rows:** desktop album rows are 36px; mobile rows are 56px.
 - **Touch targets** are at least 44×44px on mobile.
 - *As built in TON-218:* a dialog's text buttons are 32px through its surface (`dialogSurfaceClass`), small and icon buttons keeping theirs. Below 768px, segmented controls are 44px tall, a switch has a 44px target around it, and a dialog's and a toast's close buttons and a toast's actions are 44px.
+- *As built in #630:* buttons are 24px (`sm`), 30px (`md`, icon buttons and panorama layout toggles) and 34px (`lg`, dialog footer buttons and Spotlight actions, via `--control-height`). Inputs stay 32px and dense menu items stay 28px.
 - **Radius:** 4 for chips, artwork, and checkboxes; 6 for buttons and inputs; 8 for popovers, menus, and cards; 12 for dialogs, sheets, and the palette.
 
 **DS-16 Elevation.**
@@ -175,6 +179,7 @@ Components consume semantic tokens only, never primitives. *(Q-10)*
   - The view narrows at once as it opens, and widens at once as it closes, while the inspector slides out over it, inert.
   - Switching albums in it doesn't move it. Reduced motion fades it instead. Back, forward, and an inspector already open as the page loads show it at once.
   - Built with Web Animations, before the inspector paints (`inspector-slide.ts`).
+  - *As built in #630:* on desktop, the inspector enters over 180ms and leaves over 130ms with a 14px horizontal shift and opacity fade; the phone sheet keeps its vertical slide and reduced motion stays opacity-only.
 
 *(Q-02)*
 
@@ -191,13 +196,7 @@ Components consume semantic tokens only, never primitives. *(Q-10)*
   - Draw a creature, a place or a thing as well as an instrument. Name what is drawn, not a genre.
   - Check it at 14 and 16 px beside the others. Round parts on a box read as a face or an appliance, and boxes (decks, radios, amps) blur together.
   - Add its name to `containerIcons` with a migration, its words to `container-glyphs.tsx`, and the genres it suits to `icon-guide.ts`. A name is never renamed or removed, only redrawn, as folders keep it.
-- **Branding:** a text wordmark, "Tonaris" in Inter semibold. The favicon and app icon are a "T" mark on the accent color.
-  - *As built in TON-114* (temporary): a record sliding out of its sleeve. TON-154 replaced it.
-  - *As built in TON-154* (the creator chose it from three rounds of variants, 1 November 2026): **the mark is a disc on a compact CD player,** flat and in one color, in `packages/ui`'s `Logo`.
-    - **The shapes,** on a 22.5 × 16 grid: a 16-unit square body with 2.5-unit corners, and the disc, as tall as the body, in front of it, overhanging its right side by 6.5. A 1.75-unit gap follows the disc's edge through the body. The disc's hole shows the player's spindle.
-    - **The wordmark** is the mark beside "Tonaris", sized by its height: 16 px beside `text.brand` in the sidebar and on guest pages, 22 px beside `text.page` above the sign-in card.
-    - **The favicon** (`apps/web/public/favicon.svg`) is the mark in `fg.primary`'s color on a rounded `accent.fill` square, a little right of centre, since the body's straight edge weighs more than the round disc. PNGs at 32 px, 180 px (iOS, square), 192 px and 512 px, and a 512 px maskable icon with the mark in the safe zone, come from `apps/web/scripts/render-icons.mjs`.
-    - **Changing it** means new shapes in `logo.tsx`, `favicon.svg` and `icon-maskable.svg`, then running the script.
+- **Chorus.** Five tilted ellipses rise to a taller centre. Use the symbol beside Tonaris in the sidebar, guest pages and public pages. Keep the same silhouette on the favicon and installed icons. When changing the mark, update `logo.tsx`, `favicon.svg` and `icon-maskable.svg`, then run `apps/web/scripts/render-icons.mjs` with Bun.
 
 ---
 
@@ -305,9 +304,9 @@ On hover or focus a trailing "Open" button appears; it opens the service chooser
 *As built in TON-106* (decided with the creator, 30 October 2026): **the window sets a card's size, not the inspector.** Cards fill the row and resize with the window. The inspector beside the grid leaves fewer cards a row at the same size, with a gap of less than a card at the right. Before, the cards were resized to fill the narrower row.
 
 *As built in TON-167* (the creator picked variants 5A, 6A and 7A from a mock of their own list, 7 November 2026):
-- **The open album shows.** The card of the album the inspector shows has a 2 px `accent.solid` ring 3 px off its cover, and its title on `accent.fill` in `fg.on-accent`, reaching 6 px past both ends of each line while its text stays in line with the other cards'. *As built in TON-286:* the 6 px are a shadow in the accent, since Safari didn't repeat the pulled-back margin on a title's second line. Opening another album moves both; closing the inspector clears them.
+- **The open album shows.** A 2 px `accent.solid` ring sits 3 px away from its cover. Its title uses `accent.solid` on the normal card surface. Closing the inspector clears both.
 - **A hovering pointer raises the card.** A `bg.hover` surface with an 8 px radius shows behind the cover and text, 8 px outside the card (half the gap, so neighbours never overlap), over 100 ms (DS-17). It takes no clicks, so the service links still open their service. It shows only where the pointer can hover (`@media (hover: hover)`): a tap on a phone leaves nothing behind. Guest pages' cards open nothing, so they have none.
-- **A label names what isn't a studio album.** On the cover's top-left corner (the save state has the top-right): "EP", "Single" or "Compilation" for those types, "Live" for a live album, both for a live one, as in "Compilation · Live". Albums and unknown types get none. Unlike FR-05.9's groups, where a live compilation sits under Live alone, the label says both. `text.micro`, semibold, upper-cased with 0.05em tracking, `fg.on-artwork` on `bg.on-artwork` with a small background blur, 4 px radius. It is hidden from assistive technology; the same words follow the year in the card's name instead, so the name still starts with the title. Guest pages' grids show it too.
+- **A label names what isn't a studio album.** The label sits beside the year, or beside the artist if it would crowd out the service link. It reads "EP", "Single" or "Compilation" for those types, "Live" for a live album, both for a live one, as in "Compilation · Live". Albums and unknown types get none. Unlike FR-05.9's groups, where a live compilation sits under Live alone, the label says both. `text.micro`, semibold, upper-cased with 0.04em tracking, `fg.secondary` on `bg.raised`, 4 px radius. It is hidden from assistive technology; the same words follow the year in the card's name instead, so the name still starts with the title. Guest pages' grids show it too.
 
 *As built in TON-280* (the creator picked variants 2H and 11 from a mock of their own lists, 16 November 2026), replacing one line each for the title and artist and TON-105's fixed 88 px of text:
 - **Long names get a second line.** The title takes up to two lines. The artist takes two when the title fits on one, and one otherwise. Words still cut end in an ellipsis and show whole in a tooltip under a pointer (DS-20).
@@ -893,6 +892,7 @@ There's no description excerpt or Created column on cards; Rows keeps them.
 - **The top takes the cover's color.** A wash behind the panel's content, from the cover's hue at its top to transparent 28rem down. Its color is `oklch(0.21 c h)`: h is the cover's main hue, c its chroma capped at 0.08 (`washColor` in `packages/ui/src/lib/wash.ts`). 0.21 is the lightest at which every text color, a field's placeholder included, keeps 4.5:1 for every hue; the token test checks all 72 hues in 5° steps.
   - **The main hue** is read in the browser from the image the proxy serves, which lets the web app's origin read its pixels (CORS, with `Vary: Origin`). It is fetched apart from the panel's `<img>`, which keeps showing at once (TON-159), downscaled to 24 × 24, and counted in 512 color buckets weighted toward saturated mid-tones, so a cover's color wins over a plain ground. Nearly transparent pixels don't count.
   - It fades in over 200 ms once read; a cover read before shows its wash at once, as does reduced motion. An album without artwork, or a cover that can't be read, keeps the plain panel.
+  - *As built in #630:* in a list or Unsorted, the panel wash takes the list header's hue instead of the open album's, with chroma capped at 0.035 (`washMaxChroma`); an album's own page still uses its cover.
 - **Properties.** The read-only facts gather in one block at the end, labels in `fg.tertiary` on the left (8rem), values in `fg.primary` on the right: in Viewing mode the release type, live, the original year and the recording years (shown for a live album or one that has them, TON-326), with which year sorts, which leaves no Chronology section; then, in both modes, Added, In lists ("None, in Unsorted" for none) and Links, the services by name. It replaces Info. Editing mode keeps Chronology's fields above.
 - **Dividers.** A `border.subtle` line above each section, 20 px over its heading; sections are 20 px apart.
 
@@ -2164,6 +2164,10 @@ The creator chose direction 1, "in the app's clothes", refined, from sketches on
 *As built in TON-185* (from the creator's manual testing, 9 November 2026): **a signed-in visitor is offered Open Tonaris.** Signed-in people reach the page through the guest page's wordmark, links passed on, or to look at it, and Sign in gave them the email form again.
 - **The server's page stays the same for everyone,** with Sign in, so crawlers, link previews and caching are unaffected.
 - **Once the browser learns the visitor is signed in** (`GET /v1/me`, as the workspace asks), the header's, the hero's and the close's Sign in become **Open Tonaris**, to `/` and so to the last view. The close reads "Tonaris is invitation-only for now. You're signed in, so your collection is one click away." Until the answer comes, a signed-in visitor sees Sign in for a moment.
+
+*As built in #630:* **an interactive landing page with bundled illustrations.**
+- **Title and hero:** "Your albums, in one place." over a live selector for ten fictional albums, using bundled WebP artwork and OKLCH sample-palette semantic tokens (`tokens.css`).
+- **Demo, tour and features:** visitors can open a read-only demo collection with Grid, Rows and Gatefold layouts, a four-step tour following Field Notes, and feature examples without signing in. Signed-in visitors see **Open Tonaris** after the session check and "You’re signed in. Your collection is ready." in the invitation band.
 
 **DS-122 Help** (`/help`, `/help/{section}/{page}`, server-rendered). *(FR-16; decided with the creator 21 November 2026 from the variants canvas TON-307: picks 1A, 2A, 3A with 3C, 4A, 5A with 5C, and 6A)*
 - **The frame:** a "Skip to content" link first; then the sticky header, as the landing page's (DS-120): the wordmark, which leads to `/welcome`, "Help" in `text.brand` at medium weight, which leads to Help's home, and Sign in, or Open Tonaris once the browser learns the visitor is signed in (TON-185). The footer has the wordmark and Terms · Privacy.

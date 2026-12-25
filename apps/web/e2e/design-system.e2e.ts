@@ -23,7 +23,7 @@ for (const path of ["/c", "/sign-in"]) {
     // Compare as the browser computes colors: the minified CSS spells oklch() values differently.
     const { background, expected } = await page.evaluate(() => {
       const probe = document.createElement("div");
-      probe.style.backgroundColor = "oklch(0.16 0.021 274)"; // bg.app (DS-12, tinted in TON-167)
+      probe.style.backgroundColor = "oklch(0.174 0.003 285)"; // bg.app (DS-12, tinted in TON-167)
       document.body.append(probe);
       const colors = {
         background: getComputedStyle(document.body).backgroundColor,
@@ -70,21 +70,19 @@ test("fields are filled, with a faint edge that strengthens on hover (DS-20, TON
   const page = await signedOutPage(browser);
   await page.goto("/sign-in");
   const field = page.getByLabel("Email");
-  // A headless browser refuses the passkey prompt, which marks the field invalid, with an edge of its own: once it has,
-  // take the mark away to see the field's.
-  await expect(field).toHaveAttribute("aria-invalid", "true");
-  await field.evaluate((element) => element.removeAttribute("aria-invalid"));
+  // A passive passkey check must not mark an untouched email invalid.
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
   await page.mouse.move(0, 0);
   await expect(field).toHaveCSS("background-color", await computedColor(page, "oklch(1 0 0 / 5%)"));
   // border.subtle at rest, border.strong under the pointer.
   await expect(field).toHaveCSS(
     "border-top-color",
-    await computedColor(page, "oklch(0.26 0.026 274)"),
+    await computedColor(page, "oklch(0.309 0.004 285)"),
   );
   await field.hover();
   await expect(field).toHaveCSS(
     "border-top-color",
-    await computedColor(page, "oklch(0.53 0.03 274)"),
+    await computedColor(page, "oklch(0.565 0.006 285)"),
   );
   await page.context().close();
 });
@@ -97,7 +95,7 @@ test("menus and the palette are frosted (DS-16, TON-168)", async ({ page }) => {
   await expect(menu).toHaveCSS("backdrop-filter", /blur\(24px\)/);
   await expect(menu).toHaveCSS(
     "background-color",
-    await computedColor(page, "oklch(0.22 0.026 274 / 94%)"),
+    await computedColor(page, "oklch(0.242 0.004 285 / 94%)"),
   );
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -142,7 +140,7 @@ test("typed text in an input is fg.primary at 14px, 16px on a phone (DS-13, DS-1
   await field.fill("someone@example.com");
   const expected = await page.evaluate(() => {
     const probe = document.createElement("div");
-    probe.style.color = "oklch(0.955 0.008 274)"; // fg.primary (DS-12, tinted in TON-167)
+    probe.style.color = "oklch(0.963 0.004 85)"; // fg.primary (DS-12, tinted in TON-167)
     document.body.append(probe);
     const color = getComputedStyle(probe).color;
     probe.remove();

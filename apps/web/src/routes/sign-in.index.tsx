@@ -87,7 +87,8 @@ function EmailStep() {
     async function offerSaved() {
       if (!(await browserSupportsWebAuthnAutofill()) || !open) return;
       const attempt = ++ceremony.current;
-      await passkeyDone(await signInWithPasskey({ autofill: true }), attempt);
+      const result = await signInWithPasskey({ autofill: true });
+      if (open) await passkeyDone(result, attempt);
     }
     void offerSaved();
     return () => {
@@ -126,6 +127,7 @@ function EmailStep() {
       <h1 id={signInTitleId} className="text-title text-fg-primary">
         Sign in
       </h1>
+      <p className="auth-intro">New here? Open the link in your invitation email.</p>
       <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>

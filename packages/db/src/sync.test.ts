@@ -895,6 +895,10 @@ describe("view choices and defaults (FR-05.2, FR-11.7, FR-11.8)", () => {
       sortDir: "desc" as const,
       grouped: null,
       layout: null,
+      gatefold: null,
+      headerAlbumId: null,
+      headerQuiet: null,
+      headerPosition: null,
     };
     expect(sorted.changes).toEqual([
       {

@@ -201,7 +201,7 @@ export function AlbumRows({
 
   const template = (
     compact
-      ? ["minmax(0,1fr)", "4.5rem", "3.25rem"]
+      ? ["minmax(0,1fr)", "max-content", "minmax(2rem,max-content)"]
       : [
           "minmax(0,3fr)",
           "minmax(0,2fr)",
@@ -700,7 +700,7 @@ function OpenButton({ albumId, title }: { albumId: string; title: string }) {
         event.stopPropagation();
         openIn?.show(albumId, event.currentTarget);
       }}
-      className="invisible flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-tertiary outline-none group-focus-within/row:visible group-hover/row:visible hover:bg-hover hover:text-fg-primary [@media(hover:none)]:visible"
+      className="invisible flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-tertiary outline-none group-focus-within/row:visible group-hover/row:visible hover:bg-hover hover:text-fg-primary max-md:size-10 [@media(hover:none)]:visible"
     >
       <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
     </button>

@@ -56,9 +56,12 @@ import { useCollectionData } from "./data";
 import { useDeleteContainer } from "./delete-containers";
 import { useDescriptionPanel } from "./description-panel";
 import { useDropHandler } from "./drag";
+import { Gatefold } from "./gatefold";
 import { useCollapsedGroups } from "./groups";
+import { useInspector } from "./inspector-state";
 import { ModeSwitch } from "./mode-switch";
 import { useStartNaming } from "./naming";
+import { Panorama } from "./panorama";
 import {
   ContainerLink,
   shareHref,
@@ -192,7 +195,10 @@ function AlbumsBody({
     [sections],
   );
   const selection = useSelectionState(order, editing && !narrow, viewKey);
-  const { setSelection } = useCollectionUi();
+  const { setSelection, setFocusedAlbum } = useCollectionUi();
+  const inspector = useInspector();
+  const { linksByAlbum } = useCollectionData();
+  const orderedAlbums = useMemo(() => sections.flatMap((section) => section.albums), [sections]);
   useEffect(() => setSelection(selection), [setSelection, selection]);
   const { tree } = useCollectionData();
   const viewId = useViewContainerId();
@@ -200,7 +206,25 @@ function AlbumsBody({
   const list = shown?.kind === "list" ? shown : undefined;
   return (
     <SelectionProvider value={selection}>
-      {layout === "grid" ? <AlbumCards {...props} /> : <AlbumRows {...props} />}
+      {presentation.gatefold ? (
+        <>
+          <Gatefold
+            key={viewKey}
+            albums={orderedAlbums}
+            links={linksByAlbum}
+            selection={editing && !narrow ? selection : undefined}
+            current={inspector.albumId}
+            onOpen={(id) => inspector.open(id, { replace: !!inspector.albumId })}
+            onFocusAlbum={setFocusedAlbum}
+            editing={editing}
+          />
+          {lead}
+        </>
+      ) : layout === "grid" ? (
+        <AlbumCards {...props} />
+      ) : (
+        <AlbumRows {...props} />
+      )}
       <SelectionBar selection={selection} list={list} />
     </SelectionProvider>
   );
@@ -242,7 +266,7 @@ function ViewHeader({
   // In a share, names are asked for in a dialog, as the sidebar shows the person's own collection (TON-191).
   const setNaming = useStartNaming();
   const { open: openDescription } = useDescriptionPanel();
-  return (
+  const top = (
     <PageHeader
       title={title}
       breadcrumbs={breadcrumbs}
@@ -293,11 +317,12 @@ function ViewHeader({
             <Button
               variant="ghost"
               aria-keyshortcuts="Shift+S"
+              title="Share"
               disabled={offline}
               onClick={() => startShare(container.id)}
             >
               <Share2 strokeWidth={1.5} aria-hidden />
-              Share
+              <span data-action-caption>Share</span>
             </Button>
           )}
           {/* Rename opens the name's editor in the sidebar, as F2 does (TON-117), or, in a share, here; it waits
@@ -306,6 +331,7 @@ function ViewHeader({
             <Button
               variant="ghost"
               disabled={offline}
+              title="Rename"
               onClick={() =>
                 inShare
                   ? setNaming({ mode: "rename", container: { ...container, name: title } })
@@ -313,7 +339,7 @@ function ViewHeader({
               }
             >
               <Pencil strokeWidth={1.5} aria-hidden />
-              Rename
+              <span data-action-caption>Rename</span>
             </Button>
           )}
           {/* Description opens the description's panel (TON-292); it waits while offline. An icon, named in its
@@ -336,10 +362,13 @@ function ViewHeader({
             <Button
               variant="ghost"
               disabled={offline}
+              title={container.kind === "folder" ? "Delete folder" : "Delete list"}
               onClick={() => deleteContainer(container.id)}
             >
               <Trash2 strokeWidth={1.5} aria-hidden />
-              {container.kind === "folder" ? "Delete folder" : "Delete list"}
+              <span data-action-caption>
+                {container.kind === "folder" ? "Delete folder" : "Delete list"}
+              </span>
             </Button>
           )}
           <ModeSwitch />
@@ -347,6 +376,19 @@ function ViewHeader({
         </>
       }
     />
+  );
+  if (viewKey === "root") return top;
+  return (
+    <Panorama
+      key={viewKey}
+      viewKey={viewKey}
+      title={title}
+      editing={editing}
+      folder={kind === "containers"}
+      add={editing && container?.kind === "list" && <AddAlbumButton variant="ghost" />}
+    >
+      {top}
+    </Panorama>
   );
 }
 
@@ -519,7 +561,6 @@ const kindNames: Record<ContainerKind, string> = { folder: "Folder", list: "List
 
 export function ContainerView({ id, kind }: { id: string; kind: ContainerKind }) {
   const { tree, current, albumsById, entriesByList } = useCollectionData();
-  const { editing } = useMode();
   const open = useOpenContainer();
   const place = useCollectionPlace();
   const container = tree.byId.get(id);
@@ -608,7 +649,7 @@ export function ContainerView({ id, kind }: { id: string; kind: ContainerKind })
         />
       );
   } else {
-    // Adding: below the rows in Editing mode, and as the empty list's action (DS-47, DS-48). Captures under way
+    // Adding: above the rows in Editing mode, and as the empty list's action (DS-47, DS-48). Captures under way
     // wait at the top (DS-48).
     body = (
       <>
@@ -616,11 +657,6 @@ export function ContainerView({ id, kind }: { id: string; kind: ContainerKind })
         {albums.length > 0 ? (
           <>
             <AlbumsBody albums={albums} label={container.name} viewKey={id} lead={description} />
-            {editing && (
-              <div className="shrink-0 border-t border-subtle px-4 py-2">
-                <AddAlbumButton variant="ghost" />
-              </div>
-            )}
           </>
         ) : (
           <Empty

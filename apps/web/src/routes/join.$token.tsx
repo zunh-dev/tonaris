@@ -26,9 +26,14 @@ import { Button } from "@tonaris/ui/components/button";
 import { Input } from "@tonaris/ui/components/input";
 import { Label } from "@tonaris/ui/components/label";
 
+import publicStyles from "@/features/landing/public.css?url";
+
 export const Route = createFileRoute("/join/$token")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Join · Tonaris" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({
+    links: [{ rel: "stylesheet", href: publicStyles }],
+    meta: [{ title: "Join · Tonaris" }, { name: "robots", content: "noindex" }],
+  }),
   loader: ({ params }) => lookUpInvitation(params.token),
   component: JoinPage,
 });

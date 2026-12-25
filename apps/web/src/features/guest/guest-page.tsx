@@ -21,6 +21,7 @@ import { ownerLabel, unavailableLink, type Container, type SharedSnapshot } from
 import { Wordmark } from "@tonaris/ui/components/logo";
 import { SegmentedControl } from "@tonaris/ui/components/segmented-control";
 
+import { Gatefold } from "../collection/gatefold";
 import { useGuestView, type GuestView } from "./guest-view";
 import { LinkBanner } from "./link-banner";
 import {
@@ -111,7 +112,10 @@ export function GuestPage({
       <main aria-labelledby="share-title" className="flex flex-1 flex-col gap-5 px-6 py-6">
         <ShareBreadcrumbs path={path} linkTo={linkTo} />
         <div className="flex flex-col gap-1">
-          <h1 id="share-title" className="text-display text-fg-primary">
+          <h1
+            id="share-title"
+            className="font-display text-[clamp(2rem,4.5vw,4rem)] leading-tight tracking-tight text-fg-primary"
+          >
             {current.name}
           </h1>
           {/* The owner's name and avatar; never their About (FR-11.16, TON-296). */}
@@ -218,6 +222,7 @@ function ListContents({
     sortAlbums(albumsIn(snapshot, list.id), { mode: view.sort, dir: view.dir }),
     view.grouped,
   );
+  const ordered = parts.flatMap((part) => part.albums);
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -232,7 +237,16 @@ function ListContents({
           Your view settings aren't saved — sign in to keep them.
         </p>
       </div>
-      <AlbumSections list={list} parts={parts} linksOf={linksOf} layout={view.layout} />
+      {view.layout === "gatefold" && ordered.length > 0 ? (
+        <Gatefold key={list.id} albums={ordered} links={linksOf} />
+      ) : (
+        <AlbumSections
+          list={list}
+          parts={parts}
+          linksOf={linksOf}
+          layout={view.layout === "grid" ? "grid" : "rows"}
+        />
+      )}
     </>
   );
 }
@@ -278,6 +292,7 @@ function ViewOptions({
         value={view.layout}
         onValueChange={(layout) => setView({ layout })}
         options={[
+          { value: "gatefold", label: "Gatefold" },
           { value: "rows", label: "Rows" },
           { value: "grid", label: "Grid" },
         ]}

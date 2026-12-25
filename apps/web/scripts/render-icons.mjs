@@ -1,7 +1,6 @@
 // Renders the PNG icons from the SVG mark (TON-114), with the browser the browser tests use. Run it after changing
 // public/favicon.svg or public/icon-maskable.svg, and commit what it writes:
-//   cd apps/web && node scripts/render-icons.mjs
-// Playwright's library needs Node, not Bun.
+//   cd apps/web && bun scripts/render-icons.mjs
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -12,7 +11,7 @@ const publicDir = path.join(import.meta.dirname, "..", "public");
 const favicon = await readFile(path.join(publicDir, "favicon.svg"), "utf8");
 const maskable = await readFile(path.join(publicDir, "icon-maskable.svg"), "utf8");
 // iOS rounds the corners itself and fills transparency with black, so its icon is the full square.
-const square = favicon.replace('rx="7"', 'rx="0"');
+const square = favicon.replaceAll('rx="22.6"', 'rx="0"');
 
 const icons = [
   { file: "favicon-32.png", svg: favicon, size: 32 },

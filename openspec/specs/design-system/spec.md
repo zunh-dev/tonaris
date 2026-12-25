@@ -44,7 +44,13 @@ The theme SHALL meet DS-14 (Q-02): informational text at least 4.5:1 against eve
 - **THEN** the test fails and names the pair and its ratio
 
 ### Requirement: Typography
-Text SHALL use Inter Variable, served by Tonaris itself rather than a third-party font host, with the DS-13 fallback stack so scripts Inter lacks still render. The default UI text SHALL be 13px on a 20px line (`text.base`), and 15px on a 22px line on phones (TON-136), with tabular numerals available for years, counts and dates.
+
+Controls and body text SHALL use self-hosted Inter with system fallbacks. List names, album titles in Gatefold and public display headings SHALL use a serif stack (DS-13).
+
+#### Scenario: Opening an album list
+
+- **WHEN** the person reads the list name and uses its toolbar
+- **THEN** the title uses display type while controls use Inter
 
 #### Scenario: Inter loads from Tonaris
 - **WHEN** a page loads
@@ -59,7 +65,13 @@ Text SHALL use Inter Variable, served by Tonaris itself rather than a third-part
 - **THEN** rows and menus use 15px text, and the desktop keeps 13px
 
 ### Requirement: The logo identifies Tonaris
-The sidebar, guest pages and the sign-in page SHALL show the logo's mark, a disc on a compact CD player, beside the name "Tonaris", and browsers SHALL get the mark as the favicon and the iOS home-screen icon (DS-19). The mark SHALL be defined once for the app and once as an SVG for the icons.
+
+Tonaris SHALL use the five tilted shapes of Chorus for its wordmark, favicon and installed icons (DS-19).
+
+#### Scenario: Opening the site
+
+- **WHEN** someone opens Tonaris
+- **THEN** the public wordmark and workspace use the same symbol as the installed app
 
 #### Scenario: A browser tab
 - **WHEN** a page of Tonaris opens in a browser
@@ -107,11 +119,17 @@ Artwork the browser already has, such as a row's or card's shown again in the in
 - **THEN** the inspector shows the artwork at full opacity, without fading it in
 
 ### Requirement: The neutrals lean toward the accent
-The dark theme's neutral surfaces, borders and text SHALL carry the accent's violet-indigo hue, at about hue 274 with chroma up to 0.03, so the app reads as dark indigo rather than graphite (Q-10, DS-12, TON-167). The values SHALL still meet the contrast targets (Q-02, DS-14).
+
+The dark theme SHALL use near-neutral graphite and pale controls with restrained artwork accents (Q-02, DS-12). The album panel in a list SHALL use the list palette.
+
+#### Scenario: Two covers with different colors
+
+- **WHEN** another album opens in the same list
+- **THEN** controls stay legible and the inspector keeps the list hue
 
 #### Scenario: The page background
 - **WHEN** any page of the web app loads
-- **THEN** its background is `bg.app`, OKLCH 0.16 0.021 274
+- **THEN** its background is `bg.app`, the graphite background token
 
 #### Scenario: Contrast still holds
 - **WHEN** the contrast test computes the new text and boundary tokens against the four surfaces

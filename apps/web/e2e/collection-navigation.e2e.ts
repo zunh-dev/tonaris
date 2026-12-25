@@ -322,7 +322,7 @@ test("the tree draws a guide line under each level above a row, and the account 
   );
   expect(placed).toEqual([
     { left: 11, top: -1, bottom: 0 },
-    { left: 23, top: -1, bottom: 0 },
+    { left: 21, top: -1, bottom: 0 },
   ]);
   expect(await violations(page, '[role="tree"]')).toEqual([]);
 
@@ -437,7 +437,7 @@ test("a page switch fades the new page in, but going back and reduced motion swi
   await expect(heading(page)).toHaveText("Doom");
   expect(await fades(page)).toEqual({ below: true, elsewhere: false });
   expect(await opacity(page.locator("main > :not([data-page-chrome])").first())).toBeLessThan(1);
-  expect(await opacity(page.locator("main > header"))).toBe(1);
+  expect(await opacity(page.locator("main > .panorama header"))).toBe(1);
 
   // Back shows the collection at once.
   await page.goBack();

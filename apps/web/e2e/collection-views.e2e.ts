@@ -74,6 +74,23 @@ test("a list's albums show as rows in chronological order, or as cards kept per 
   ]);
   expect(await violations(page, '[role="grid"]')).toEqual([]);
 
+  await page.getByRole("button", { name: "Gatefold", exact: true }).click();
+  const gate = page.getByRole("region", { name: "Gatefold" });
+  await expect(gate.getByRole("heading", { name: epicus.title })).toBeVisible();
+  expect(await violations(page, ".gatefold")).toEqual([]);
+  await gate.getByRole("button", { name: "Next album" }).click();
+  await expect(gate.getByRole("heading", { name: "Nightfall" })).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(gate.getByRole("heading", { name: "Dactylis Glomerata" })).toBeVisible();
+  await gate.getByRole("button", { name: "Index" }).click();
+  await gate.getByRole("searchbox").fill("Tales");
+  await gate.getByRole("searchbox").press("Enter");
+  await expect(gate.getByRole("heading", { name: "Tales of Creation" })).toBeVisible();
+  await live(page);
+  await page.reload();
+  await expect(gate).toBeVisible();
+  await page.getByRole("button", { name: "Rows", exact: true }).click();
+
   // Unsorted holds only the album in no list.
   await page.goto("/unsorted");
   await expect(rows(page, "Unsorted").locator('[data-cell$=":0"]')).toHaveText(["AAncient Dreams"]);
@@ -224,14 +241,17 @@ test("cards mark the open album, raise a surface under the pointer, and label re
   await page.mouse.move(1, 1);
   await expect.poll(() => surface(card("Nightfall"))).toBe(transparent);
 
-  // The open album's card: a ring around its cover, its title on the accent.
+  // The open album's card: a ring around its cover, its title in the accent.
   const inspector = page.getByRole("complementary", { name: "Album" });
   await card("Nightfall").click();
   await expect(inspector).toBeVisible();
   await expect(card("Nightfall")).toHaveAttribute("data-open", "true");
   await expect(cover).toHaveCSS("outline-style", "solid");
   await expect(cover).toHaveCSS("outline-offset", "3px");
-  await expect(card("Nightfall").getByText("Nightfall", { exact: true })).not.toHaveCSS(
+  await expect(card("Nightfall").getByText("Nightfall", { exact: true })).toHaveClass(
+    /text-accent-solid/,
+  );
+  await expect(card("Nightfall").getByText("Nightfall", { exact: true })).toHaveCSS(
     "background-color",
     transparent,
   );
@@ -386,17 +406,28 @@ test("cards give a long title or artist a second line, and each row of cards onl
   await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(golden);
   expect(await violations(page, '[role="grid"]')).toEqual([]);
 
-  // Open, a two-line title is on the accent line by line, each line's words in line with the cover and the accent
-  // 6 px past both its ends. Safari had left the second line's start flush with its words (TON-286).
+  // Opening the panel keeps the cover width and the two title lines flush with the artwork.
+  const art = border.locator('[data-slot="artwork"]');
+  const before = await art.boundingBox();
   await border.click();
   await expect(border).toHaveAttribute("data-open", "true");
-  const highlight = titleOf(border).locator("span");
-  const starts = await highlight.evaluate((element) =>
-    [...element.getClientRects()].map((rect) => Math.round(rect.left)),
-  );
-  const cover = await border.locator('[data-slot="artwork"]').boundingBox();
-  expect(starts).toEqual([Math.round(cover?.x ?? 0), Math.round(cover?.x ?? 0)]);
-  await expect(highlight).toHaveCSS("box-shadow", /-6px 0px 0px 0px, .* 6px 0px 0px 0px$/);
+  await expect
+    .poll(async () => {
+      const cover = await art.boundingBox();
+      if (!cover) return undefined;
+      const starts = await titleOf(border).evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()].map((rect) => Math.round(rect.left));
+      });
+      const left = Math.round(cover.x);
+      return {
+        width: cover.width,
+        aligned: starts.length === 2 && starts.every((s) => s === left),
+      };
+    })
+    .toEqual({ width: before?.width, aligned: true });
+  await expect(titleOf(border)).toHaveCSS("box-shadow", "none");
 });
 
 test("folder cards give a long name a second line, and each row only the height it needs", async ({
@@ -678,4 +709,10 @@ test("5,000 albums stay virtualized in both layouts", async ({ page }) => {
     await page.mouse.move(800, 450);
     report("Grid", await scrollFrames(page));
   }
+  await page.getByRole("button", { name: "Gatefold", exact: true }).click();
+  const gate = page.getByRole("region", { name: "Gatefold" });
+  await gate.getByRole("button", { name: "Next album" }).press("End");
+  await expect(gate.getByRole("heading", { name: "Album 5000" })).toBeVisible();
+  await expect(gate.locator(".sleeves button")).toHaveCount(21);
+  await expect(gate.getByRole("slider")).toHaveValue("5000");
 });

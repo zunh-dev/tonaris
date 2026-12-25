@@ -145,6 +145,7 @@ export const accounts = {
   openOrder: at("open-order"),
   // Artwork (artwork.e2e.ts), one per test.
   artworkShown: at("artwork-shown"),
+  headerCover: at("header-cover"),
   artworkAtOnce: at("artwork-at-once"),
   artworkEdited: at("artwork-edited"),
   artworkFound: at("artwork-found"),

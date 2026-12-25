@@ -16,6 +16,8 @@ import {
   batchResultSchema,
   batchSchema,
   bootstrapSchema,
+  originalBootstrapSchema,
+  originalChange,
   mutationResultSchema,
   mutationSchema,
   problemSchema,
@@ -66,6 +68,7 @@ function keepOpen(
 function presented(
   source: StreamSource<SyncEvent>,
   artwork: ArtworkSigner,
+  full: boolean,
 ): StreamSource<SyncEvent> {
   return {
     end: () => source.end(),
@@ -74,7 +77,13 @@ function presented(
       if (result.done || result.value.event !== "change") return result;
       return {
         ...result,
-        value: { ...result.value, data: presentChange(artwork, result.value.data) },
+        value: {
+          ...result.value,
+          data: presentChange(
+            artwork,
+            full ? result.value.data : originalChange(result.value.data),
+          ),
+        },
       };
     },
   };
@@ -198,40 +207,61 @@ export function syncRoutes(
         return status;
       },
     )
+    .use(readRoutes(session, db, hub, artwork, false))
+    .use(readRoutes(session, db, hub, artwork, true));
+}
+
+function readRoutes(
+  session: SessionGuard,
+  db: Database,
+  hub: SyncHub,
+  artwork: ArtworkSigner,
+  full: boolean,
+) {
+  const prefix = full ? "/sync/full" : "/sync";
+  return new Elysia()
+    .use(session)
     .get(
-      "/sync/bootstrap",
+      `${prefix}/bootstrap`,
       {
         signedIn: true,
-        response: { 200: bootstrapSchema, 401: problemSchema },
+        response: { 200: full ? bootstrapSchema : originalBootstrapSchema, 401: problemSchema },
         detail: {
-          summary: "Get the account's data",
+          summary: full
+            ? "Get the account's data with Gatefold and headers"
+            : "Get the account's data",
           description:
             "The account's data and the `seq` it is current at (TS-24). Stream from that `seq` next.",
           tags: ["sync"],
-          operationId: "getBootstrap",
+          operationId: full ? "getFullBootstrap" : "getBootstrap",
         },
       },
       // Built a page at a time and sent whole (bootstrap.ts); the schema above is what it holds.
-      ({ account, request }) => bootstrapResponse(db, artwork, account.id, request),
+      ({ account, request }) =>
+        bootstrapResponse(db, artwork, account.id, request, undefined, full),
     )
     .get(
-      "/sync/stream",
+      `${prefix}/stream`,
       {
         signedIn: true,
         headers: z.object({ "last-event-id": cursor.optional() }),
         query: z.object({ after: cursor.optional() }),
         detail: {
-          summary: "Stream the account's changes",
+          summary: full
+            ? "Stream changes with Gatefold and headers"
+            : "Stream the account's changes",
           description:
             "Server-sent events (TS-23): `change` events with `id` set to their `seq`, after `Last-Event-ID` (or `after` on a first connection), then one `live` event once that replay is done, then each change as it is saved. `reset` means the cursor can't be continued: bootstrap again. Comment lines keep the connection alive.",
           tags: ["sync"],
-          operationId: "streamChanges",
+          operationId: full ? "streamFullChanges" : "streamChanges",
           responses: streamResponses(
             {
               description: "`change`, `live` and `reset` events",
               schema: {
                 oneOf: [
-                  { $ref: "#/components/schemas/Change" },
+                  {
+                    $ref: full ? "#/components/schemas/FullChange" : "#/components/schemas/Change",
+                  },
                   { $ref: "#/components/schemas/StreamReset" },
                   { $ref: "#/components/schemas/StreamLive" },
                 ],
@@ -243,7 +273,7 @@ export function syncRoutes(
       },
       async function* ({ request, server, headers, query, account, sessionId }) {
         const after = Number(headers["last-event-id"] ?? query.after ?? 0);
-        yield* eventStream(presented(hub.subscribe(account.id, after, sessionId), artwork), {
+        yield* eventStream(presented(hub.subscribe(account.id, after, sessionId), artwork, full), {
           request,
           server,
           signal: hub.signal,

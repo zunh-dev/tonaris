@@ -164,8 +164,8 @@ test("the panel slides in and out, fades under reduced motion, and shows at once
     });
   const enter = "cubic-bezier(0.2, 0, 0, 1)";
   const exit = "cubic-bezier(0.4, 0, 1, 1)";
-  const away = { transform: "translateX(100%)" };
-  const rest = { transform: "none" };
+  const away = { transform: "translateX(14px)", opacity: 0 };
+  const rest = { transform: "none", opacity: 1 };
   await signIn(page, accounts.inspectorSlide);
   await live(page);
   const doom = await created(page, "Doom");
@@ -181,8 +181,8 @@ test("the panel slides in and out, fades under reduced motion, and shows at once
   await page.keyboard.press("Escape");
   await expect(inspector(page)).toHaveCount(0);
   expect(await slides()).toEqual([
-    { keyframes: [away, rest], duration: 200, easing: enter },
-    { keyframes: [rest, away], duration: 200, easing: exit },
+    { keyframes: [away, rest], duration: 180, easing: enter },
+    { keyframes: [rest, away], duration: 130, easing: exit },
   ]);
 
   // Back reopens it at once, as page switches do on Back.
@@ -203,8 +203,8 @@ test("the panel slides in and out, fades under reduced motion, and shows at once
   await rowOf(page, "Doom", "Nightfall").getByRole("gridcell").first().click();
   await expect(inspector(page)).toBeVisible();
   expect(await slides()).toEqual([
-    { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: 200, easing: exit },
-    { keyframes: [{ opacity: 0 }, { opacity: 1 }], duration: 200, easing: enter },
+    { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: 130, easing: exit },
+    { keyframes: [{ opacity: 0 }, { opacity: 1 }], duration: 180, easing: enter },
   ]);
 });
 
@@ -249,7 +249,7 @@ test("a click opens an album in the inspector, J moves it, and Esc closes it", a
   await expect(inspector(page).getByRole("heading", { name: "Nightfall" })).toBeVisible();
 });
 
-test("the panel takes its cover's color at the top, gathers its facts under Properties, and divides its sections", async ({
+test("the panel takes the list's color at the top, gathers its facts under Properties, and divides its sections", async ({
   page,
 }) => {
   await signIn(page, accounts.inspectorProperties);
@@ -270,7 +270,7 @@ test("the panel takes its cover's color at the top, gathers its facts under Prop
   // The wash: the cover's green, at the wash's lightness and chroma (TON-173).
   await expect(panel.locator('[data-slot="cover-wash"]')).toHaveCSS(
     "background-image",
-    /oklch\(0\.21 0\.08 1[34]\d(\.\d+)?\)/,
+    /oklch\(0\.21 0\.035 1[34]\d(\.\d+)?\)/,
   );
 
   // Viewing mode: the chronology folds into Properties, at the end.
@@ -306,10 +306,13 @@ test("the panel takes its cover's color at the top, gathers its facts under Prop
   await expect(panel.getByRole("region", { name: "Chronology" })).toBeVisible();
   await expect(properties.locator("dt")).toHaveText(["Added", "In lists", "Links"]);
 
-  // An album without artwork has no wash.
+  // Even a coverless album keeps the same list hue.
   await rowOf(page, "Doom", "Ancient Dreams").getByRole("gridcell").nth(1).click();
   await expect(panel.getByRole("textbox", { name: /^Title/ })).toHaveValue("Ancient Dreams");
-  await expect(panel.locator('[data-slot="cover-wash"]')).toHaveCount(0);
+  await expect(panel.locator('[data-slot="cover-wash"]')).toHaveCSS(
+    "background-image",
+    /oklch\(0\.21 0\.035 1[34]\d/,
+  );
 });
 
 test("Editing mode edits the chronology everywhere, and refuses leaving an album without a year", async ({

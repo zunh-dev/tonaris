@@ -7,8 +7,13 @@ import { serverApiUrl } from "@/config";
 import { SignInCard, signInTitleId } from "@/features/account/sign-in-card";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
+import publicStyles from "@/features/landing/public.css?url";
+
 export const Route = createFileRoute("/help/recovery")({
-  head: () => ({ meta: [{ title: "Lost access to your email · Tonaris" }] }),
+  head: () => ({
+    links: [{ rel: "stylesheet", href: publicStyles }],
+    meta: [{ title: "Lost access to your email · Tonaris" }],
+  }),
   loader: async () => {
     try {
       const { data } = await createApiClient(serverApiUrl).v1.support.get();

@@ -53,5 +53,6 @@ test("how to install, in Settings → Preferences", async ({ browser }) => {
   await page.setViewportSize({ width: 1440, height: 1400 });
   await visit(page, "/settings/preferences");
   const app = page.getByRole("region", { name: "App" });
+  await app.scrollIntoViewIfNeeded();
   await shot(page, "start-here-install-preferences", { of: app, pad: 16 });
 });

@@ -79,7 +79,7 @@ function Tile({
   const Icon = sectionIcons[icon];
   const shown = all ? pages : pages.slice(0, 3);
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-subtle bg-panel p-5">
+    <li className="flex flex-col gap-3 border-t border-subtle py-5">
       <h3 className="flex items-center gap-3 text-title text-fg-primary">
         <span className="flex size-8 items-center justify-center rounded-md bg-raised">
           <Icon aria-hidden strokeWidth={1.5} className={cn("size-4", sectionText[color])} />
@@ -131,7 +131,7 @@ function HomeSearch() {
           placeholder="Search Help, such as “share a list”"
           value=""
           onChange={(event) => openSearch(event.target.value)}
-          className="h-13 w-full rounded-lg border border-subtle bg-field pr-4 pl-12 text-[1rem] text-fg-primary focus-ring transition-colors duration-100 outline-none placeholder:text-fg-tertiary hover:border-strong md:pr-20"
+          className="h-13 w-full rounded-lg border border-subtle bg-raised pr-4 pl-12 text-[1rem] text-fg-primary focus-ring transition-colors duration-100 outline-none placeholder:text-fg-tertiary hover:border-strong md:pr-20"
         />
         <span
           aria-hidden
@@ -149,9 +149,17 @@ export function HelpHome() {
   return (
     <HelpFrame contents={false}>
       <div className="mx-auto flex max-w-[65rem] flex-col gap-14">
-        <section className="flex flex-col items-center gap-4 pt-6 text-center md:pt-10">
-          <h1 className="text-headline text-fg-primary">Tonaris Help</h1>
-          <p className="max-w-xl text-lead text-fg-secondary">
+        <section className="relative isolate flex flex-col items-start gap-4 overflow-hidden rounded-xl bg-panel p-6 md:p-12">
+          <img
+            alt=""
+            src="/art/bluehour-wide.webp"
+            className="absolute inset-0 -z-20 size-full object-cover opacity-60"
+          />
+          <div className="absolute inset-0 -z-10 bg-linear-to-r from-app via-app/85 to-app/30" />
+          <h1 className="font-display text-[clamp(2.5rem,5vw,4.5rem)] leading-none tracking-tight text-fg-primary">
+            Tonaris Help
+          </h1>
+          <p className="max-w-lg text-lead text-fg-primary">
             Short answers to how Tonaris works, from your first album to sharing a whole folder.
           </p>
           <HomeSearch />
@@ -170,7 +178,7 @@ export function HelpHome() {
                   <Link
                     to="/help/$"
                     params={{ _splat: slug }}
-                    className="flex h-full gap-4 rounded-lg border border-subtle bg-panel p-5 focus-ring hover:bg-hover"
+                    className="flex h-full gap-4 border-t border-subtle py-5 focus-ring hover:bg-hover"
                   >
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-solid">
                       <Icon aria-hidden strokeWidth={1.5} className="size-5" />
@@ -190,7 +198,7 @@ export function HelpHome() {
           <h2 id="topics" className={eyebrow}>
             Browse by topic
           </h2>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-4 gap-x-10 sm:grid-cols-2 lg:grid-cols-3">
             {sections.map(({ section, pages }) => (
               <Tile
                 key={section.id}

@@ -65,7 +65,9 @@ Bun.serve({
         body: request.body,
         redirect: "manual",
         // The timeout would cut the sync stream, which stays open; the web app reconnects, but needn't.
-        signal: url.pathname === "/v1/sync/stream" ? undefined : AbortSignal.timeout(30_000),
+        signal: ["/v1/sync/stream", "/v1/sync/full/stream"].includes(url.pathname)
+          ? undefined
+          : AbortSignal.timeout(30_000),
       });
     } catch (error) {
       response = new Response(`Proxy: ${target} is unreachable (${String(error)})`, {

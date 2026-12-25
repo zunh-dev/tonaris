@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b24739cc-94a6-4114-aeea-b0c9a28f9dc1",
+  "prevIds": [
+    "2df68795-8486-4f5c-87f8-81c6794bb9e2"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "view_prefs",
+        "header_album_id"
+      ],
+      "writes": [
+        "s|col|public.view_prefs.header_album_id",
+        "n|col|public.view_prefs.header_album_id",
+        "e|col|public.view_prefs.header_album_id"
+      ],
+      "reads": [
+        "n|tbl|public.view_prefs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "view_prefs",
+        "header_position"
+      ],
+      "writes": [
+        "s|col|public.view_prefs.header_position",
+        "n|col|public.view_prefs.header_position",
+        "e|col|public.view_prefs.header_position"
+      ],
+      "reads": [
+        "n|tbl|public.view_prefs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "view_prefs",
+        "header_quiet"
+      ],
+      "writes": [
+        "s|col|public.view_prefs.header_quiet",
+        "n|col|public.view_prefs.header_quiet",
+        "e|col|public.view_prefs.header_quiet"
+      ],
+      "reads": [
+        "n|tbl|public.view_prefs",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "view_prefs",
+        "name": "header_album_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "view_prefs",
+        "name": "header_position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "view_prefs",
+        "name": "header_quiet",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

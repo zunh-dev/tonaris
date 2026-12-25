@@ -12,6 +12,7 @@ import { SaveStateMarker } from "@/features/sync/save-state-marker";
 import { useSaveState } from "@/features/sync/save-states";
 import { useConnection, useSyncClient } from "@/features/sync/sync-provider";
 import { Link } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
@@ -45,11 +46,13 @@ import { LinksSection } from "./album-links";
 import { Artwork, artworkSrc } from "./artwork";
 import { useCollectionDialogs } from "./collection-dialogs";
 import { useMode } from "./collection-mode";
+import { useViewContainerId } from "./collection-ui";
 import { effectiveColor, tintedChip } from "./container-palette";
 import { CoverWash } from "./cover-wash";
 import { useCollectionData } from "./data";
 import { FindArtwork } from "./find-artwork";
 import { useInlineDraft } from "./inline-draft";
+import { usePanorama } from "./panorama";
 import { ContainerLink } from "./place";
 import { useRemoveFromList } from "./remove-from-list";
 import { ancestorsOf } from "./tree";
@@ -92,28 +95,34 @@ export function AlbumDetails({ album }: { album: Album }) {
   }
 
   const src = artworkSrc(album);
+  const unsorted = useLocation({ select: (location) => location.pathname === "/unsorted" });
+  const viewId = useViewContainerId() ?? (unsorted ? "unsorted" : undefined);
+  const palette = usePanorama(viewId).src;
+  const wash = viewId ? palette : src;
   return (
     // `isolate` keeps the wash behind this panel's content only.
     <div className="relative isolate flex flex-col gap-5 p-4">
-      <CoverWash src={src} />
+      <CoverWash key={wash} src={wash} />
       <div className="flex flex-col gap-3">
-        <Artwork
-          title={album.title}
-          src={src}
-          label={`Cover of ${album.title}`}
-          eager
-          raised
-          // The panel's width, up to the 500 px of the covers Find brings (TON-124).
-          className="w-full max-w-[500px] rounded-md"
-          letterClassName="text-display"
-        />
-        {canEdit && <ArtworkUrlEditor album={album} />}
+        <div className={canEdit ? "artwork-editor" : "panel-jacket"}>
+          <Artwork
+            title={album.title}
+            src={src}
+            label={`Cover of ${album.title}`}
+            eager
+            raised
+            // The panel's width, up to the 500 px of the covers Find brings (TON-124).
+            className={canEdit ? "size-16 rounded-md" : "w-full max-w-[500px] rounded-md"}
+            letterClassName="text-display"
+          />
+          {canEdit && <ArtworkUrlEditor album={album} />}
+        </div>
         {canEdit ? (
           <>
             {/* The sections' headings stay under the album's, as fields replace it. */}
             <h2 className="sr-only">{album.title}</h2>
-            <FieldEditor album={album} cell="title" className="text-title font-medium" />
-            <FieldEditor album={album} cell="artistCredit" />
+            <FieldEditor album={album} cell="title" labelled className="text-title font-medium" />
+            <FieldEditor album={album} cell="artistCredit" labelled />
           </>
         ) : (
           <div className="flex flex-col gap-0.5">
@@ -159,8 +168,10 @@ export function AlbumDetails({ album }: { album: Album }) {
               />
             </div>
             {choiceRefusal && <p className="text-small text-status-danger">{choiceRefusal}</p>}
-            <FieldEditor album={album} cell="originalYear" labelled />
-            <FieldEditor album={album} cell="recording" labelled />
+            <div className="grid grid-cols-2 gap-3">
+              <FieldEditor album={album} cell="originalYear" labelled />
+              <FieldEditor album={album} cell="recording" labelled />
+            </div>
           </div>
           <p className="text-small text-fg-tertiary">{sortHint(album)}</p>
         </Section>
@@ -185,7 +196,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
     // A thin line above each section divides the panel (TON-173).
-    <section aria-labelledby={id} className="flex flex-col gap-2 border-t border-subtle pt-5">
+    <section
+      aria-labelledby={id}
+      className="album-section flex flex-col gap-3 border-t border-subtle pt-4"
+    >
       <h3 id={id} className="text-small font-medium text-fg-secondary">
         {title}
       </h3>
@@ -284,7 +298,16 @@ function FieldEditor({
   return (
     <Field
       // Without its name above it, the field is named for assistive technology with the album's title.
-      label={labelled ? cellNames[cell] : `${cellNames[cell]} of '${album.title}'`}
+      label={
+        cell === "artistCredit" || cell === "title" ? (
+          <>
+            {cellNames[cell]}
+            <span className="sr-only"> of '{album.title}'</span>
+          </>
+        ) : (
+          cellNames[cell]
+        )
+      }
       hideLabel={!labelled}
       problem={refusal}
       className="gap-1"
@@ -376,14 +399,14 @@ function ListsSection({ album, canEdit }: { album: Album; canEdit: boolean }) {
             // Tinted with its own or its folder's color (TON-175).
             const tint = tintedChip(effectiveColor(list, tree.byId));
             return (
-              <li key={list.id} className="flex items-center">
+              <li key={list.id} className="flex max-w-full min-w-0 items-center">
                 <ContainerLink
                   container={list}
                   title={[...path, list.name].join(" › ")}
                   data-color={effectiveColor(list, tree.byId) ?? undefined}
                   className={cn(chip, tint, canEdit && "rounded-r-none pr-1.5")}
                 >
-                  {list.name}
+                  <span className="truncate">{list.name}</span>
                 </ContainerLink>
                 {canEdit && (
                   <button
@@ -420,4 +443,4 @@ function ListsSection({ album, canEdit }: { album: Album; canEdit: boolean }) {
 }
 
 const chip =
-  "flex h-6 items-center rounded-full border border-subtle bg-raised px-2.5 text-small text-fg-primary outline-none hover:bg-hover focus-ring-flush";
+  "flex min-w-0 h-6 items-center rounded-full border border-subtle bg-raised px-2.5 text-small text-fg-primary outline-none hover:bg-hover focus-ring-flush";

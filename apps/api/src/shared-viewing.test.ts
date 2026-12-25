@@ -150,7 +150,7 @@ test("signing out ends the viewer's stream, as it ends their own (TS-23, DRIFT-0
 /** The person's own synced state. */
 const snapshotOf = async (as: string) =>
   bootstrapSchema.parse(
-    await (await t.call("/v1/sync/bootstrap", { headers: { cookie: as } })).json(),
+    await (await t.call("/v1/sync/full/bootstrap", { headers: { cookie: as } })).json(),
   );
 
 test("a viewer's sort and order are their own; the owner's view stays as it was", async () => {
@@ -195,7 +195,17 @@ test("a viewer's sort and order are their own; the owner's view stays as it was"
   ).toMatchObject({ status: "confirmed" });
   const annas = await snapshotOf(anna);
   expect(annas.views).toEqual([
-    { viewKey: doom, sortMode: "name", sortDir: "desc", grouped: null, layout: "grid" },
+    {
+      viewKey: doom,
+      sortMode: "name",
+      sortDir: "desc",
+      grouped: null,
+      layout: "grid",
+      gatefold: null,
+      headerAlbumId: null,
+      headerQuiet: null,
+      headerPosition: null,
+    },
   ]);
   expect(annas.positions).toEqual([{ viewKey: doom, itemId: album, key: "a0" }]);
   const owners = await snapshotOf(denis);

@@ -18,7 +18,7 @@ const rowOf = (page: Page, gridName: string, text: string) =>
   grid(page, gridName).getByRole("row").filter({ hasText: text });
 
 async function chooseManual(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Display", exact: true }).click();
   await page
     .getByRole("dialog", { name: "View options" })
     .getByRole("radiogroup", { name: "Sort" })

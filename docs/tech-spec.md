@@ -20,6 +20,10 @@
 
 ---
 
+## Web redesign (#630)
+
+For TS-09, TS-16 and TS-24, keep the existing two layout values. The web client reads `/v1/sync/full/bootstrap` and `/v1/sync/full/stream` together. Both use the same session, cursor and replay rules as the original pair. `/v1/sync/bootstrap` and `/v1/sync/stream` keep their closed response schemas and omit the extra presentation fields. Add an optional Gatefold preference to the personal view and account defaults. Older clients can display the underlying layout. Folders never use Gatefold. Store the optional header album ID, vertical position from 0 to 100 and color-only flag on personal view preferences. Resolve artwork from current membership only. Use the first available cover when the chosen one disappears. The existing sync, conflict and export paths include the choice. Export bumps `formatVersion` to `1.4` (TS-81) and strips `headerAlbumId` values that do not name an owned album (FR-08.4). The guest keeps it for the visit. The public sample uses only bundled illustrations and fictional data. Keep the server-rendered entry and its links usable without hydration (TS-101).
+
 ## 1. Stack review
 
 The proposed stack is a sound fit for a fast, single-developer, Linear-style app. Its weaknesses are four:

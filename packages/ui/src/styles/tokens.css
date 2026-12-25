@@ -9,23 +9,23 @@
 
 /* 1. Primitives */
 :root {
-  /* The neutrals lean toward the accent's hue (TON-167): dark indigo rather than graphite. */
-  --gray-160: oklch(0.16 0.021 274);
-  --gray-190: oklch(0.19 0.023 274);
-  --gray-220: oklch(0.22 0.026 274);
-  --gray-240: oklch(0.24 0.028 274);
-  --gray-260: oklch(0.26 0.026 274);
-  --gray-470: oklch(0.47 0.024 274);
-  --gray-530: oklch(0.53 0.03 274);
-  --gray-650: oklch(0.65 0.026 274);
-  --gray-770: oklch(0.77 0.02 274);
-  --gray-955: oklch(0.955 0.008 274);
-  --gray-140-a75: oklch(0.14 0.02 274 / 75%);
-  --gray-220-a94: oklch(0.22 0.026 274 / 94%);
+  /* Graphite surfaces leave the color to the artwork (#630). */
+  --gray-174: oklch(0.174 0.003 285);
+  --gray-207: oklch(0.207 0.003 285);
+  --gray-242: oklch(0.242 0.004 285);
+  --gray-275: oklch(0.275 0.004 285);
+  --gray-309: oklch(0.309 0.004 285);
+  --gray-470: oklch(0.47 0.005 285);
+  --gray-565: oklch(0.565 0.006 285);
+  --gray-710: oklch(0.71 0.007 285);
+  --gray-824: oklch(0.824 0.006 285);
+  --gray-963: oklch(0.963 0.004 85);
+  --gray-140-a75: oklch(0.14 0.003 285 / 75%);
+  --gray-242-a94: oklch(0.242 0.004 285 / 94%);
   --white-980: oklch(0.98 0 0);
   --white-a5: oklch(1 0 0 / 5%);
   --white-a11: oklch(1 0 0 / 11%);
-  --violet-280: oklch(0.28 0.05 276);
+  --gray-295: oklch(0.295 0.006 285);
   /* Folder and list colors (DS-27, TON-175): one lightness band, so each reads as clearly on the dark theme. */
   --red-700: oklch(0.7 0.16 25);
   --orange-750: oklch(0.75 0.15 55);
@@ -35,15 +35,37 @@
   --blue-710: oklch(0.71 0.13 250);
   --violet-710: oklch(0.71 0.15 295);
   --pink-730: oklch(0.73 0.15 350);
-  --violet-540: oklch(0.54 0.17 275);
-  --violet-660: oklch(0.66 0.17 275);
-  --violet-660-a12: oklch(0.66 0.17 275 / 12%);
+  --sand-925: oklch(0.925 0.006 85);
+  --mist-870: oklch(0.87 0.018 268);
+  --mist-870-a12: oklch(0.87 0.018 268 / 12%);
   --green-720: oklch(0.72 0.15 155);
   --amber-800: oklch(0.8 0.14 80);
   --red-660: oklch(0.66 0.19 25);
   --blue-720: oklch(0.72 0.11 240);
+  --black-000: oklch(0 0 0);
   --black-a35: oklch(0 0 0 / 35%);
   --black-a40: oklch(0 0 0 / 40%);
+  /* Sample collection artwork accents (DS-10, #630): OKLCH primitives mapped in the dark theme. */
+  --sample-0-tint: oklch(0.884 0.056 265.2);
+  --sample-0-glow: oklch(0.593 0.119 263.7);
+  --sample-1-tint: oklch(0.915 0.079 80.2);
+  --sample-1-glow: oklch(0.721 0.128 65.6);
+  --sample-2-tint: oklch(0.893 0.057 215.7);
+  --sample-2-glow: oklch(0.607 0.099 239.1);
+  --sample-3-tint: oklch(0.909 0.053 355.7);
+  --sample-3-glow: oklch(0.666 0.139 0.8);
+  --sample-4-tint: oklch(0.907 0.063 63.8);
+  --sample-4-glow: oklch(0.674 0.147 50.6);
+  --sample-5-tint: oklch(0.878 0.062 126.7);
+  --sample-5-glow: oklch(0.623 0.082 143.5);
+  --sample-6-tint: oklch(0.894 0.026 73.2);
+  --sample-6-glow: oklch(0.649 0.059 65.6);
+  --sample-7-tint: oklch(0.879 0.047 181.3);
+  --sample-7-glow: oklch(0.633 0.096 178.8);
+  --sample-8-tint: oklch(0.895 0.047 82);
+  --sample-8-glow: oklch(0.673 0.081 83.8);
+  --sample-9-tint: oklch(0.886 0.064 298);
+  --sample-9-glow: oklch(0.568 0.191 289.8);
 
   /* Stacking layers (DS-18) */
   --z-sticky: 10;
@@ -56,30 +78,31 @@
   --z-tooltip: 90;
 }
 
-/* 2. Semantic tokens: the dark theme (DS-11, DS-12; tuned against DS-14 on 18 October 2026, tinted in TON-167) */
+/* 2. Semantic tokens: the dark theme (DS-11, DS-12; graphite palette, #630) */
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-app: var(--gray-160);
-  --bg-panel: var(--gray-190);
-  --bg-raised: var(--gray-220);
-  --bg-hover: var(--gray-240);
-  --bg-selected: var(--violet-280);
+  --bg-app: var(--gray-174);
+
+  --bg-panel: var(--gray-207);
+  --bg-raised: var(--gray-242);
+  --bg-hover: var(--gray-275);
+  --bg-selected: var(--gray-295);
   /* Menus, popovers, the palette, tooltips, toasts (DS-16, TON-168): see-through as far as text allows over white. */
-  --bg-frosted: var(--gray-220-a94);
+  --bg-frosted: var(--gray-242-a94);
   /* A text field's fill (DS-20, TON-168): a light veil, so a field shows on the panel and in a dialog alike. */
   --bg-field: var(--white-a5);
   /* A label's ground on a cover (DS-22): dark enough for `fg.on-artwork` over a white cover. */
   --bg-on-artwork: var(--gray-140-a75);
-  --border-subtle: var(--gray-260);
-  --border-strong: var(--gray-530);
+  --border-subtle: var(--gray-309);
+  --border-strong: var(--gray-565);
   /* The faint light edge inside a cover (DS-23). */
   --border-artwork: var(--white-a11);
-  --fg-primary: var(--gray-955);
-  --fg-secondary: var(--gray-770);
-  --fg-tertiary: var(--gray-650);
+  --fg-primary: var(--gray-963);
+  --fg-secondary: var(--gray-824);
+  --fg-tertiary: var(--gray-710);
   --fg-disabled: var(--gray-470);
-  --fg-on-accent: var(--white-980);
+  --fg-on-accent: var(--gray-174);
   --fg-on-artwork: var(--white-980);
   /* A folder's or list's color (DS-27, TON-175): its icon, and the tint of its chips. */
   --folder-red: var(--red-700);
@@ -90,9 +113,9 @@
   --folder-blue: var(--blue-710);
   --folder-violet: var(--violet-710);
   --folder-pink: var(--pink-730);
-  --accent-solid: var(--violet-660);
-  --accent-fill: var(--violet-540);
-  --accent-soft: var(--violet-660-a12);
+  --accent-solid: var(--mist-870);
+  --accent-fill: var(--sand-925);
+  --accent-soft: var(--mist-870-a12);
   --status-success: var(--green-720);
   --status-warning: var(--amber-800);
   --status-danger: var(--red-660);
@@ -103,6 +126,28 @@
   --shadow-soft: var(--black-a35);
   /* Dims the page behind a dialog. */
   --scrim: var(--black-a40);
+  /* Public sample collection accents and deep shadow (DS-10, #630). */
+  --promo-shadow: var(--black-000);
+  --promo-tint-0: var(--sample-0-tint);
+  --promo-glow-0: var(--sample-0-glow);
+  --promo-tint-1: var(--sample-1-tint);
+  --promo-glow-1: var(--sample-1-glow);
+  --promo-tint-2: var(--sample-2-tint);
+  --promo-glow-2: var(--sample-2-glow);
+  --promo-tint-3: var(--sample-3-tint);
+  --promo-glow-3: var(--sample-3-glow);
+  --promo-tint-4: var(--sample-4-tint);
+  --promo-glow-4: var(--sample-4-glow);
+  --promo-tint-5: var(--sample-5-tint);
+  --promo-glow-5: var(--sample-5-glow);
+  --promo-tint-6: var(--sample-6-tint);
+  --promo-glow-6: var(--sample-6-glow);
+  --promo-tint-7: var(--sample-7-tint);
+  --promo-glow-7: var(--sample-7-glow);
+  --promo-tint-8: var(--sample-8-tint);
+  --promo-glow-8: var(--sample-8-glow);
+  --promo-tint-9: var(--sample-9-tint);
+  --promo-glow-9: var(--sample-9-glow);
 }
 
 /* 3. Component tokens: shadcn's variables, theme-independent because they point at semantic tokens */
@@ -140,6 +185,8 @@
  * text sizes and shadows a class can name are these (DS-10, DS-13, DS-16).
  */
 @theme {
+  --font-display: "Iowan Old Style", Baskerville, Georgia, "Times New Roman", serif;
+  --control-height: 2.125rem;
   --color-*: initial;
   --text-*: initial;
   --shadow-*: initial;
@@ -290,4 +337,45 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+}
+/* Semantic foreground and ambient color for each illustration in the sample collection (DS-10). */
+.public-site .promo[data-palette="0"] {
+  --tint: var(--promo-tint-0);
+  --glow: var(--promo-glow-0);
+}
+.public-site .promo[data-palette="1"] {
+  --tint: var(--promo-tint-1);
+  --glow: var(--promo-glow-1);
+}
+.public-site .promo[data-palette="2"] {
+  --tint: var(--promo-tint-2);
+  --glow: var(--promo-glow-2);
+}
+.public-site .promo[data-palette="3"] {
+  --tint: var(--promo-tint-3);
+  --glow: var(--promo-glow-3);
+}
+.public-site .promo[data-palette="4"] {
+  --tint: var(--promo-tint-4);
+  --glow: var(--promo-glow-4);
+}
+.public-site .promo[data-palette="5"] {
+  --tint: var(--promo-tint-5);
+  --glow: var(--promo-glow-5);
+}
+.public-site .promo[data-palette="6"] {
+  --tint: var(--promo-tint-6);
+  --glow: var(--promo-glow-6);
+}
+.public-site .promo[data-palette="7"] {
+  --tint: var(--promo-tint-7);
+  --glow: var(--promo-glow-7);
+}
+.public-site .promo[data-palette="8"] {
+  --tint: var(--promo-tint-8);
+  --glow: var(--promo-glow-8);
+}
+.public-site .promo[data-palette="9"] {
+  --tint: var(--promo-tint-9);
+  --glow: var(--promo-glow-9);
 }

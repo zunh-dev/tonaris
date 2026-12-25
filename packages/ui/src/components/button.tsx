@@ -1,5 +1,5 @@
-// Button (DS-20): shadcn's Base UI button, restyled to DS-15. Heights 24, 28 (default: toolbars, menus,
-// sidebar) and 32 (forms, dialogs); 6px radius; variants primary, secondary, ghost and danger.
+// Button (DS-20): shadcn's Base UI button, restyled to DS-15. Heights 24, 30 (default: toolbars, menus,
+// sidebar) and 34 (forms, dialogs); 6px radius; variants primary, secondary, ghost and danger.
 // Primary is the accent fill with an `fg.on-accent` label (DS-12, 5.0:1); focus is a solid `focus` outline (DS-14).
 
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
@@ -19,11 +19,11 @@ const buttonVariants = cva(
       },
       size: {
         sm: "h-6 px-2 text-small [&_svg:not([class*='size-'])]:size-3.5",
-        md: "h-7 px-2.5",
-        lg: "h-8 px-3",
+        md: "h-7.5 px-2.5",
+        lg: "h-(--control-height) px-3",
         "icon-sm": "size-6 [&_svg:not([class*='size-'])]:size-3.5",
-        icon: "size-7",
-        "icon-lg": "size-8",
+        icon: "size-7.5",
+        "icon-lg": "size-(--control-height)",
       },
     },
     defaultVariants: { variant: "secondary", size: "md" },

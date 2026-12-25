@@ -50,6 +50,10 @@ export const viewPrefsFieldsSchema = z.object({
   sortDir: z.enum(sortDirections).nullable(),
   grouped: z.boolean().nullable(),
   layout: z.enum(viewLayouts).nullable(),
+  gatefold: z.boolean().nullable().optional(),
+  headerAlbumId: z.uuid().nullable().optional(),
+  headerPosition: z.number().int().min(0).max(100).nullable().optional(),
+  headerQuiet: z.boolean().nullable().optional(),
 });
 export type ViewPrefsFields = z.infer<typeof viewPrefsFieldsSchema>;
 export type ViewPrefsField = keyof ViewPrefsFields;
@@ -69,6 +73,7 @@ export const viewDefaultsSchema = z
     folderSortDir: z.enum(sortDirections),
     grouped: z.boolean(),
     layout: z.enum(viewLayouts),
+    gatefold: z.boolean().optional(),
     folderLayout: z.enum(viewLayouts).meta({
       description: "Folders' and the root's layout: rows or cards (TON-174).",
     }),
@@ -89,6 +94,7 @@ export const appViewDefaults: ViewDefaults = {
   folderSortDir: "asc",
   grouped: false,
   layout: "rows",
+  gatefold: false,
   folderLayout: "grid",
 };
 
@@ -127,7 +133,17 @@ export const appAccountDefaults: AccountDefaults = {
 
 /** A view with no remembered choice. */
 export function unsetView(viewKey: string): ViewPrefs {
-  return { viewKey, sortMode: null, sortDir: null, grouped: null, layout: null };
+  return {
+    viewKey,
+    sortMode: null,
+    sortDir: null,
+    grouped: null,
+    layout: null,
+    gatefold: null,
+    headerAlbumId: null,
+    headerPosition: null,
+    headerQuiet: null,
+  };
 }
 
 /** The person a presentation write is for, or why it can't be made: guests and read-only agents change nothing. */
@@ -212,8 +228,13 @@ export async function setView(
     ]);
   }
 
+  if (folders && values.gatefold != null) {
+    return failure("validation_failed", "Gatefold is only available for albums.", [
+      { path: "args.gatefold", message: "Must be null" },
+    ]);
+  }
   const saved = await store.findViewPrefs(personId, viewKey);
-  const current = saved ?? unsetView(viewKey);
+  const current = { ...unsetView(viewKey), ...saved };
   const conflicts = staleFields(changed, current, values, base);
   if (conflicts.length > 0) return { status: "conflict", conflicts };
 
@@ -246,7 +267,7 @@ export async function setDefaults(
   const unbased = baseProblem(viewDefaultsFields, changed, base);
   if (unbased) return unbased;
 
-  const current = (await store.findDefaults(personId)) ?? appAccountDefaults;
+  const current = { ...appAccountDefaults, ...(await store.findDefaults(personId)) };
   const conflicts = staleFields(changed, current, values, base);
   if (conflicts.length > 0) return { status: "conflict", conflicts };
 

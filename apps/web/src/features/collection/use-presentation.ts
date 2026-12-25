@@ -28,6 +28,9 @@ export type ViewPresentation<Mode = ListSortMode | FolderSortMode> = {
   saveAsDefault: () => void;
 };
 
+const displayFields = ["sortMode", "sortDir", "grouped", "layout", "gatefold"] as const;
+const headerFields = ["headerAlbumId", "headerPosition", "headerQuiet"] as const;
+
 export function usePresentation(viewKey: string, kind: "albums"): ViewPresentation<ListSortMode>;
 export function usePresentation(
   viewKey: string,
@@ -41,6 +44,8 @@ export function usePresentation(
   const { views, defaults } = useCollectionData();
   const accountDefaults = useAccountDefaults();
   const prefs = views.get(viewKey);
+  const remembered = prefs !== undefined && displayFields.some((field) => prefs[field] != null);
+  const hasHeader = prefs !== undefined && headerFields.some((field) => prefs[field] != null);
 
   function viewOf<Mode extends ListSortMode | FolderSortMode>(
     presentation: Presentation<Mode>,
@@ -48,12 +53,13 @@ export function usePresentation(
   ): ViewPresentation<Mode> {
     return {
       presentation,
-      remembered: prefs !== undefined,
+      remembered,
       isDefault:
         presentation.sortMode === fromDefaults.sortMode &&
         presentation.sortDir === fromDefaults.sortDir &&
         presentation.grouped === fromDefaults.grouped &&
-        presentation.layout === fromDefaults.layout,
+        presentation.layout === fromDefaults.layout &&
+        Boolean(presentation.gatefold) === Boolean(fromDefaults.gatefold),
 
       choose: (change) => {
         if (!client) return;
@@ -63,12 +69,29 @@ export function usePresentation(
           next.sortDir = change.sortDir ?? presentation.sortDir;
         }
         if (change.grouped !== undefined) next.grouped = change.grouped;
-        if (change.layout !== undefined) next.layout = change.layout;
+        if (change.layout !== undefined) {
+          next.layout = change.layout;
+          if (kind === "albums") next.gatefold = null;
+        }
+        if (change.gatefold !== undefined) next.gatefold = change.gatefold;
         sent(setViewChoice(client.views, viewKey, next));
       },
 
       resetToDefaults: () => {
-        if (client?.views.has(viewKey)) sent(client.views.delete(viewKey));
+        if (!client?.views.has(viewKey)) return;
+        if (hasHeader) {
+          sent(
+            setViewChoice(client.views, viewKey, {
+              sortMode: null,
+              sortDir: null,
+              grouped: null,
+              layout: null,
+              gatefold: null,
+            }),
+          );
+        } else {
+          sent(client.views.delete(viewKey));
+        }
       },
 
       saveAsDefault: () => accountDefaults.set(defaultsFrom(kind, presentation)),

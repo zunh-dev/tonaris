@@ -114,6 +114,10 @@ describe("view.set", () => {
       sortDir: "desc",
       grouped: null,
       layout: null,
+      gatefold: null,
+      headerAlbumId: null,
+      headerPosition: null,
+      headerQuiet: null,
     };
     expect(changesOf(sorted)).toEqual([{ entity: "view", id: doom.id, op: "insert", data: prefs }]);
 
@@ -233,6 +237,15 @@ describe("view.set", () => {
     expect(byYear?.problem.detail).toBe(
       "Folders and the collection sort by name, creation date or manual order.",
     );
+    const noGatefold = failed(
+      await runCommand(setView(metal.id, { gatefold: true }, { gatefold: null }), {
+        principal: anna,
+        store,
+      }),
+    );
+    expect(noGatefold?.problem.errors).toEqual([
+      { path: "args.gatefold", message: "Must be null" },
+    ]);
     const grouped = failed(
       await runCommand(setView("root", { grouped: true }, { grouped: null }), {
         principal: anna,

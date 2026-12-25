@@ -1,4 +1,4 @@
-// View options (DS-49): the View button in a collection view's header, also opened with `V`, and its popover. It
+// View options (DS-49): the Display button in a collection view's header, also opened with `V`, and its popover. It
 // sets the view's sort, direction (not for manual order), the layout (folders too, TON-174), and for lists and
 // Unsorted the grouping. Each
 // choice is remembered for the view and saved to the account (FR-11.7, FR-11.8); "Use account defaults" forgets the
@@ -90,6 +90,11 @@ export const layoutOptions: readonly SegmentedOption<ViewLayout>[] = [
   },
 ];
 
+export const albumLayoutOptions: readonly SegmentedOption<ViewLayout | "gatefold">[] = [
+  ...layoutOptions,
+  { value: "gatefold", label: "Gatefold" },
+];
+
 export function ViewOptions({ viewKey, kind }: { viewKey: string; kind: ViewKind }) {
   const [open, setOpen] = useState(false);
   const { setViewOptionsOpener } = useCollectionUi();
@@ -134,7 +139,7 @@ export function ViewOptions({ viewKey, kind }: { viewKey: string; kind: ViewKind
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button variant="ghost" aria-keyshortcuts="V" />}>
         <SlidersHorizontal aria-hidden strokeWidth={1.5} />
-        View
+        Display
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-80 flex-col gap-3">
         <PopoverTitle className="sr-only">View options</PopoverTitle>
@@ -179,9 +184,11 @@ function AlbumViewChoices({ viewKey }: { viewKey: string }) {
         {(_, labelId) => (
           <SegmentedControl
             aria-labelledby={labelId}
-            options={layoutOptions}
-            value={presentation.layout}
-            onValueChange={(layout) => choose({ layout })}
+            options={albumLayoutOptions}
+            value={presentation.gatefold ? "gatefold" : presentation.layout}
+            onValueChange={(layout) =>
+              choose(layout === "gatefold" ? { gatefold: true } : { layout })
+            }
           />
         )}
       </Field>

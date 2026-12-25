@@ -80,7 +80,7 @@ describe("buildExport", () => {
     expect(result.tree.containers.map((each) => each.albumIds)).toEqual([[kind.id], [kind.id]]);
     expect(result).toMatchObject({
       format: "tonaris-export",
-      formatVersion: "1.3",
+      formatVersion: "1.4",
       exportedAt: "2026-10-29T12:00:00.000Z",
     });
   });
@@ -247,7 +247,8 @@ describe("buildExport", () => {
       albums: [mine],
       containers: [jazz],
       views: [
-        { viewKey: jazz.id, ...choices },
+        { viewKey: jazz.id, ...choices, headerAlbumId: mine.id },
+        { viewKey: "unsorted", ...choices, headerAlbumId: theirs.id },
         { viewKey: sharedList, ...choices },
       ],
       positions: [
@@ -259,7 +260,10 @@ describe("buildExport", () => {
     const text = JSON.stringify(buildExport(source, everything));
     expect(text).not.toContain(sharedList);
     expect(text).not.toContain(theirs.id);
-    expect(exportSchema.parse(JSON.parse(text)).personal.views[jazz.id]?.order).toEqual([mine.id]);
+    const parsed = exportSchema.parse(JSON.parse(text));
+    expect(parsed.personal.views[jazz.id]?.order).toEqual([mine.id]);
+    expect(parsed.personal.views[jazz.id]?.headerAlbumId).toBe(mine.id);
+    expect(parsed.personal.views.unsorted?.headerAlbumId).toBeNull();
   });
 
   test("a value from a source the policy refuses is marked, and the others stay", () => {

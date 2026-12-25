@@ -22,7 +22,7 @@ export type GuestView = {
   sort: GuestSort;
   dir: SortDirection;
   grouped: boolean;
-  layout: ViewLayout;
+  layout: ViewLayout | "gatefold";
   /** Folders' layout, cards unless the guest picks rows (TON-174). */
   folderLayout: ViewLayout;
 };
@@ -64,7 +64,8 @@ export function guestViewOf(text: string | undefined): GuestView {
       typeof stored.get("grouped") === "boolean"
         ? stored.get("grouped") === true
         : guestDefaults.grouped,
-    layout: oneOf(viewLayouts, stored.get("layout")) ?? guestDefaults.layout,
+    layout:
+      oneOf([...viewLayouts, "gatefold"] as const, stored.get("layout")) ?? guestDefaults.layout,
     folderLayout: oneOf(viewLayouts, stored.get("folderLayout")) ?? guestDefaults.folderLayout,
   };
 }

@@ -234,7 +234,7 @@ test("search reads a typo as the word it was a letter from, and offers one two l
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/help");
   const palette = await openSearch(page, () =>
-    page.getByRole("banner").getByRole("button", { name: "Search Help" }).click(),
+    page.getByRole("main").getByRole("searchbox", { name: "Search Help" }).fill("s"),
   );
   const field = palette.getByRole("combobox", { name: "Search Help" });
   await field.fill("spotfy link");

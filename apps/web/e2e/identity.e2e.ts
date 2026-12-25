@@ -14,7 +14,7 @@ test("the sign-in page and the sidebar show the mark and the name, and the icons
 }) => {
   await page.goto("/sign-in");
   // The wordmark above the card, a link to the landing page (TON-155).
-  const wordmark = page.getByRole("main").locator("p:visible", { hasText: "Tonaris" });
+  const wordmark = page.getByRole("banner").getByRole("link", { name: "Tonaris, what it is" });
   await expect(wordmark.locator('svg[data-slot="logo"]')).toBeVisible();
 
   const icons = await page

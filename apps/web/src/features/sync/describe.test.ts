@@ -366,6 +366,21 @@ describe("view options (DS-49, DS-94)", () => {
     expect(fieldValue("grouped", false, names)).toBe("None");
     expect(fieldValue("layout", "grid", names)).toBe("Grid");
     expect(fieldValue("listSortMode", "manual", names)).toBe("Manual");
+    expect(fieldLabel("gatefold")).toBe("Gatefold");
+    expect(fieldValue("gatefold", true, names)).toBe("On");
+    expect(fieldValue("gatefold", false, names)).toBe("Off");
+    expect(fieldValue("gatefold", null, names)).toBe("Account default");
+    expect(fieldLabel("headerAlbumId")).toBe("Header cover");
+    expect(fieldValue("headerAlbumId", blue.id, names)).toBe("Kind of Blue");
+    expect(fieldValue("headerAlbumId", uuidv7(), names)).toBe("An album no longer here");
+    expect(fieldValue("headerAlbumId", null, names)).toBe("Auto");
+    expect(fieldLabel("headerPosition")).toBe("Header crop");
+    expect(fieldValue("headerPosition", 35, names)).toBe("35%");
+    expect(fieldValue("headerPosition", null, names)).toBe("Auto");
+    expect(fieldLabel("headerQuiet")).toBe("Header color only");
+    expect(fieldValue("headerQuiet", true, names)).toBe("On");
+    expect(fieldValue("headerQuiet", false, names)).toBe("Off");
+    expect(fieldValue("headerQuiet", null, names)).toBe("Off");
   });
 });
 

@@ -5,8 +5,13 @@
 import { SignInCard } from "@/features/account/sign-in-card";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
+import publicStyles from "@/features/landing/public.css?url";
+
 export const Route = createFileRoute("/sign-in")({
-  head: () => ({ meta: [{ title: "Sign in · Tonaris" }] }),
+  head: () => ({
+    links: [{ rel: "stylesheet", href: publicStyles }],
+    meta: [{ title: "Sign in · Tonaris" }],
+  }),
   component: () => (
     <SignInCard home>
       <Outlet />
