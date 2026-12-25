@@ -92,7 +92,11 @@ test("a list's albums show as rows in chronological order, or as cards kept per 
   // Search the year that Spotlight displays, then remove the chosen album, not the previous one.
   await gate.getByRole("button", { name: "Index" }).click();
   await gate.getByRole("searchbox").fill("1988");
-  await gate.locator(".gatefold-index button").filter({ hasText: "Live in Stockholm" }).click();
+  const match = gate.locator(".gatefold-index button").filter({ hasText: "Live in Stockholm" });
+  await match.focus();
+  await page.keyboard.press("Backspace");
+  await expect(gate.locator(".sleeves button")).toHaveCount(5);
+  await match.click();
   await expect(gate.getByRole("heading", { name: "Live in Stockholm" })).toBeVisible();
   await page.keyboard.press("Backspace");
   const strip = gate.locator(".sleeves");
@@ -733,20 +737,24 @@ test("5,000 albums stay virtualized in both layouts", async ({ page }) => {
   await expect(gate.getByRole("heading", { name: "Album 5000" })).toBeVisible();
   await expect(gate.locator(".sleeves button")).toHaveCount(21);
   await expect(gate.getByRole("slider")).toHaveValue("5000");
-  await gate.locator(".sleeves button").first().press("Home");
+  const currentSleeve = gate.locator('.sleeves button[tabindex="0"]');
+  await expect(currentSleeve).toHaveAttribute("aria-current", "true");
+  await currentSleeve.press("Home");
   await page.keyboard.press("ArrowRight");
   await expect(gate.getByRole("slider")).toHaveValue("2");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect
     .poll(() =>
-      page.locator(".sleeves button, .advance, .layout-buttons button").evaluateAll(
-        (buttons) =>
-          buttons.length > 5 &&
-          buttons.every((button) => {
-            const { width, height } = button.getBoundingClientRect();
-            return width >= 44 && height >= 44;
-          }),
-      ),
+      page
+        .locator(".sleeves button, .advance, .layout-buttons button, .spotlight-actions button")
+        .evaluateAll(
+          (buttons) =>
+            buttons.length > 5 &&
+            buttons.every((button) => {
+              const { width, height } = button.getBoundingClientRect();
+              return width >= 44 && height >= 44;
+            }),
+        ),
     )
     .toBe(true);
   await expect(gate.getByRole("slider")).toHaveAttribute("max", "5000");

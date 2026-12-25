@@ -106,12 +106,11 @@ export function Gatefold({
   onFocusAlbum?: (id: string | undefined) => void;
   onMove?: ((id: string, to: Direction) => boolean) | undefined;
 }) {
-  const [chosen, setChosen] = useState(current);
+  const [chosen, setChosen] = useState(current ?? albums[0]?.id);
   const zoom = useRef<HTMLDialogElement>(null);
   const order = useServiceOrder();
   const scrub = useRef<number | null>(null);
   const [preview, setPreview] = useState<string>();
-  const anchor = useRef<number | undefined>(undefined);
   const [indexOpen, setIndexOpen] = useState(false);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
@@ -236,7 +235,11 @@ export function Gatefold({
       className="gatefold"
       aria-label="Gatefold"
       onKeyDown={navigate}
-      onFocus={() => onFocusAlbum?.(album.id)}
+      onFocus={() => {
+        // Keep the focused album through a reorder from the command palette.
+        setChosen(album.id);
+        onFocusAlbum?.(album.id);
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) onFocusAlbum?.(undefined);
       }}
@@ -277,7 +280,7 @@ export function Gatefold({
         )}
       </div>
       {indexOpen && (
-        <div className="gatefold-index">
+        <dialog open className="gatefold-index" aria-label="Album index">
           <input
             type="search"
             aria-label="Find an album in this list"
@@ -312,7 +315,7 @@ export function Gatefold({
           {results.length === 50 && (
             <p className="p-3">Showing the first 50 matches. Type to narrow the list.</p>
           )}
-        </div>
+        </dialog>
       )}
       <div
         className="spotlight"
@@ -429,6 +432,7 @@ export function Gatefold({
               type="button"
               key={a.id}
               title={`${a.title} · ${chronology(a).year}`}
+              tabIndex={a.id === album.id ? 0 : -1}
               aria-current={a.id === album.id}
               data-marked={selection?.has(a.id)}
               onPointerDown={(event) => {
@@ -456,9 +460,7 @@ export function Gatefold({
               }}
               onPointerLeave={() => setPreview(undefined)}
               onClick={(event) => {
-                if (event.shiftKey && selection)
-                  selection.extend(albums[anchor.current ?? position]?.id ?? album.id, a.id);
-                else anchor.current = start + i;
+                if (event.shiftKey && selection) selection.extend(album.id, a.id);
                 go(start + i);
               }}
             >

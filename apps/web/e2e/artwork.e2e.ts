@@ -78,6 +78,17 @@ test("a personal header keeps its crop across reloads and ignores album selectio
   await expect(inspector(page)).toContainText("Bleach");
   await expect(header).toHaveCSS("object-position", "50% 0%");
   await expect(header).toHaveAttribute("src", source);
+  await page.keyboard.press("Escape");
+  await expect(inspector(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Gatefold", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const zoom = page.getByRole("button", { name: "Enlarge artwork" });
+  await expect
+    .poll(async () => {
+      const box = await zoom.boundingBox();
+      return box && Math.min(box.width, box.height);
+    })
+    .toBeGreaterThanOrEqual(44);
 });
 
 test("artwork a row has shown shows in the inspector at once, without fading in", async ({

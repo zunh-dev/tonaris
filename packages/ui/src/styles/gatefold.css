@@ -214,6 +214,7 @@
   flex-wrap: wrap;
 }
 .gatefold-index {
+  margin: 0;
   position: absolute;
   inset: 44px auto auto 18px;
   background: var(--bg-raised);
@@ -585,6 +586,7 @@ main > .gatefold .spotlight-art {
   .gatefold input[type="range"],
   .spotlight-actions :is(a, button),
   .gatefold-tools button {
+    min-width: 44px;
     min-height: 44px;
   }
 }

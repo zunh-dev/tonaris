@@ -68,7 +68,9 @@ const parts: {
  * What a copy was written for: the snapshot's shape, and `format`, raised when what a field means changes without its
  * shape. A copy written for another isn't used, so a deploy that changes either loads the collection once.
  */
-const format = 1;
+// #632: before the relay was versioned, a legacy tab could advance a newer copy's
+// cursor with a partial view. Bootstrap once to restore any missing preferences.
+const format = 2;
 export const copyVersion = `${format}:${hash(JSON.stringify(z.toJSONSchema(bootstrapSchema, { unrepresentable: "any" })))}`;
 
 /** Changes a copy may hold on top of its bootstrap; past this, opening again loads the collection afresh. */
