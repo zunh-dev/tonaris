@@ -88,11 +88,12 @@ test("an owner and an editor build a list together, each seeing the other's chan
 
   // The editor renames it; the owner sees the new name without reloading.
   await editor.keyboard.press("e");
-  await editor.getByRole("button", { name: "Rename" }).click();
-  const rename = editor.getByRole("dialog", { name: `Rename "Doom"` });
-  await rename.getByRole("textbox", { name: "Name" }).fill("Doom Metal");
-  await rename.getByRole("button", { name: "Rename" }).click();
-  await expect(rename).toHaveCount(0);
+  const listName = editor
+    .getByRole("complementary", { name: "List", exact: true })
+    .getByRole("textbox", { name: "Name", exact: true });
+  await listName.fill("Doom Metal");
+  await listName.press("Enter");
+  await expect(listName).toHaveValue("Doom Metal");
   await expect(editor.getByRole("heading", { name: "Doom Metal", level: 1 })).toBeVisible();
   await expect(owner.getByRole("heading", { name: "Doom Metal", level: 1 })).toBeVisible();
 
@@ -162,11 +163,12 @@ test("an editor's unsent rename is counted at sign-out, sent after a reload, and
     return undefined;
   });
   await editor.keyboard.press("e");
-  await editor.getByRole("button", { name: "Rename" }).click();
-  const rename = editor.getByRole("dialog", { name: `Rename "Doom"` });
-  await rename.getByRole("textbox", { name: "Name" }).fill("Doom Metal");
-  await rename.getByRole("button", { name: "Rename" }).click();
-  await expect(rename).toHaveCount(0);
+  const listName = editor
+    .getByRole("complementary", { name: "List", exact: true })
+    .getByRole("textbox", { name: "Name", exact: true });
+  await listName.fill("Doom Metal");
+  await listName.press("Enter");
+  await expect(listName).toHaveValue("Doom Metal");
   await expect.poll(() => held).toBe(true);
 
   // Signing out would discard it, and says so.
@@ -231,8 +233,11 @@ test("inside a share, pasted links go in its list on view, Share is the owner's,
   await editor.keyboard.press("Shift+S");
   await expect(editor.getByRole("dialog", { name: /^Share/ })).toHaveCount(0);
 
-  // Offline, Delete list waits like every other edit.
-  const remove = editor.getByRole("main").getByRole("button", { name: "Delete list" });
+  // Offline, list actions wait like every other edit.
+  const remove = editor.getByRole("button", { name: "List actions" });
+  await remove.click();
+  await expect(editor.getByRole("menuitem", { name: "Delete list" })).toBeEnabled();
+  await editor.keyboard.press("Escape");
   await expect(remove).toBeEnabled();
   await editor.context().setOffline(true);
   await expect(remove).toBeDisabled();

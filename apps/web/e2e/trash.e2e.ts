@@ -1,6 +1,6 @@
 // Deleting folders and lists in a real browser (AC-27 in part; FR-01.11 to FR-01.13, DS-50, DS-28, DS-78): ⌫ moves a
 // focused list to Trash at once, its album entering Unsorted, and Undo brings it back; a folder asks first, with its
-// hierarchy, Cancel focused; Editing mode's header deletes the list on view. Each test has its own account.
+// hierarchy, Cancel focused; Editing mode's List panel deletes the list on view. Each test has its own account.
 
 import { uuidv7, type Container } from "@tonaris/domain";
 
@@ -98,7 +98,8 @@ test("a folder asks first, naming what goes, and the header deletes the list on 
   await live(page);
   // ⌫ already switched to Editing mode, which stays on (DS-45).
   await page.getByRole("radiogroup", { name: "Mode" }).getByRole("radio", { name: "Edit" }).click();
-  await page.getByRole("button", { name: "Delete list" }).click();
+  await page.getByRole("button", { name: "List actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete list" }).click();
   await expect(page).toHaveURL("/c");
   await expect(item(page, "Later")).toHaveCount(0);
   await saved(page);

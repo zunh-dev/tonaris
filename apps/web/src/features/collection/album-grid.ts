@@ -13,6 +13,7 @@ import { useMode } from "./collection-mode";
 import { nextCell, type GridShape } from "./grid-keys";
 import { headerHeight, useStickyHeader } from "./groups";
 import { useAlbumOpening } from "./inspector-state";
+import { useListDock } from "./list-dock";
 import type { ReleaseGroup, Section } from "./order";
 import { useAlbumSelection } from "./selection";
 import { cellAt, useGridFocus, type GridRearrange } from "./use-grid";
@@ -166,6 +167,15 @@ export function useAlbumGrid({
     shape,
     reveal,
   });
+  const dock = useListDock();
+  useEffect(() => {
+    if (!dock?.target) return;
+    const at = rearrange.cellOf(dock.target, 0);
+    if (!at) return; // A collapsed group will expand first.
+    if (dock.focusTarget) focus.focusCell(at);
+    virtualizer.scrollToIndex(at.row, { align: "center" });
+    dock.jump();
+  }, [dock, focus, rearrange, virtualizer]);
   const selection = useAlbumSelection();
   const { editing, enterEditing } = useMode();
 

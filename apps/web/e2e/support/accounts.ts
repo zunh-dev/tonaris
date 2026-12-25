@@ -156,6 +156,7 @@ export const accounts = {
   rowMenu: at("row-menu"),
   rowMenuKeys: at("row-menu-keys"),
   headerRename: at("header-rename"),
+  listPanel: at("list-workspace"),
   rowMenuCreate: at("row-menu-create"),
   // Folder and list colors (container-menu.e2e.ts, TON-175).
   rowMenuColors: at("row-menu-colors"),

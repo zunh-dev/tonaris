@@ -734,7 +734,7 @@
   "anchor": "rename-a-folder-or-list",
   "keywords": "",
   "keys": "F2 Enter",
-  "text": "In the sidebar, select the folder or list. Press F2. Or choose its ⋯ button, then Rename. Type the new name and press Enter. In Editing mode, an open folder or list also has Rename at the top of its page. A new name shows everywhere at once, and everything inside stays as it was."
+  "text": "In the sidebar, select the folder or list. Press F2. Or choose its ⋯ button, then Rename. Type the new name and press Enter. In Editing mode, you can also change Name in the List panel. If there is no List panel, choose Rename at the top. A new name shows everywhere at once, and everything inside stays as it was."
  },
  {
   "id": "organize/folders-and-lists#names",
@@ -976,7 +976,7 @@
   "anchor": "write-a-description",
   "keywords": "",
   "keys": "E cmd command ctrl control Enter esc escape B I",
-  "text": "Open the folder or list, and switch to Editing mode with E. At the top, choose the Description button, next to Rename. Or click the description itself. Type in the panel that opens on the right. Choose Done, or press ⌘ Enter. Pressing Esc, closing the panel or leaving Editing mode saves it too. To remove a description, delete all its text. ### What it can hold A description takes simple formatting, called Markdown: bold and italic, or the Bold (⌘ B) and Italic (⌘ I) buttons lists: lines that start with - , or with 1. links to web pages, written as text or as a plain address. They open in a new tab. Everything else shows as you wrote it, line breaks included. A description can have up to 2,000 characters, and the panel counts them as you type. ### How it shows Under the folder's or list's name, the first three lines show, and More shows the rest. On a folder's page in rows, its first line follows its name. People you share it with see it the same way, and so does anyone who opens its link. Search doesn't look in descriptions. To find a folder or list, search for its name. A long description shows three lines and More. On a phone, you see colors, icons and descriptions. Setting them needs a computer."
+  "text": "Open the folder or list, and switch to Editing mode with E. Choose Expand description in the List panel. If there is no List panel, choose Description at the top. You can also click the description itself. Type in the panel that opens on the right. Choose Done, or press ⌘ Enter. Pressing Esc, closing the panel or leaving Editing mode saves it too. To remove a description, delete all its text. ### What it can hold A description takes simple formatting, called Markdown: bold and italic, or the Bold (⌘ B) and Italic (⌘ I) buttons lists: lines that start with - , or with 1. links to web pages, written as text or as a plain address. They open in a new tab. Everything else shows as you wrote it, line breaks included. A description can have up to 2,000 characters, and the panel counts them as you type. ### How it shows Under the folder's or list's name, the first three lines show, and More shows the rest. On a folder's page in rows, its first line follows its name. People you share it with see it the same way, and so does anyone who opens its link. Search doesn't look in descriptions. To find a folder or list, search for its name. A long description shows three lines and More. On a phone, you see colors, icons and descriptions. Setting them needs a computer."
  },
  {
   "id": "organize/viewing-and-editing",
@@ -1009,7 +1009,7 @@
   "anchor": "switch-modes",
   "keywords": "",
   "keys": "E",
-  "text": "At the top of a folder, list or Unsorted, choose View or Edit. Or press E. In Editing mode, the line under the top of the page takes the accent color, so you can always tell which mode you're in. The mode is the same in every view, and stays as you left it on that computer, even after you close it. Each computer keeps its own. Editing mode adds Rename, Description and Delete list, and checkboxes and handles on the albums."
+  "text": "At the top of a folder, list or Unsorted, choose View or Edit. Or press E. In Editing mode, the line under the top of the page takes the accent color, so you can always tell which mode you're in. The mode is the same in every view, and stays as you left it on that computer, even after you close it. Each computer keeps its own. On a wide screen, you can edit the list and its albums in the same space."
  },
  {
   "id": "organize/viewing-and-editing#what-editing-mode-adds",
@@ -1020,7 +1020,18 @@
   "anchor": "what-editing-mode-adds",
   "keywords": "",
   "keys": "Enter option alt up arrow down",
-  "text": "Checkboxes, to select several albums at once. Dragging, by a row's handle or by a card: albums onto lists, and anything into your own order under Manual. Album titles, artists and years you change in place: double-click one, or press Enter on it. In the album panel: fields you can change, Add to list, Add field, and Delete from collection…. At the top of a folder or list: Rename, Description, and Delete folder or Delete list. Some things work the same in both modes: opening folders, lists and albums, the View options, and rearranging with ⌥ ↑ and ⌥ ↓."
+  "text": "Checkboxes, to select several albums at once. Dragging, by a row's handle or by a card: albums onto lists, and anything into your own order under Manual. Album titles, artists and years you change in place: double-click one, or press Enter on it. In the album panel: fields you can change, Add to list, Add field, and Delete from collection…. A List panel on wide screens. Folders and narrower lists keep their editing buttons at the top. Some things work the same in both modes: opening folders, lists and albums, the View options, and rearranging with ⌥ ↑ and ⌥ ↓."
+ },
+ {
+  "id": "organize/viewing-and-editing#work-in-the-list-panel",
+  "slug": "organize/viewing-and-editing",
+  "page": "Viewing and Editing",
+  "section": "Organize",
+  "heading": "Work in the List panel",
+  "anchor": "work-in-the-list-panel",
+  "keywords": "",
+  "keys": "",
+  "text": "On a wide screen, switch a list to Edit. Change its name or description at the top of the panel. Leaving the field saves it. You can also choose the header or share the list. If any albums need artwork or service links, choose Review. Pick a category and paste a URL beside an album, or choose Find for artwork. Choose List to go back. The panel counts all albums and shows how many are live. Choose the counts to show or hide the decade chart. Each album counts once, by the first year of recording if you entered one, otherwise by its original release year. Choose a decade to jump to its first album in the current order."
  },
  {
   "id": "organize/viewing-and-editing#starting-a-change-switches-for-you",
@@ -1086,7 +1097,7 @@
   "anchor": "grid-rows-and-gatefold",
   "keywords": "",
   "keys": "",
-  "text": "Under Layout: Rows shows one album a line: its cover, title, artist, year and release type, and its services when there's room. More albums fit on the screen. Grid shows each album as a card with a large cover, then its title, artist, year and services. A label beside the year or artist shows EP, Single, Compilation or Live when it applies. Gatefold shows one album at a time with its artwork, year and service links. Choose a cover below it or swipe across the main cover. On a long list, drag the position slider or choose Index and search by title, artist, year or position. Use the covers to move through a list. In Grid or Rows on a computer, switch to Edit and choose Header to pick artwork from the list or folder. Adjust the vertical position or choose Color only, then Done. Your choice follows your account. Auto returns to the first available cover. Folders have Grid and Rows. In Grid, each folder or list is a card fanning the first three covers inside it. In Rows, each shows its name, the first line of its description, and how much it holds."
+  "text": "Under Layout: Rows shows one album a line: its cover, title, artist, year and release type, and its services when there's room. More albums fit on the screen. Grid shows each album as a card with a large cover, then its title, artist, year and services. A label beside the year or artist shows EP, Single, Compilation or Live when it applies. Gatefold shows one album at a time with its artwork, year and service links. Choose a cover below it or swipe across the main cover. On a long list, drag the position slider or choose Index and search by title, artist, year or position. Use the covers to move through a list. Switch to Edit on a computer. On a wide screen, choose a cover under Header in the List panel. Drag Crop to move the picture up or down, or choose Color only. Changes save as you go. For folders and narrower lists, choose Header in Grid or Rows, make your changes and choose Done. Your choice follows your account. Auto returns to the first available cover. Folders have Grid and Rows. In Grid, each folder or list is a card fanning the first three covers inside it. In Rows, each shows its name, the first line of its description, and how much it holds."
  },
  {
   "id": "browse/covers-or-rows#sort-lists-and-unsorted",
@@ -1163,7 +1174,7 @@
   "anchor": "",
   "keywords": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. album details album info side panel details pane properties open album album page edit album close album resize panel",
   "keys": "",
-  "text": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. In Gatefold, choose the large cover to open the album panel. In Edit mode you can paste an artwork URL or choose Find beside the cover. The panel keeps the color of the list header as you move between albums. The album panel shows everything about one album. It opens beside the list, so you can keep looking through it. On a narrow window, it opens over the list instead. The panel shows the album you chose, and follows as you move to another."
+  "text": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. When you edit a list on a wide screen, opening an album replaces the List panel. Use the arrows to move between albums. Choose Use as list header to put the cover at the top of the list. Closing the album brings back List, where Last opened takes you back to the album. In Gatefold, choose the large cover to open the album panel. In Edit mode you can paste an artwork URL or choose Find beside the cover. The panel keeps the color of the list header as you move between albums. The album panel shows everything about one album. It opens beside the list, so you can keep looking through it. On a narrow window, it opens over the list instead. The panel shows the album you chose, and follows as you move to another."
  },
  {
   "id": "browse/album-panel#open-and-close-it",
@@ -1702,7 +1713,7 @@
   "anchor": "open-the-sharing-dialog",
   "keywords": "",
   "keys": "shift S F10",
-  "text": "Open the folder or list you want to share. Choose Share at the top of the page, or press ⇧ S. From the sidebar: choose ⋯ beside a folder or list, or press ⇧ F10 on it, then choose Share…. The dialog starts by saying what sharing means: a folder includes everything inside it, now and in the future, and people who can edit can add, change, move and delete what's inside. Read it before you share."
+  "text": "Open the folder or list you want to share. Choose Share in the List panel or at the top of the page, or press ⇧ S. From the sidebar: choose ⋯ beside a folder or list, or press ⇧ F10 on it, then choose Share…. The dialog starts by saying what sharing means: a folder includes everything inside it, now and in the future, and people who can edit can add, change, move and delete what's inside. Read it before you share."
  },
  {
   "id": "share/share-a-folder-or-list#add-a-display-name-first",
@@ -2153,7 +2164,7 @@
   "anchor": "delete-a-list",
   "keywords": "",
   "keys": "delete backspace",
-  "text": "Open the list, or find it in the sidebar. Choose Delete list at the top of the list, or Delete… in the list's ⋯ menu in the sidebar. Or press ⌫. The list goes to Trash at once, and a notice says 1 list moved to Trash, with Undo. Its albums stay in your other lists. An album that was in no other list goes to the top of Unsorted."
+  "text": "Open the list, or find it in the sidebar. Choose Delete list under ⋯ in the List panel or at the top of a narrower list. You can also choose Delete… in the list's ⋯ menu in the sidebar. Or press ⌫. The list goes to Trash at once, and a notice says 1 list moved to Trash, with Undo. Its albums stay in your other lists. An album that was in no other list goes to the top of Unsorted."
  },
  {
   "id": "trash/remove-delete-undo#delete-a-folder",

@@ -403,6 +403,8 @@ Field names and option labels cannot be blank. User-configurable rules (ranges, 
 
 **FR-04.2 Mode safety.** The active mode is always clear, and a mode never grants write access: that comes only from owning the content or editing a share (FR-07.18). Leaving editing mode protects unsaved changes or clearly reports them. The controls and whether the mode persists are defined in the design spec.
 
+**FR-04.4 List panel.** In Edit mode on screens at least 1100 px wide, an editable list keeps a resizable right column. Opening and closing an album or description leaves the main view in place. The list shows its name, description, personal header controls and missing details before its statistics. People can review albums without artwork or a service link, jump by decade and reopen the last album. Count all albums and those marked Live. Use each album's chronological sort year for the range and chart. A recording year or a release year alone is sufficient. The existing editing and sharing rules apply.
+
 ### FR-05 — Sorting, grouping, and manual order
 
 **FR-05.1 Sort modes.**
@@ -1148,6 +1150,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#637).** Kept the List panel open on wide screens in Edit mode. Added missing details, list statistics and decade navigation (FR-04.4).
 
 **25 December 2026 (#630).** Added Gatefold to album views (FR-04.3) and an interactive public sample with invented albums (FR-16.6). Existing account choices and access rules stay in force.
 

@@ -110,20 +110,21 @@ test("Shift+F10 opens a row's menu, and Escape gives the focus back to the row",
   await expect(item(page, "Metal")).toBeFocused();
 });
 
-test("in Editing mode, the header's Rename opens the name's editor in the sidebar", async ({
-  page,
-}) => {
+test("Rename in List actions focuses the inline name in Editing mode", async ({ page }) => {
   await signIn(page, accounts.headerRename);
   await live(page);
   const { doom } = await folderAndList(page);
   await page.goto(`/l/${doom.id}`);
   await live(page);
-  const rename = page.getByRole("button", { name: "Rename", exact: true });
+  const rename = page.getByRole("button", { name: "List actions", exact: true });
   await expect(rename).toHaveCount(0);
 
   await page.keyboard.press("e");
   await rename.click();
-  const editor = tree(page).getByRole("textbox");
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const editor = page
+    .getByRole("complementary", { name: "List", exact: true })
+    .getByRole("textbox", { name: "Name", exact: true });
   await expect(editor).toBeFocused();
   await editor.fill("Drone doom");
   await editor.press("Enter");
@@ -255,7 +256,7 @@ test("a folder's color from the ⋯ menu shows on it and what's inside; ⌘K's C
     .getByRole("region", { name: "Lists" })
     .getByRole("link", { name: "Doom" });
   await expect(chip).toHaveAttribute("data-color", "teal");
-  expect(await violations(page, "aside")).toEqual([]);
+  expect(await violations(page, 'aside[aria-label="Album"]')).toEqual([]);
 });
 
 test("a folder's icon from the ⋯ menu replaces its glyph, not its list's; ⌘K's Icon… gives the list one (TON-306)", async ({

@@ -68,6 +68,7 @@ import { useDropHandler } from "./drag";
 import { Gatefold, GatefoldGroups } from "./gatefold";
 import { useCollapsedGroups } from "./groups";
 import { useInspector } from "./inspector-state";
+import { useListDock } from "./list-dock";
 import { ModeSwitch } from "./mode-switch";
 import { useStartNaming } from "./naming";
 import { Panorama } from "./panorama";
@@ -195,6 +196,13 @@ function AlbumsBody({
   useDropHandler(viewKey, moves.drop);
   usePositioner(moves);
   const [collapsed, toggle] = useCollapsedGroups(viewKey);
+  const dock = useListDock();
+  useEffect(() => {
+    if (!dock?.target || dock.list.id !== viewKey) return;
+    const section = sections.find((s) => s.albums.some((a) => a.id === dock.target));
+    if (!section) dock.jump();
+    else if (section.group && collapsed.has(section.group)) toggle(section.group);
+  }, [dock, viewKey, sections, collapsed, toggle]);
   const { layout } = presentation;
   const props = { sections, label, viewKey, collapsed, onToggle: toggle, moves, lead };
   // Selecting is Editing mode's, on a computer (TON-231).
@@ -292,6 +300,7 @@ function ViewHeader({
   const place = useCollectionPlace();
   const inShare = place.kind === "share";
   const isShareTop = useIsShareTop();
+  const inPanel = useListDock()?.list.id === viewKey;
   // In a share, names are asked for in a dialog, as the sidebar shows the person's own collection (TON-191).
   const setNaming = useStartNaming();
   const { open: openDescription } = useDescriptionPanel();
@@ -344,7 +353,7 @@ function ViewHeader({
             </>
           )}
           {/* Sharing is the owner's, on the desktop (DS-65); it waits while offline. */}
-          {container && sharingRefusal(place, narrow) === undefined && (
+          {!inPanel && container && sharingRefusal(place, narrow) === undefined && (
             <Button
               variant="ghost"
               aria-keyshortcuts="Shift+S"
@@ -358,7 +367,7 @@ function ViewHeader({
           )}
           {/* Rename opens the name's editor in the sidebar, as F2 does (TON-117), or, in a share, here; it waits
           while offline. */}
-          {editing && container && (
+          {!inPanel && editing && container && (
             <Button
               variant="ghost"
               disabled={offline}
@@ -375,7 +384,7 @@ function ViewHeader({
           )}
           {/* Description opens the description's panel (TON-292); it waits while offline. An icon, named in its
           tooltip: with its word, it left the name no room beside a panel or in a share the person edits. */}
-          {editing && container && (
+          {!inPanel && editing && container && (
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -389,7 +398,7 @@ function ViewHeader({
             </Tooltip>
           )}
           {/* The shared folder or list itself stays where its owner put it (FR-07.20). */}
-          {editing && container && !isShareTop(container.id) && (
+          {!inPanel && editing && container && !isShareTop(container.id) && (
             <Button
               variant="ghost"
               disabled={offline}
@@ -419,6 +428,7 @@ function ViewHeader({
       viewKey={viewKey}
       title={title}
       editing={editing}
+      canEditHeader={editing && !inPanel}
       folder={kind === "containers"}
       add={editing && container?.kind === "list" && <AddAlbumButton variant="ghost" />}
     >

@@ -557,7 +557,9 @@ Typed confirmation is reserved for account deletion (DS-97).
 | --- | --- | --- |
 | Sidebar | 240px (resizable 200–360) | Collapsible with `[` |
 | Main view | flexible | — |
-| Inspector | 380px | Opens on demand (DS-46). Below 1100px wide it overlays the main view instead of splitting. |
+| Inspector | 380px | Lists in Edit mode keep this column from 1100px up. Other views open it on demand (DS-46). Below 1100px it overlays the main view. |
+
+**List panel (FR-04.4, #637).** Keep the same width when switching between List, Album and Description. Close and Escape return to List. Keep Share and more actions in the List title bar. Show Name and Description first, then the personal header controls, missing details, statistics and the last album opened in this list. Keep the totals visible when the person collapses the decade chart. Choosing a decade reveals its first album in display order. Use the existing editors and permission checks. Leave the mode switch, Display and layout controls with the view.
 
 *As built in TON-33:*
 - **Resizing.** The sidebar's right edge is a window splitter. Drag it, or focus it and use ← and → (16 px a step), Home and End.

@@ -43,6 +43,16 @@ export const expandedFolders = {
   },
 };
 
+/** Keep the same disclosure across the account's lists on this device. */
+export const listDecades = {
+  read(accountId: string): boolean {
+    return read(`tonaris:list-decades:${accountId}`) !== false;
+  },
+  write(accountId: string, expanded: boolean): void {
+    write(`tonaris:list-decades:${accountId}`, expanded);
+  },
+};
+
 /** A resizable pane's widths, in px. */
 export type Widths = { readonly min: number; readonly max: number; readonly initial: number };
 

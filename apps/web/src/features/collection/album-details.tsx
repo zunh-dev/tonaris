@@ -322,7 +322,7 @@ function FieldEditor({
  * it, and Escape discards. A URL that isn't an https link stays with its reason. Find artwork saves a chosen cover
  * the same way (TON-112). The artwork shows through the image proxy once the server has signed it (TS-103).
  */
-function ArtworkUrlEditor({ album }: { album: Album }) {
+export function ArtworkUrlEditor({ album }: { album: Album }) {
   const client = useSyncClient();
   /** Saves the artwork's URL, null for none, unless it is already the album's. */
   const saveUrl = (artworkUrl: string | null) => {

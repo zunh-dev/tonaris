@@ -20,6 +20,7 @@ import { Button } from "@tonaris/ui/components/button";
 import { Artwork, artworkSrc } from "./artwork";
 import { ChronologyYear } from "./chronology-year";
 import { directionOf } from "./grid-keys";
+import { useListDock } from "./list-dock";
 import { chronology, groupNames, type Direction, type ReleaseGroup, type Section } from "./order";
 import { releaseLabel } from "./release-label";
 import type { AlbumSelection } from "./selection";
@@ -125,6 +126,16 @@ export function Gatefold({
   const { strip, capacity } = useSleeves(!!album);
   const region = useRef<HTMLElement>(null);
   const activeId = album?.id;
+  const dock = useListDock();
+  const target = dock?.target;
+  const ready = target && albums.some((a) => a.id === target);
+  if (ready && (chosen !== target || preview !== undefined)) {
+    setChosen(target);
+    setPreview(undefined);
+  }
+  useLayoutEffect(() => {
+    if (ready) dock?.jump();
+  }, [ready, dock]);
   useLayoutEffect(() => {
     if (region.current?.contains(document.activeElement)) onFocusAlbum?.(activeId);
   }, [activeId, onFocusAlbum]);

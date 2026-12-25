@@ -146,6 +146,11 @@
   color: var(--fg-on-artwork);
   text-shadow: 0 1px 8px var(--shadow-color);
 }
+.list-stat-value {
+  font: normal 26px/1.1 var(--font-display);
+  color: var(--fg-primary);
+  letter-spacing: -0.04em;
+}
 .panorama-info {
   display: flex;
   align-items: center;

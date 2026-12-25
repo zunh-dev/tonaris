@@ -3,20 +3,28 @@ import { useSyncClient } from "@/features/sync/sync-provider";
 import { GalleryHorizontalEnd, Image, LayoutGrid, Rows3 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { entryOrder, searchKey, type Album } from "@tonaris/domain";
+import { entryOrder, searchKey, sortYear, type Album } from "@tonaris/domain";
 import { Button } from "@tonaris/ui/components/button";
 
 import { Artwork, artworkSrc } from "./artwork";
 import { coversIn } from "./container-covers";
 import { CoverWash } from "./cover-wash";
 import { useCollectionData } from "./data";
+import { useListDock } from "./list-dock";
 import { usePresentation } from "./use-presentation";
 
 const coverPageSize = 60;
 
 export type PanoramaAlbum = Pick<
   Album,
-  "id" | "title" | "artistCredit" | "originalYear" | "artworkUrl"
+  | "id"
+  | "title"
+  | "artistCredit"
+  | "originalYear"
+  | "artworkUrl"
+  | "isLive"
+  | "recordingYearStart"
+  | "recordingYearEnd"
 > & { artworkSignature?: string | undefined };
 
 // Resolve only against the albums this person can still see. Never persist URLs or signatures in preferences.
@@ -120,13 +128,15 @@ export function Panorama({
       : covers;
   }, [covers, filter]);
   const years = useMemo(() => {
-    const known = albums.flatMap((a) => a.originalYear ?? []);
+    const known = albums.flatMap((a) => sortYear(a) ?? []);
     if (!known.length) return "";
     const first = known.reduce((a, b) => Math.min(a, b));
     const last = known.reduce((a, b) => Math.max(a, b));
     return first === last ? String(first) : `${first}–${last}`;
   }, [albums]);
-  const crop = choice?.headerPosition ?? 50;
+  const dock = useListDock();
+  const crop =
+    (dock?.list.id === viewKey ? dock.position : undefined) ?? choice?.headerPosition ?? 50;
   const direct = !folder && albums.length > 0;
   return (
     <div data-page-chrome className="panorama" data-editing={editing}>

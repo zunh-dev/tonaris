@@ -56,7 +56,7 @@ export function useInspectorSlide(
   const [previous, setPrevious] = useState(subject);
   if (previous !== subject) {
     setPrevious(subject);
-    setLeaving(subject === undefined ? previous : undefined);
+    setLeaving(subject === undefined && !previous?.startsWith("list:") ? previous : undefined);
   }
 
   // In, before the panel's first paint; not for a panel already open as the shell first renders.
