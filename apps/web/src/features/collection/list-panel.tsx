@@ -1,5 +1,6 @@
 import { setLink } from "@/client/sync/links";
 import { sent } from "@/client/sync/writer";
+import { pageScroll } from "@/common/page-scroll";
 import { useConnection, useSyncClient } from "@/features/sync/sync-provider";
 import {
   ChevronLeft,
@@ -343,7 +344,11 @@ export function ListPanel({
       actions={actions}
     >
       <RevealDraft value={reveal}>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4" key={gap ?? "list"}>
+        <div
+          {...pageScroll("list")}
+          className="min-h-0 flex-1 overflow-y-auto p-4"
+          key={gap ?? "list"}
+        >
           {gap ? (
             <>
               <SegmentedControl
