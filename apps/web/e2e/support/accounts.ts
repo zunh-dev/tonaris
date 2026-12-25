@@ -72,6 +72,7 @@ export const accounts = {
   // Folder cards' long names (collection-views.e2e.ts, TON-283).
   viewsFolderNames: at("views-folder-names"),
   // Sorting, grouping, View options and defaults (view-options.e2e.ts), one per test.
+  gatefoldOrder: at("gatefold-order"),
   orderViews: at("order-views"),
   syncViews: at("sync-views"),
   sortFolders: at("sort-folders"),

@@ -389,3 +389,24 @@ test("a Grid kept on the device becomes the view's saved layout", async ({ page 
     ]);
   }).toPass();
 });
+
+test("Gatefold follows the first position as data arrives until the person chooses a cover", async ({
+  page,
+}) => {
+  await signIn(page, accounts.gatefoldOrder);
+  await live(page);
+  const doom = await created(page, "Doom");
+  await added(page, pair(), doom.id);
+  await page.goto(`/l/${doom.id}`);
+  await live(page);
+  await page.getByRole("button", { name: "Gatefold", exact: true }).click();
+  const gate = page.getByRole("region", { name: "Gatefold" });
+  const heading = gate.getByRole("heading", { level: 2 });
+  await expect(heading).toHaveText("Nightfall");
+  await added(page, [album("Epicus", { originalYear: 1986 })], doom.id);
+  await expect(heading).toHaveText("Epicus");
+  await gate.locator(".spotlight-art").press("ArrowRight");
+  await expect(heading).toHaveText("Nightfall");
+  await added(page, [album("Early sessions", { originalYear: 1985 })], doom.id);
+  await expect(heading).toHaveText("Nightfall");
+});
