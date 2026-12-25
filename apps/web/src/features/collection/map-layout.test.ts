@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { maxContainerDepth, maxContainers, uuidv7, type Container } from "@tonaris/domain";
 
-import { arrange, frame, overview, project, type Branch } from "./map-layout";
+import { arrange, frame, overview, plot, project, type Branch } from "./map-layout";
 import { buildTree } from "./tree";
 
 function item(
@@ -34,8 +34,9 @@ test("the map follows sibling order, counts descendants and respects color overr
 });
 
 function checkBoxes(branches: Branch[], width: number, height: number, phone: boolean) {
-  const { marks } = project(branches, overview, frame(width, height), phone, measure);
-  const visible = marks.flatMap((m) => (m.box ? [m.box] : []));
+  const f = frame(width, height);
+  const { links } = project(plot(branches, 1, undefined, f, phone, measure), overview, f);
+  const visible = links.map((m) => m.box);
   for (const [i, b] of visible.entries()) {
     expect(b.left).toBeGreaterThanOrEqual(0);
     expect(b.left + b.width).toBeLessThanOrEqual(width);
@@ -51,7 +52,7 @@ function checkBoxes(branches: Branch[], width: number, height: number, phone: bo
       ).toBe(true);
     }
   }
-  return marks;
+  return links;
 }
 
 test("all six top-level folders have room on a phone and the full fan fits on desktop", () => {
@@ -61,9 +62,9 @@ test("all six top-level folders have room on a phone and the full fan fits on de
   });
   const tree = buildTree(items);
   const phone = checkBoxes(arrange(tree, true), 390, 640, true);
-  expect(phone.filter((m) => m.branch.depth === 1 && m.box && !m.compact)).toHaveLength(6);
+  expect(phone.filter((m) => m.branch.depth === 1 && !m.compact)).toHaveLength(6);
   const desktop = checkBoxes(arrange(tree), 1200, 750, false);
-  expect(desktop.filter((m) => m.box)).toHaveLength(items.length);
+  expect(desktop).toHaveLength(items.length);
 });
 
 test("finding a hidden tip gives it a link even at the depth and width limits", () => {
@@ -76,16 +77,47 @@ test("finding a hidden tip gives it a link even at the depth and width limits", 
   const phone = checkBoxes(branches, 360, 600, true);
   expect(phone.length).toBeLessThan(1000);
   const b = branches.find(
-    (tip) => tip.item.kind === "list" && !phone.some((m) => m.box && m.branch === tip),
+    (tip) => tip.item.kind === "list" && !phone.some((m) => m.branch === tip),
   )!;
+  const f = frame(360, 600);
   const found = project(
-    branches,
+    plot(branches, 2, b.item.id, f, true, measure),
     { x: b.x, y: b.y, zoom: 2, target: b.item.id },
-    frame(360, 600),
-    true,
-    measure,
+    f,
   );
-  expect(found.marks[0]?.box).toBeDefined();
-  expect(found.marks[0]?.branch.item.id).toBe(b.item.id);
-  expect(found.marks[0]?.compact).toBe(false);
+  expect(found.links[0]?.branch.item.id).toBe(b.item.id);
+  expect(found.links[0]?.compact).toBe(false);
+});
+
+test("a dense ring keeps the same paths and labels through a pan, including at the frame edge", () => {
+  const root = item("Jazz");
+  const branches = arrange(
+    buildTree(
+      [root].concat(Array.from({ length: 600 }, (_, i) => item("List " + i, root.id, "list"))),
+    ),
+  );
+  const f = frame(980, 600);
+  const layout = plot(branches, 1, undefined, f, false, measure);
+  const first = project(layout, overview, f);
+  for (const distance of [1, 3, 6, 9, 15]) {
+    const moved = project(layout, { x: -distance / f.rx, y: -distance / f.ry, zoom: 1 }, f);
+    expect(moved.marks.map((m) => m.path)).toEqual(first.marks.map((m) => m.path));
+    expect(moved.links.map((m) => m.branch.item.id)).toEqual(
+      first.links.map((m) => m.branch.item.id),
+    );
+    expect(moved.origin.x).toBe(first.origin.x + distance);
+  }
+  const clipped = project(layout, { ...overview, x: 0.6 }, f);
+  expect(clipped.marks.length).toBeGreaterThan(clipped.links.length);
+  for (const { box } of clipped.links) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.left + box.width).toBeLessThanOrEqual(f.width);
+  }
+  const close = project(
+    plot(branches, 128, undefined, f, false, measure),
+    { x: 0.46, y: 0, zoom: 128 },
+    f,
+  );
+  expect(close.marks.length).toBeLessThan(300);
+  expect(close.links).toHaveLength(1);
 });

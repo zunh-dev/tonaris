@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { frame, overview, type Camera, type Frame } from "./map-layout";
 
 // Keep a bounded, in-memory camera per history entry. No names or collection records survive a visit.
+// Fit returns to overview. Only the initial visit should trace lines and fade in links.
+const openingView: Camera = { ...overview };
 const views = new Map<string, Camera>();
 const limit = (n: number) => Math.max(-1, Math.min(1, n));
 type Pointer = { x: number; y: number };
@@ -30,7 +32,7 @@ function gesture(points: Map<number, Pointer>) {
 
 export function useCamera(accountId: string) {
   const key = useLocation({ select: (l) => accountId + ":" + l.state.key });
-  const [camera, setCamera] = useState(() => views.get(key) ?? overview);
+  const [camera, setCamera] = useState(() => views.get(key) ?? openingView);
   const [bounds, setBounds] = useState(() => frame(0, 0));
   const surface = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -110,5 +112,5 @@ export function useCamera(accountId: string) {
   function zoomBy(factor: number) {
     setCamera((c) => move(c, bounds, factor, { x: 0, y: 0 }));
   }
-  return { surface, bounds, camera, setCamera, zoomBy };
+  return { surface, bounds, camera, setCamera, zoomBy, opening: camera === openingView };
 }

@@ -104,14 +104,14 @@ export function frame(width: number, height: number) {
 export type Frame = ReturnType<typeof frame>;
 
 type Box = { left: number; top: number; width: number; height: number };
-export type Mark = Point & { branch: Branch; path: string; box?: Box; compact: boolean };
-
-export function position(p: Point, view: Camera, f: Frame): Point {
-  return {
-    x: f.width / 2 + (p.x - view.x) * f.rx * view.zoom,
-    y: f.height / 2 + (p.y - view.y) * f.ry * view.zoom,
-  };
-}
+type Mark = Point & {
+  branch: Branch;
+  start: Point;
+  path: string;
+  box?: Box;
+  compact: boolean;
+  background: boolean;
+};
 
 // Test only nearby boxes. A folder with ten thousand lists can occupy one ring.
 function occupancy() {
@@ -160,62 +160,50 @@ function curve(a: Point, b: Point, branch: Branch) {
   return `M${a.x} ${a.y} C${a.x + Math.cos(from) * length} ${a.y + Math.sin(from) * length} ${b.x - Math.cos(to) * length} ${b.y - Math.sin(to) * length} ${b.x} ${b.y}`;
 }
 
-export function project(
+// Sample strokes and reserve space for names in map coordinates, once per scale. Panning
+// translates this layout. A label leaving the screen must not reshuffle the rest of its ring.
+export function plot(
   branches: Branch[],
-  view: Camera,
+  zoom: number,
+  targetId: string | undefined,
   f: Frame,
   phone: boolean,
   measure: (name: string) => number,
 ) {
-  const origin = position(overview, view, f);
   const reserve = occupancy();
   const marks: Mark[] = [];
   const dots = new Set<string>();
+  const background = new Set<string>();
   const size = phone ? 44 : 30;
-  reserve({ left: origin.x - 34, top: origin.y - 34, width: 68, height: 68 });
-  // Reserve the found name first, then shallower branches. Skip redundant strokes at the
-  // same scale. Only the visible part of a crowded ring needs DOM links.
-  const target = view.target && branches.find((b) => b.item.id === view.target);
+  reserve({ left: -34, top: -34, width: 68, height: 68 });
+  const target = targetId && branches.find((b) => b.item.id === targetId);
   const ordered = target ? [target, ...branches.filter((b) => b !== target)] : branches;
+  const point = (b: Branch) => ({ x: b.x * f.rx * zoom, y: b.y * f.ry * zoom });
   for (const branch of ordered) {
-    const p = position(branch, view, f);
-    const a = branch.parent ? position(branch.parent, view, f) : origin;
-    // Keep outgoing curves while panning past a parent whose children are out of frame.
-    if (
-      Math.min(a.x, p.x) > f.width ||
-      Math.max(a.x, p.x) < 0 ||
-      Math.min(a.y, p.y) > f.height ||
-      Math.max(a.y, p.y) < 0
-    )
-      continue;
-    const inset = Math.max(
-      1,
-      Math.abs((p.x - f.width / 2) / (f.width / 2)),
-      Math.abs((p.y - f.height / 2) / (f.height / 2)),
-    );
-    const dot =
-      Math.round((p.x - f.width / 2) / inset / 6) +
-      "," +
-      Math.round((p.y - f.height / 2) / inset / 6);
-    if (dots.has(dot)) continue;
-    dots.add(dot);
-    const mark: Mark = { ...p, branch, path: curve(a, p, branch), compact: false };
+    const p = point(branch);
+    const cell = grid(p.x, p.y);
+    if (dots.has(cell)) continue;
+    dots.add(cell);
+    const coarse = grid(branch.x * f.rx, branch.y * f.ry);
+    const start = branch.parent ? point(branch.parent) : { x: 0, y: 0 };
+    const mark: Mark = {
+      ...p,
+      branch,
+      start,
+      path: curve(start, p, branch),
+      compact: false,
+      background: !background.has(coarse),
+    };
+    background.add(coarse);
     marks.push(mark);
-    if (p.x < size / 2 || p.x + size / 2 > f.width || p.y < size / 2 || p.y + size / 2 > f.height)
-      continue;
     const folder = branch.item.kind === "folder";
-    const room = folder
-      ? 2 * Math.min(p.x, f.width - p.x)
-      : branch.x < 0
-        ? p.x + size / 2
-        : f.width - p.x + size / 2;
     const full = Math.max(
       size,
       Math.min(170, Math.ceil(measure(branch.item.name)) + (folder ? 48 : 34)),
     );
-    const width = Math.min(full, room - 4);
+    const room = (f.width / 2) * zoom - Math.abs(p.x);
+    const width = Math.min(full, (folder ? 2 * room : room + size / 2) - 4);
     const top = p.y - size / 2;
-
     if (width >= Math.min(full, 56)) {
       const left = folder
         ? p.x - width / 2
@@ -233,5 +221,52 @@ export function project(
       }
     }
   }
-  return { origin, marks };
+  return marks;
+}
+
+function grid(x: number, y: number) {
+  return Math.round(x / 6) + "," + Math.round(y / 6);
+}
+
+export type MapLink = { branch: Branch; box: Box; compact: boolean };
+
+export function project(layout: Mark[], view: Camera, f: Frame) {
+  const origin = {
+    x: f.width / 2 - view.x * f.rx * view.zoom,
+    y: f.height / 2 - view.y * f.ry * view.zoom,
+  };
+  const marks: Mark[] = [];
+  const links: MapLink[] = [];
+  for (const m of layout) {
+    const x = m.x + origin.x,
+      y = m.y + origin.y;
+    const ax = m.start.x + origin.x,
+      ay = m.start.y + origin.y;
+    if (
+      Math.min(ax, x) > f.width ||
+      Math.max(ax, x) < 0 ||
+      Math.min(ay, y) > f.height ||
+      Math.max(ay, y) < 0
+    )
+      continue;
+    // Keep an overview sample of distant rays. Without this a highly magnified folder
+    // can put ten thousand nearly coincident paths through the same screen edge.
+    if (
+      !m.background &&
+      (x < -f.width / 2 || x > 1.5 * f.width || y < -f.height / 2 || y > 1.5 * f.height)
+    )
+      continue;
+    marks.push(m);
+    if (!m.box) continue;
+    const { width, height } = m.box;
+    const top = m.box.top + origin.y;
+    if (top < 0 || top + height > f.height || x < height / 2 || x + height / 2 > f.width) continue;
+    const left = m.box.left + origin.x;
+    const compact = m.compact || left < 0 || left + width > f.width;
+    const box = compact
+      ? { left: x - height / 2, top, width: height, height }
+      : { left, top, width, height };
+    links.push({ branch: m.branch, box, compact });
+  }
+  return { origin, marks, links };
 }

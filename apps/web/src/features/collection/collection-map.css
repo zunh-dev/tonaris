@@ -31,10 +31,10 @@
   .map-link {
     transition: opacity 160ms ease-out;
   }
-  .map-link {
+  .map-surface[data-opening] .map-link {
     animation: map-appear 300ms ease-out backwards;
   }
-  .map-branch path {
+  .map-surface[data-opening] .map-branch path {
     animation: map-trace 480ms ease-out backwards;
   }
   @keyframes map-trace {

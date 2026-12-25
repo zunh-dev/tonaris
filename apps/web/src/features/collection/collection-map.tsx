@@ -14,7 +14,7 @@ import { iconColorClass, tintedChip } from "./container-palette";
 import { useOwnCollectionData } from "./data";
 import { ContainerIcon } from "./icons";
 import { useCamera } from "./map-camera";
-import { arrange, overview, project, type Branch, type Mark } from "./map-layout";
+import { arrange, overview, plot, project, type Branch, type MapLink } from "./map-layout";
 import { ContainerLink } from "./place";
 
 function pathOf(b: Branch) {
@@ -147,14 +147,13 @@ function Destination({
   onHighlight,
   onFocusChange,
 }: {
-  mark: Mark;
+  mark: MapLink;
   active: boolean;
   dim: boolean;
   onHighlight: (id?: string) => void;
   onFocusChange: (id?: string) => void;
 }) {
   const { branch: b, box, compact } = mark;
-  if (!box) return null;
   const { item, color } = b;
   const folder = item.kind === "folder";
   const path = pathOf(b);
@@ -216,18 +215,23 @@ function textMeasure(phone: boolean) {
 export function CollectionMap({ account }: { account: Account }) {
   const { tree, ready, counts } = useOwnCollectionData();
   const phone = useNarrowScreen();
-  const { bounds, surface, camera, setCamera, zoomBy } = useCamera(account.id);
+  const { bounds, surface, camera, setCamera, zoomBy, opening } = useCamera(account.id);
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const highlight = hovered ?? focused;
   const [result, setResult] = useState<{ id: string }>();
   const branches = useMemo(() => arrange(tree, phone), [tree, phone]);
   const measure = useMemo(() => textMeasure(phone), [phone]);
-  const { marks, origin } = useMemo(
-    () => project(branches, camera, bounds, phone, measure),
-    [branches, camera, bounds, phone, measure],
+  const { zoom, target } = camera;
+  const layout = useMemo(
+    () => plot(branches, zoom, target, bounds, phone, measure),
+    [branches, zoom, target, bounds, phone, measure],
   );
-  const active = marks.find((m) => m.box && m.branch.item.id === highlight)?.branch;
+  const { marks, origin, links } = useMemo(
+    () => project(layout, camera, bounds),
+    [layout, camera, bounds],
+  );
+  const active = links.find((m) => m.branch.item.id === highlight)?.branch;
   const lit = active && family(active);
   const folders = useMemo(
     () => branches.filter((b) => b.item.kind === "folder").length,
@@ -288,6 +292,7 @@ export function CollectionMap({ account }: { account: Account }) {
       )}
       <div
         ref={surface}
+        data-opening={opening || undefined}
         className="map-surface relative min-h-0 flex-1 cursor-grab touch-none overflow-clip select-none active:cursor-grabbing"
       >
         {bounds.width > 0 && (
@@ -314,26 +319,28 @@ export function CollectionMap({ account }: { account: Account }) {
                   <circle key={r} cx={origin.x} cy={origin.y} r={r} />
                 ))}
               </g>
-              {marks.map(({ branch: b, path, box }) => (
-                <g
-                  key={b.item.id}
-                  className={cn(
-                    "map-branch",
-                    iconColorClass[b.color],
-                    lit && !lit.has(b) && "map-dim",
-                  )}
-                >
-                  <path
-                    d={path}
-                    pathLength={1}
-                    stroke="currentColor"
-                    strokeLinecap="round"
-                    strokeWidth={b.depth === 1 ? 1.7 : 1.2}
-                    opacity={lit?.has(b) ? 1 : box ? 0.68 : 0.22}
-                    style={{ animationDelay: Math.min(b.depth - 1, 3) * 95 + "ms" }}
-                  />
-                </g>
-              ))}
+              <g transform={`translate(${origin.x} ${origin.y})`}>
+                {marks.map(({ branch: b, path, box }) => (
+                  <g
+                    key={b.item.id}
+                    className={cn(
+                      "map-branch",
+                      iconColorClass[b.color],
+                      lit && !lit.has(b) && "map-dim",
+                    )}
+                  >
+                    <path
+                      d={path}
+                      pathLength={1}
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeWidth={b.depth === 1 ? 1.7 : 1.2}
+                      opacity={lit?.has(b) ? 1 : box ? 0.68 : 0.22}
+                      style={{ animationDelay: Math.min(b.depth - 1, 3) * 95 + "ms" }}
+                    />
+                  </g>
+                ))}
+              </g>
             </svg>
             {origin.x >= 32 &&
               origin.y >= 32 &&
@@ -354,19 +361,16 @@ export function CollectionMap({ account }: { account: Account }) {
                   />
                 </Link>
               )}
-            {marks.map(
-              (mark) =>
-                mark.box && (
-                  <Destination
-                    key={mark.branch.item.id}
-                    mark={mark}
-                    active={mark.branch === active}
-                    dim={!!lit && !lit.has(mark.branch)}
-                    onHighlight={setHovered}
-                    onFocusChange={setFocused}
-                  />
-                ),
-            )}
+            {links.map((mark) => (
+              <Destination
+                key={mark.branch.item.id}
+                mark={mark}
+                active={mark.branch === active}
+                dim={!!lit && !lit.has(mark.branch)}
+                onHighlight={setHovered}
+                onFocusChange={setFocused}
+              />
+            ))}
           </>
         )}
       </div>
