@@ -55,6 +55,12 @@ export function refusalOf(status: number, body: unknown): Outcome | undefined {
   return { status: "failed", code: problem.data.code, problem: problem.data };
 }
 
+/** Both the online forms and the outbox must settle only the write they sent. */
+export function answerFor(id: string, body: unknown): Outcome | undefined {
+  const result = mutationResponse.safeParse(body);
+  return result.success && result.data.mutationId === id ? result.data.outcome : undefined;
+}
+
 export function entrySender(
   apiUrl: string,
   fetch: Fetch,
@@ -79,10 +85,9 @@ export function entrySender(
       if (response.ok) {
         const body: unknown = await response.json();
         if (!batch) {
-          const answer = mutationResponse.parse(body);
-          if (answer.mutationId !== single.mutationId)
-            throw new Error("Unrelated mutation response.");
-          return { answered: [answer.outcome] };
+          const outcome = answerFor(single.mutationId, body);
+          if (!outcome) throw new Error("Unrelated mutation response.");
+          return { answered: [outcome] };
         }
         const answer = batchResponse.parse(body);
         if (

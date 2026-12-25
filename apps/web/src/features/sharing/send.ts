@@ -4,7 +4,7 @@
 // API as a 503, so that is no answer too.
 
 import { api, type ApiClient } from "@/api";
-import { refusalOf, requestTimeoutMs } from "@/client/sync/transport";
+import { answerFor, refusalOf, requestTimeoutMs } from "@/client/sync/transport";
 import { problemSentence } from "@/features/sync/problems";
 import { unreachable } from "@/features/sync/problems";
 import { useCallback, useState } from "react";
@@ -22,14 +22,17 @@ export type Unsent = Mutation extends infer M
 export { unreachable };
 
 /** The write's outcome from an answer, or undefined when the answer says nothing of it: the outbox's rule. */
-function outcomeOf({
-  data,
-  error,
-}: {
-  data: { outcome: Outcome } | null;
-  error: { status: unknown; value: unknown } | null;
-}): Outcome | undefined {
-  if (data) return data.outcome;
+function outcomeOf(
+  id: string,
+  {
+    data,
+    error,
+  }: {
+    data: MutationResult | null;
+    error: { status: unknown; value: unknown } | null;
+  },
+): Outcome | undefined {
+  if (data) return answerFor(id, data);
   if (!error || typeof error.status !== "number") return undefined;
   return refusalOf(error.status, error.value);
 }
@@ -44,7 +47,10 @@ export async function sendNow(
   const post = () =>
     client.v1.mutations
       .post(body, { fetch: { signal: AbortSignal.timeout(requestTimeoutMs) } })
-      .then(outcomeOf, () => undefined);
+      .then(
+        (result) => outcomeOf(body.mutationId, result),
+        () => undefined,
+      );
   const outcome = (await post()) ?? (await post());
   if (!outcome) throw new Error("No answer from Tonaris.");
   return outcome;

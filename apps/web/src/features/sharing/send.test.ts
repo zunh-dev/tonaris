@@ -12,7 +12,7 @@ import { failureOf, sendNow, type Unsent } from "./send";
 const mutation: Unsent = { name: "share.saveLink", args: { token: "t".repeat(43) } };
 
 /** A client whose requests `answers` answer in turn, recording each mutationId sent. */
-function answering(...answers: (() => Response | Promise<Response>)[]) {
+function answering(...answers: ((id: unknown) => Response | Promise<Response>)[]) {
   const ids: unknown[] = [];
   const fetcher: typeof fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
@@ -22,7 +22,7 @@ function answering(...answers: (() => Response | Promise<Response>)[]) {
       );
       const next = answers[ids.length - 1];
       if (!next) throw new Error("No answer left.");
-      return next();
+      return next(ids.at(-1));
     },
     { preconnect: fetch.preconnect },
   );
@@ -38,11 +38,19 @@ const problem = (code: Parameters<typeof failure>[0], detail: string) => {
     });
 };
 
-const confirmed = () =>
-  Response.json({ mutationId: "m", outcome: { status: "confirmed", changes: [] } });
+const confirmed = (mutationId: unknown) =>
+  Response.json({ mutationId, outcome: { status: "confirmed", seq: 1, result: null } });
 const down = () => Promise.reject(new TypeError("Failed to fetch"));
 
 describe("sendNow (TS-22)", () => {
+  test("an unrelated outcome retries the same ID", async () => {
+    const { ids, client } = answering(
+      () => confirmed("019b99af-1234-7100-a123-123456789ade"),
+      confirmed,
+    );
+    expect(await sendNow(mutation, { client })).toMatchObject({ status: "confirmed" });
+    expect(ids).toEqual([ids[0], ids[0]]);
+  });
   test("an answer's outcome comes back, sent once", async () => {
     const { ids, client } = answering(confirmed);
     expect(await sendNow(mutation, { client })).toMatchObject({ status: "confirmed" });
