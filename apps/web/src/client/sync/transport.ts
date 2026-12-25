@@ -78,11 +78,20 @@ export function entrySender(
       });
       if (response.ok) {
         const body: unknown = await response.json();
-        if (!batch) return { answered: [mutationResponse.parse(body).outcome] };
-        const outcomes = batchResponse.parse(body).items.map((item) => item.outcome);
-        if (outcomes.length !== mutations.length)
+        if (!batch) {
+          const answer = mutationResponse.parse(body);
+          if (answer.mutationId !== single.mutationId)
+            throw new Error("Unrelated mutation response.");
+          return { answered: [answer.outcome] };
+        }
+        const answer = batchResponse.parse(body);
+        if (
+          answer.batchId !== id ||
+          answer.items.length !== mutations.length ||
+          answer.items.some((item, index) => item.mutationId !== mutations[index]?.mutationId)
+        )
           throw new Error("The batch answer doesn't match.");
-        return { answered: outcomes };
+        return { answered: answer.items.map((item) => item.outcome) };
       }
       const failed = refusalOf(response.status, await response.json().catch(() => undefined));
       if (failed) return { answered: mutations.map(() => failed) };
