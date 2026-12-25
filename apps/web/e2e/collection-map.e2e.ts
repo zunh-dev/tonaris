@@ -208,6 +208,7 @@ test("the collection map explores a folder, reveals its lists and restores the p
   await expect(show).toBeChecked();
   await expect(show).toBeDisabled();
   await expect(link("Empty, folder")).toHaveCount(0);
+  await expect(show).toHaveAccessibleDescription("Automatic");
   await search.fill("Amenra");
   await search.press("Enter");
   await expect(link("Amenra, list")).toBeFocused();
@@ -222,6 +223,20 @@ test("the collection map explores a folder, reveals its lists and restores the p
   await link("Empty, folder").click();
   await expect(map.getByText("This folder is empty.")).toBeVisible();
   await expect(link("Open folder Empty")).toBeVisible();
+  const only = folder("Only child", empty.id);
+  await insert(page, only);
+  await search.fill("Only child");
+  await search.press("Enter");
+  await expect(link("Only child, folder")).toBeFocused();
+  await page.evaluate(async (id) => {
+    await window.tonarisSync?.containers
+      .update(id, (draft) => {
+        draft.parentId = null;
+      })
+      .when("settled");
+  }, only.id);
+  await expect(map.getByText("This folder is empty.")).toBeVisible();
+  await expect(link("Open folder Empty")).toBeInViewport({ ratio: 1 });
   await rename(page, metal.id, "Heavy");
   await trail.getByRole("link", { name: "Heavy" }).click();
   await expect(link("Open folder Heavy")).toBeVisible();

@@ -37,7 +37,7 @@ export function mapScope(tree: Tree, folderId?: string) {
   const path = center ? pathOf(tree.walks, center.id) : [];
   const roots = center ? (tree.children.get(center.id) ?? []) : tree.roots;
   const automatic = !!center && roots.length > 0 && roots.every((item) => item.kind === "list");
-  return { center, path, roots, automatic };
+  return { id: center?.id ?? "collection", center, path, roots, automatic };
 }
 
 export function arrange(

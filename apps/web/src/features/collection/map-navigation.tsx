@@ -1,3 +1,4 @@
+import { pageScroll } from "@/common/page-scroll";
 import { Avatar } from "@/features/account/avatar";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
@@ -7,6 +8,7 @@ import type { Account, Container, ContainerColor } from "@tonaris/domain";
 
 import { tintedChip } from "./container-palette";
 import { ContainerIcon } from "./icons";
+import type { mapScope } from "./map-layout";
 import { ContainerLink } from "./place";
 
 // A phone's Back button can follow history after a map link. A direct visit has no previous map.
@@ -17,7 +19,7 @@ declare module "@tanstack/react-router" {
 }
 
 export function mapLink(folder?: string) {
-  return { to: "/map" as const, search: { folder }, state: { fromMap: true } };
+  return { to: "/map" as const, search: { folder }, resetScroll: false, state: { fromMap: true } };
 }
 
 export function MapPath({ account, path }: { account: Account; path: Container[] }) {
@@ -45,7 +47,11 @@ export function MapPath({ account, path }: { account: Account; path: Container[]
         />
         <bdi className="max-w-40 truncate max-md:hidden">{account.displayName ?? "Collection"}</bdi>
       </Link>
-      <div ref={trail} className="flex min-w-0 items-center overflow-x-auto">
+      <div
+        {...pageScroll("breadcrumbs")}
+        ref={trail}
+        className="flex min-w-0 items-center overflow-x-auto"
+      >
         {path.map((item) => (
           <div className="flex shrink-0 items-center" key={item.id}>
             <ChevronRight className="mx-1 size-3.5 text-fg-tertiary" aria-hidden />
@@ -75,18 +81,19 @@ export function MapPath({ account, path }: { account: Account; path: Container[]
 
 export function MapCenter({
   account,
-  center,
+  scope,
   color,
   origin,
 }: {
   account: Account;
-  center?: Container;
+  scope: ReturnType<typeof mapScope>;
   color: ContainerColor | null;
   origin: { x: number; y: number };
 }) {
+  const { center } = scope;
   const props = {
     draggable: false,
-    "data-map-id": center?.id ?? "collection",
+    "data-map-id": scope.id,
     "data-center": true,
     className:
       "absolute grid size-16 place-items-center rounded-full border border-strong bg-app focus-ring outline-none hover:border-fg-primary",

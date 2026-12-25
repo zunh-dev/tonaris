@@ -584,7 +584,7 @@ Hover or focus to trace the path and read its name and counts. If the path is to
 
 **Explore a folder (as built in #692).** On desktop and phone, select a folder to move it to the center. Fade the old branches and spread the new ones around it. Back reverses the motion and restores the previous view. Skip these animations with reduced motion. Show the path above the canvas. Its avatar returns to the whole map and each ancestor centers that folder. Select the center to open the folder normally. The center link reads "Open folder" followed by its name. The footer says "Select the center to open this folder." Label the path "Map path" and its avatar "Whole collection map".
 
-Limit branches, counts and search to the centered folder's contents. When it contains only lists, show them and keep **Show lists** checked and disabled for this view. The switch label explains "Lists appear automatically in this folder." Leave the saved choice alone. For an empty folder show "This folder is empty." The center still opens it.
+Limit branches, counts and search to the centered folder's contents. When it contains only lists, show them and keep **Show lists** checked and disabled for this view. Show "Automatic" under the switch label. Leave the saved choice alone. For an empty folder show "This folder is empty." The center still opens it.
 
 **DS-31 Sidebar contents, top to bottom.** *(FR-01.9, FR-01.12, FR-07.6, FR-07.13, FR-11.6, FR-12.2)*
 

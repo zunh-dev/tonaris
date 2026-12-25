@@ -1,5 +1,5 @@
 import { useLocation } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { frame, overview, type Camera, type Frame } from "./map-layout";
 
@@ -30,7 +30,7 @@ function gesture(points: Map<number, Pointer>) {
   };
 }
 
-export function useCamera(mapKey: string, folderId?: string) {
+export function useCamera(mapKey: string, folderId: string | undefined, empty: boolean) {
   // During a navigation the router publishes the incoming history key before the new
   // route has rendered. Never save the outgoing camera under the incoming key.
   const key = useLocation({
@@ -49,6 +49,19 @@ export function useCamera(mapKey: string, folderId?: string) {
   }
   const [bounds, setBounds] = useState(() => frame(0, 0));
   const surface = useRef<HTMLDivElement>(null);
+  // A path or toolbar can change the canvas height. Measure before the transition starts
+  // so its destination is already in place when the first frame paints.
+  const measured = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    if (measured.current === mapKey) return;
+    measured.current = mapKey;
+    const el = surface.current!;
+    if (
+      el.clientHeight !== Math.round(bounds.height) ||
+      el.clientWidth !== Math.round(bounds.width)
+    )
+      setBounds(frame(el.clientWidth, el.clientHeight));
+  }, [mapKey, bounds]);
   useEffect(() => {
     if (!key) return;
     views.set(key, { mapKey, camera: camera === openingView ? overview : camera });
@@ -64,6 +77,8 @@ export function useCamera(mapKey: string, folderId?: string) {
   }, []);
 
   useEffect(() => {
+    // With no branches there is no Fit button. Keep the center within reach.
+    if (empty) return undefined;
     const el = surface.current!;
     const points = new Map<number, Pointer>();
     let dragged = false;
@@ -122,7 +137,7 @@ export function useCamera(mapKey: string, folderId?: string) {
       window.removeEventListener("pointercancel", end);
       el.removeEventListener("click", suppress, true);
     };
-  }, [bounds]);
+  }, [bounds, empty]);
 
   function zoomBy(factor: number) {
     setCamera((c) => move(c, bounds, factor, { x: 0, y: 0 }));

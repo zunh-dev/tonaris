@@ -238,25 +238,31 @@ function textMeasure(phone: boolean) {
 }
 
 export function CollectionMap({ account, folderId }: { account: Account; folderId?: string }) {
+  const { tree, current } = useOwnCollectionData();
+  const navigate = useNavigate();
+  const scope = useMemo(() => mapScope(tree, folderId), [tree, folderId]);
+  const missing = !!folderId && !scope.center;
+  useEffect(() => {
+    if (current && missing) void navigate({ to: "/map", replace: true, resetScroll: false });
+  }, [current, missing, navigate]);
+  // The first browser copy may predate a folder created on another device (TS-24).
+  if (missing) return <PageHeader title="Collection map" path={[toCollection]} />;
+  return <MapView account={account} scope={scope} />;
+}
+
+function MapView({ account, scope }: { account: Account; scope: ReturnType<typeof mapScope> }) {
   const { tree, ready, counts } = useOwnCollectionData();
   const phone = useNarrowScreen();
-  const navigate = useNavigate();
   const fromMap = useLocation({ select: (location) => location.state.fromMap });
-  const {
-    center,
-    path: trail,
-    roots,
-    automatic,
-  } = useMemo(() => mapScope(tree, folderId), [tree, folderId]);
+  const { center, path: trail, roots, automatic } = scope;
+  const empty = ready && !roots.length;
   const color = center ? effectiveColor(center, tree.byId) : null;
   const [preference, setShowLists] = useState(() => mapLists.read(account.id));
   const showLists = preference || automatic;
-  useEffect(() => {
-    if (ready && folderId && !center) void navigate({ to: "/map", replace: true });
-  }, [ready, folderId, center, navigate]);
   const { bounds, surface, camera, setCamera, zoomBy, opening } = useCamera(
-    account.id + ":" + (center?.id ?? "collection") + (showLists ? ":all" : ":folders"),
-    folderId,
+    account.id + ":" + scope.id + (empty ? ":empty" : showLists ? ":all" : ":folders"),
+    center?.id,
+    empty,
   );
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
@@ -285,7 +291,6 @@ export function CollectionMap({ account, folderId }: { account: Account; folderI
       branches.reduce((sum, b) => sum + (b.parent ? 0 : b.lists), 0),
     [roots, branches],
   );
-  const empty = ready && !roots.length;
   const listsOnly = ready && !empty && !branches.length;
   function changeLists(on: boolean) {
     mapLists.write(account.id, on);
@@ -323,19 +328,23 @@ export function CollectionMap({ account, folderId }: { account: Account; folderI
         {center && <MapPath key={center.id} account={account} path={trail} />}
         {!empty && (
           <div className="relative mx-4 flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 max-md:mx-3 max-md:pt-2">
-            <Find
-              key={center?.id ?? "collection"}
-              branches={branches}
-              locate={locate}
-              showLists={showLists}
-            />
+            <Find key={scope.id} branches={branches} locate={locate} showLists={showLists} />
             <label
               htmlFor="map-show-lists"
-              title={automatic ? "Lists appear automatically in this folder." : undefined}
+
               className="flex items-center gap-2 text-small font-medium text-fg-secondary max-md:min-h-11"
             >
-              Show lists
+              <span>
+                Show lists
+                {automatic && (
+                  <span id="map-auto" className="block text-small font-normal text-fg-secondary">
+                    Automatic
+                  </span>
+                )}
+              </span>
               <Switch
+                aria-label="Show lists"
+                aria-describedby={automatic ? "map-auto" : undefined}
                 id="map-show-lists"
                 disabled={automatic}
                 checked={showLists}
@@ -378,7 +387,7 @@ export function CollectionMap({ account, folderId }: { account: Account; folderI
           className="map-surface relative min-h-0 flex-1 cursor-grab touch-none overflow-clip select-none active:cursor-grabbing"
         >
           {bounds.width > 0 && (
-            <MapTransition scope={center?.id ?? "collection"} camera={camera}>
+            <MapTransition scope={scope.id} camera={camera} height={bounds.height}>
               <svg
                 className="pointer-events-none absolute inset-0 size-full"
                 fill="none"
@@ -432,7 +441,7 @@ export function CollectionMap({ account, folderId }: { account: Account; folderI
                 origin.y >= 32 &&
                 origin.x <= bounds.width - 32 &&
                 origin.y <= bounds.height - 32 && (
-                  <MapCenter account={account} center={center} origin={origin} color={color} />
+                  <MapCenter account={account} scope={scope} origin={origin} color={color} />
                 )}
               {links.map((mark) => (
                 <Destination

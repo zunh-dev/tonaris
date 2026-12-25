@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import type { Camera } from "./map-layout";
 
-type Scene = { scope: string; children: ReactNode; camera: Camera };
+type Scene = { scope: string; children: ReactNode; camera: Camera; height: number };
 const motion = { duration: 360, easing: "cubic-bezier(0.2, 0, 0, 1)" };
 
 function positions(layer: HTMLElement) {
@@ -16,7 +16,7 @@ function positions(layer: HTMLElement) {
 
 // Keep the outgoing scene inert just for the change of center. The current layer stays mounted
 // during ordinary drags, zooms and live edits, so none of those replay the flight.
-export function MapTransition({ scope, children, camera }: Scene) {
+export function MapTransition({ scope, children, camera, height }: Scene) {
   const current = useRef<HTMLDivElement>(null);
   const leaving = useRef<HTMLDivElement>(null);
   const previous = useRef<Scene>(null);
@@ -24,7 +24,7 @@ export function MapTransition({ scope, children, camera }: Scene) {
 
   useLayoutEffect(() => {
     const last = previous.current;
-    previous.current = { scope, children, camera };
+    previous.current = { scope, children, camera, height };
     if (!last) return;
     if (last.scope === scope) {
       // A search or a zoom takes over immediately, even during the animation.
@@ -37,7 +37,7 @@ export function MapTransition({ scope, children, camera }: Scene) {
       layer.querySelector<HTMLElement>("[data-center]");
     destination?.focus({ preventScroll: true });
     setOutgoing(matchMedia("(prefers-reduced-motion: reduce)").matches ? undefined : last);
-  }, [scope, children, camera]);
+  }, [scope, children, camera, height]);
 
   useLayoutEffect(() => {
     if (!outgoing) return undefined;
@@ -82,7 +82,7 @@ export function MapTransition({ scope, children, camera }: Scene) {
         { opacity: 1, transform: "none" },
         { opacity: 0, transform: end ? "scale(.82)" : "scale(1.06)" },
       ],
-      { ...motion, fill: "forwards" },
+      { ...motion, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
     );
     running.push(fade);
     fade.onfinish = () => setOutgoing(undefined);
@@ -101,7 +101,8 @@ export function MapTransition({ scope, children, camera }: Scene) {
         <div
           inert
           aria-hidden
-          className="pointer-events-none absolute inset-0"
+          className="pointer-events-none absolute inset-x-0 bottom-0"
+          style={{ height: outgoing.height }}
           ref={leaving}
           key={"old:" + outgoing.scope}
         >
