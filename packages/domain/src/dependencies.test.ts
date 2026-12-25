@@ -2,9 +2,16 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { uuidv7, type Container, type Mutation } from "@tonaris/domain";
-
-import { dependenciesOf } from "./dependencies";
+import {
+  dependenciesOf,
+  mutationNames,
+  mutationSchema,
+  canResubmit,
+  mutationTarget,
+} from "./commands";
+import type { Container } from "./containers";
+import { uuidv7 } from "./ids";
+import type { Mutation } from "./sync";
 
 const containerCreate = (kind: Container["kind"], parentId: string | null = null): Mutation => ({
   mutationId: uuidv7(),
@@ -241,4 +248,45 @@ describe("dependencies within a request", () => {
     const recover: Mutation = { mutationId: uuidv7(), name: "trash.recover", args: { unitId } };
     expect(dependenciesOf([remove, recover])).toEqual([undefined, [remove.mutationId]]);
   });
+});
+
+test("each registered mutation has exactly one wire variant in the same order (#654)", () => {
+  const names = mutationSchema.options.map((schema) => schema.shape.name.value);
+  expect([...mutationNames]).toEqual(names);
+  expect(new Set(names).size).toBe(names.length);
+});
+
+test("a description uses the new album's owner, identity and current base. Account changes stay online", () => {
+  const id = uuidv7();
+  const create: Mutation = {
+    name: "album.create",
+    mutationId: uuidv7(),
+    args: {
+      id,
+      title: "A",
+      artistCredit: "B",
+      releaseType: "album",
+      isLive: false,
+      originalYear: 2000,
+      recordingYearStart: null,
+      recordingYearEnd: null,
+    },
+  };
+  const descriptionChange: Mutation = {
+    name: "album.describe",
+    mutationId: uuidv7(),
+    args: { id, description: "Play loud" },
+    base: { description: null },
+  };
+  expect(mutationSchema.safeParse({ ...descriptionChange, base: undefined }).success).toBe(false);
+  expect(mutationTarget(descriptionChange)).toEqual({ kind: "album", id });
+  expect(dependenciesOf([create, descriptionChange])).toEqual([undefined, [create.mutationId]]);
+  expect(canResubmit(descriptionChange)).toBe(true);
+  expect(
+    canResubmit({
+      name: "account.setDisplayName",
+      mutationId: uuidv7(),
+      args: { displayName: "Anna" },
+    }),
+  ).toBe(false);
 });

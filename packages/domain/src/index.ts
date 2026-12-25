@@ -181,6 +181,8 @@ export {
 } from "./containers";
 export type { CollectionStore } from "./collection-store";
 export {
+  canResubmit,
+  dependenciesOf,
   mutationNames,
   mutationTarget,
   runCommand,

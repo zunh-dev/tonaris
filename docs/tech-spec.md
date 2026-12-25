@@ -492,6 +492,8 @@ type Mutation = {
 type Batch = { batchId: string; items: (Mutation & { dependsOn?: string[] })[] };
 ```
 
+**As built in #654.** Each entry in `packages/domain/src/commands.ts` pairs an input schema from `mutation-inputs.ts` with its command, lock target, created and referenced records and retry policy. The registry produces the wire union in its existing order. A command with a base compares it on the server. After a conflict the app uses a fresh base only when the person asks. Other queued commands recheck the requested action, and online dialogs handle their own refusals.
+
 *Corrected in TON-224:* the envelope carries no `approvalId`, though TS-20 first planned one for MCP's gated operations. A gated MCP tool takes the `approvalId` as its own argument, checks the approval, and only then runs the app's commands (TS-64). The schema is `mutationSchema` in `packages/domain/src/sync.ts`.
 
 `POST /v1/mutations` takes a single mutation, and `POST /v1/batches` a batch (TS-25). Two endpoints keep each request and response one shape for generated clients; TS-20 first planned one endpoint for both (changed in TON-28). A mutation goes through these steps:
@@ -685,7 +687,7 @@ A single-owner serializer is deliberate. Per-account write volume is tiny, and s
 - **Validation.** The frame is checked as a whole: a v7 `batchId`, 1–200 items, each with a v7 `mutationId` that no other item repeats. A batch that fails it is a 422 problem, and no item runs. Each item is then validated on its own, against the mutation envelope and for `dependsOn` naming earlier items. A bad item gets `failed` with `validation_failed` and paths within the item, while the others run. The OpenAPI document therefore gives the items loosely and the item schema as the `BatchItem` component.
 - **Records.** Items that ran are stored as mutations, so they replay and `GET /v1/mutations/{id}` finds them. Skipped and invalid items are not stored, so the same item can be sent again once its prerequisite is fixed. A batch sent again applies nothing twice: what ran replays, and the rest is judged again.
 - **Capacity** is checked per item, so a batch that exceeds capacity reports exactly which items were not added (FR-15.3).
-- **The web client declares dependencies** (TON-32, `dependencies.ts`). An item that changes or puts something in a record an earlier item of the same request creates depends on it, e.g. a list inside a new folder, or an album added to a new list. They are worked out when the request is built, so a resend sends the same body, and only within the request, since the outbox splits at 200.
+- **The web client declares dependencies** using the domain registry (TON-32, #654). An item that changes or puts something in a record an earlier item of the same request creates depends on it, e.g. a list inside a new folder, or an album added to a new list. They are worked out when the request is built, so a resend sends the same body, and only within the request, since the outbox splits at 200.
 - `runBatch` (`packages/domain/src/batches.ts`) holds these rules, so MCP's batch tools (M9) reuse them. `executeBatch` (`packages/db/src/sync.ts`) runs them over `executeMutation`.
 
 **TS-26 Choices needing input (Decided; FR-01.15, FR-01.16, FR-02.9).** These commands return `needs_input` with the candidates instead of guessing:
