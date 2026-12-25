@@ -2,11 +2,12 @@
 // connections, and purging a Trash unit's rows. The live paths record their ledger events around these; the replay
 // applies the events with them, bare, and applying one again changes nothing.
 
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql, isNotNull } from "drizzle-orm";
 
 import type { Transaction } from "./client";
 import {
   albums,
+  changeLog,
   containers,
   oauthAccessTokens,
   oauthConsents,
@@ -48,6 +49,49 @@ export async function purgeRows(
     albumIds,
   }: { unitId: string; containerIds: readonly string[]; albumIds: readonly string[] },
 ): Promise<void> {
+  // A reused client-chosen ID must never revive pre-purge undo data. Keep the stream rows intact.
+  const owner = tx
+    .select({ owner: trashUnits.ownerId })
+    .from(trashUnits)
+    .where(eq(trashUnits.id, unitId));
+  const affected = [...albumIds, ...containerIds].map((id) => id.toLowerCase());
+  if (affected.length) {
+    const c = changeLog;
+    await tx
+      .update(c)
+      .set({ history: null })
+      .where(
+        and(
+          inArray(c.accountId, owner),
+          isNotNull(c.history),
+          or(
+            containerIds.length
+              ? and(eq(c.entity, "container"), inArray(sql`lower(${c.entityId})`, affected))
+              : undefined,
+            albumIds.length
+              ? and(eq(c.entity, "album"), inArray(sql`lower(${c.entityId})`, affected))
+              : undefined,
+            and(
+              eq(c.entity, "membership"),
+              or(
+                containerIds.length
+                  ? inArray(sql`lower(split_part(${c.entityId},':',1))`, affected)
+                  : undefined,
+                albumIds.length
+                  ? inArray(sql`lower(split_part(${c.entityId},':',2))`, affected)
+                  : undefined,
+              ),
+            ),
+            containerIds.length
+              ? and(
+                  eq(c.entity, "container"),
+                  inArray(sql`${c.history}->'edit'->'base'->>'parentId'`, affected),
+                )
+              : undefined,
+          ),
+        ),
+      );
+  }
   if (containerIds.length > 0) {
     const ids = [...containerIds];
     await tx.delete(viewPrefs).where(inArray(viewPrefs.viewKey, ids));

@@ -1791,6 +1791,8 @@ The tech spec defines the timing that separates *reconnecting* from *offline*.
 - **Focus follows the item.** A grid keeps its roving focus on the album, folder or list it was on: when a change from elsewhere draws it in another cell, the focus moves with it (`useGridFocus`).
 - **Editors get no highlight** of the owner's changes in a share, as guests already don't: a share's reads replace its records as a whole, so there is no single change to point at.
 
+**Collection history.** Open **Collection history** from Settings, Data. Show the last 30 days, newest first. Each batch gives its time, item paths, changes, checkboxes and **Undo selected**. Explain unavailable actions in place. Announce results per change and keep the latest page available after undo. **24 hours ago** shows the earlier paths and list sizes, with a warning for incomplete information. History needs a connection. Phone users see "Use a computer to undo changes." **Refresh history** checks for changes, **Older changes** loads another page and **Undo results** gives a result per selection. Keep the results when switching tabs and offer **Retry undo** after a lost response. **Filter by name** searches yesterday's paths. When history is incomplete, show "Some history is missing. Permanently deleted items and earlier changes may leave gaps." *(FR-09.6, as built in #664)*
+
 **DS-83 Announcements.** A polite `aria-live` region announces mode switches, moves and reorders, batch completion summaries, and restores. An assertive region announces failures, conflicts, and going offline. Routine confirmed saves are not announced. Pending items set `aria-busy` on their row. *(Q-02)*
 
 *As built in TON-31:*

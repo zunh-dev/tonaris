@@ -2657,7 +2657,7 @@
   "section": "Your account and data",
   "heading": "",
   "anchor": "",
-  "keywords": "Download your whole collection as a ZIP file from Settings, under Data, whenever you like. backup back up download save a copy export data json csv markdown data portability take my data storage how many albums",
+  "keywords": "Download your whole collection as a ZIP file from Settings, under Data, whenever you like. backup back up download save a copy export data json csv markdown data portability take my data storage collection history undo how many albums",
   "keys": "",
   "text": "Download your whole collection as a ZIP file from Settings, under Data, whenever you like. Your collection is yours to keep. An export is one ZIP file with everything you own in Tonaris: a complete file for programs and AI tools, and a copy you can read."
  },
@@ -2714,7 +2714,18 @@
   "anchor": "your-usage",
   "keywords": "",
   "keys": "",
-  "text": "Above the export, Usage shows how many albums you have out of 50,000, and how many of them are in Trash. Albums in Trash count until you delete them for good. Restoring an album uses its old place again. See Limits. On a phone, Data shows your usage, but downloading your data needs a computer."
+  "text": "Above the export, Usage shows how many albums you have out of 50,000, and how many of them are in Trash. Albums in Trash count until you delete them for good. Restoring an album uses its old place again. See Limits. On a phone, you can see your usage and collection history. Downloading your data and undoing changes need a computer."
+ },
+ {
+  "id": "account/export#check-your-collection-history",
+  "slug": "account/export",
+  "page": "Export your collection",
+  "section": "Your account and data",
+  "heading": "Check your collection history",
+  "anchor": "check-your-collection-history",
+  "keywords": "",
+  "keys": "",
+  "text": "From Settings, choose Data, then Collection history. You need a connection. Choose 24 hours ago to see yesterday's folders, lists and album counts. Permanently deleted items can leave gaps. Under Recent changes, check the changes you want to reverse in one batch and choose Undo selected. Each result says what happened. If the connection drops, Retry undo checks the same changes without applying them twice. History covers up to 30 days of changes to your own collection, including changes by editors and AI assistants. You can undo album details and descriptions, folder and list names, descriptions, icons and colors, private moves and changes to private list membership. A move puts the item at the end of the destination's manual order. Adding an album back to a list gives it a new date there. If the item changed again, the later edit stays. Undo never changes who has access. People with access see edits you undo. Use Trash to recover deleted items."
  },
  {
   "id": "account/delete-account",

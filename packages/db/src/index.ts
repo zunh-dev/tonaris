@@ -192,3 +192,5 @@ export {
 export { findMember } from "./email-recoveries";
 
 export { proposeChanges, reviewProposal } from "./proposals";
+
+export { collectionHistory, undoHistory, yesterdayOrganization } from "./history";

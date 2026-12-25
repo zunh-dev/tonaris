@@ -19,6 +19,7 @@ import { Route as WorkspaceIndexRouteImport } from './routes/_workspace/index'
 import { Route as WorkspaceAdminRouteImport } from './routes/_workspace/_admin'
 import { Route as WorkspaceSettingsRouteImport } from './routes/_workspace/_settings'
 import { Route as WorkspaceCRouteImport } from './routes/_workspace/c'
+import { Route as WorkspaceHistoryRouteImport } from './routes/_workspace/history'
 import { Route as WorkspaceTrashRouteImport } from './routes/_workspace/trash'
 import { Route as WorkspaceUnsortedRouteImport } from './routes/_workspace/unsorted'
 import { Route as ApprovalsIdRouteImport } from './routes/approvals.$id'
@@ -98,6 +99,11 @@ const WorkspaceSettingsRoute = WorkspaceSettingsRouteImport.update({
 const WorkspaceCRoute = WorkspaceCRouteImport.update({
   id: '/c',
   path: '/c',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
+const WorkspaceHistoryRoute = WorkspaceHistoryRouteImport.update({
+  id: '/history',
+  path: '/history',
   getParentRoute: () => WorkspaceRoute,
 } as any)
 const WorkspaceTrashRoute = WorkspaceTrashRouteImport.update({
@@ -285,6 +291,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/welcome': typeof WelcomeRoute
   '/c': typeof WorkspaceCRoute
+  '/history': typeof WorkspaceHistoryRoute
   '/trash': typeof WorkspaceTrashRoute
   '/unsorted': typeof WorkspaceUnsortedRoute
   '/approvals/$id': typeof ApprovalsIdRoute
@@ -326,6 +333,7 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/': typeof WorkspaceIndexRoute
   '/c': typeof WorkspaceCRoute
+  '/history': typeof WorkspaceHistoryRoute
   '/trash': typeof WorkspaceTrashRoute
   '/unsorted': typeof WorkspaceUnsortedRoute
   '/approvals/$id': typeof ApprovalsIdRoute
@@ -371,6 +379,7 @@ export interface FileRoutesById {
   '/_workspace/_admin': typeof WorkspaceAdminRouteWithChildren
   '/_workspace/_settings': typeof WorkspaceSettingsRouteWithChildren
   '/_workspace/c': typeof WorkspaceCRoute
+  '/_workspace/history': typeof WorkspaceHistoryRoute
   '/_workspace/trash': typeof WorkspaceTrashRoute
   '/_workspace/unsorted': typeof WorkspaceUnsortedRoute
   '/approvals/$id': typeof ApprovalsIdRoute
@@ -416,6 +425,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/welcome'
     | '/c'
+    | '/history'
     | '/trash'
     | '/unsorted'
     | '/approvals/$id'
@@ -457,6 +467,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/'
     | '/c'
+    | '/history'
     | '/trash'
     | '/unsorted'
     | '/approvals/$id'
@@ -501,6 +512,7 @@ export interface FileRouteTypes {
     | '/_workspace/_admin'
     | '/_workspace/_settings'
     | '/_workspace/c'
+    | '/_workspace/history'
     | '/_workspace/trash'
     | '/_workspace/unsorted'
     | '/approvals/$id'
@@ -627,6 +639,13 @@ declare module '@tanstack/react-router' {
       path: '/c'
       fullPath: '/c'
       preLoaderRoute: typeof WorkspaceCRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
+    '/_workspace/history': {
+      id: '/_workspace/history'
+      path: '/history'
+      fullPath: '/history'
+      preLoaderRoute: typeof WorkspaceHistoryRouteImport
       parentRoute: typeof WorkspaceRoute
     }
     '/_workspace/trash': {
@@ -907,6 +926,7 @@ interface WorkspaceRouteChildren {
   WorkspaceAdminRoute: typeof WorkspaceAdminRouteWithChildren
   WorkspaceSettingsRoute: typeof WorkspaceSettingsRouteWithChildren
   WorkspaceCRoute: typeof WorkspaceCRoute
+  WorkspaceHistoryRoute: typeof WorkspaceHistoryRoute
   WorkspaceTrashRoute: typeof WorkspaceTrashRoute
   WorkspaceUnsortedRoute: typeof WorkspaceUnsortedRoute
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
@@ -925,6 +945,7 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceAdminRoute: WorkspaceAdminRouteWithChildren,
   WorkspaceSettingsRoute: WorkspaceSettingsRouteWithChildren,
   WorkspaceCRoute: WorkspaceCRoute,
+  WorkspaceHistoryRoute: WorkspaceHistoryRoute,
   WorkspaceTrashRoute: WorkspaceTrashRoute,
   WorkspaceUnsortedRoute: WorkspaceUnsortedRoute,
   WorkspaceIndexRoute: WorkspaceIndexRoute,

@@ -57,6 +57,7 @@ export type MutationRunnerDeps = {
 export type MutationRunner = (
   principal: Principal,
   mutation: Mutation,
+  batchId?: string,
 ) => Promise<ExecutedMutation>;
 
 const tooManyCaptures = failure(
@@ -66,9 +67,9 @@ const tooManyCaptures = failure(
 
 /** Wake the worker after the email job becomes visible. A restart picks it up even if the wake is lost. */
 export function mutationRunner(db: Database, deps: MutationRunnerDeps): MutationRunner {
-  return async (principal, mutation) => {
+  return async (principal, mutation, batchId) => {
     if (mutation.name !== "share.invite" && mutation.name !== "share.resendInvitation") {
-      return run(db, deps, principal, mutation);
+      return run(db, deps, principal, mutation, batchId);
     }
     const { executed, queued } = await db.transaction((tx) =>
       saveInvitation(tx, principal, mutation, deps.webOrigin),
@@ -83,23 +84,26 @@ async function run(
   { capture, shareSecret }: MutationRunnerDeps,
   principal: Principal,
   mutation: Mutation,
+  batchId?: string,
 ): Promise<ExecutedMutation> {
   // A new link's token is derived with the server's secret, which commands never see: its hash goes in (TS-32).
   if (mutation.name === "share.setLink" && mutation.args.enabled) {
     const hash = await shareTokenHash(await shareToken(shareSecret, mutation.args.linkId));
-    return executeMutation(db, principal, mutation, undefined, { shareLink: { hash } });
+    return executeMutation(db, principal, mutation, undefined, { batchId, shareLink: { hash } });
   }
   if (mutation.name === "link.set") {
     const link = await prepareLink(mutation.args.url, capture?.readLink);
-    return executeMutation(db, principal, mutation, undefined, { link });
+    return executeMutation(db, principal, mutation, undefined, { batchId, link });
   }
   // An import asks no provider, so it is neither claimed nor counted as a capture (FR-02.13).
   if (mutation.name === "album.import") {
     return executeMutation(db, principal, mutation, undefined, {
+      batchId,
       link: prepareImportLink(mutation.args.link),
     });
   }
-  if (mutation.name !== "album.capture") return executeMutation(db, principal, mutation);
+  if (mutation.name !== "album.capture")
+    return executeMutation(db, principal, mutation, undefined, { batchId });
   const claim = await claimMutation(db, principal, mutation);
   if (claim.status === "answered") return claim.executed;
   if (claim.status === "in_progress") throw new MutationInProgressError(mutation.mutationId);
@@ -118,6 +122,7 @@ async function run(
       return await finishMutation(db, principal, mutation, prepared.outcome);
     }
     return await executeMutation(db, principal, mutation, undefined, {
+      batchId,
       claimed: true,
       capture: prepared.source,
     });

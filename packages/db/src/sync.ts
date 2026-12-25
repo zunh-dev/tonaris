@@ -2,12 +2,13 @@
 // change log after a cursor, and the bootstrap snapshot, with the daily pruning and the hourly Trash expiry (TS-91).
 // Commands come from packages/domain and run on the store in store/; this module records what they did.
 
-import { and, asc, desc, eq, gt, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 
 import {
   actingUserId,
   appAccountDefaults,
   changeSchema,
+  historyRecord,
   guestMutationRefusal,
   lockedElsewhere,
   mutationRefusal,
@@ -98,6 +99,8 @@ export async function logChanges(
   seq: number,
   inputs: readonly ChangeInput[],
   mutationId: string | null,
+  mutation?: Mutation,
+  batchId?: string,
 ): Promise<Change[]> {
   const changes = inputs.map((change, index) =>
     Object.assign({ seq: seq + index + 1, mutationId }, change),
@@ -110,17 +113,43 @@ export async function logChanges(
       ...(changes.length > 0 ? { writes: sql`${accountSync.writes} + 1` } : {}),
     })
     .where(eq(accountSync.accountId, accountId));
-  await tx.insert(changeLog).values(
-    changes.map((change) => ({
-      accountId,
-      seq: change.seq,
-      entity: change.entity,
-      entityId: change.id,
-      op: change.op,
-      data: change.data,
-      mutationId,
-    })),
-  );
+  // A recover can change the name or parent, so keep the old path on the deletion itself.
+  const removed = inputs
+    .filter((c) => c.entity === "container" && c.op === "delete")
+    .map((c) => c.id);
+  const former = removed.length
+    ? await tx
+        .select({
+          id: containers.id,
+          kind: containers.kind,
+          name: containers.name,
+          parentId: containers.parentId,
+        })
+        .from(containers)
+        .where(and(eq(containers.ownerId, accountId), inArray(containers.id, removed)))
+    : [];
+  const deleted = new Map(former.map((node) => [node.id, node]));
+  const rows = changes.map((change, i) => ({
+    accountId,
+    seq: change.seq,
+    entity: change.entity,
+    entityId: change.id,
+    op: change.op,
+    data: change.data,
+    mutationId,
+    batchId: batchId ?? null,
+    history: historyRecord(
+      change,
+      i === 0 ? mutation : undefined,
+      change.entity === "container" ? deleted.get(change.id) : undefined,
+    ),
+  }));
+  // Large subtree changes must stay below the statement parameter limit as the log grows more columns.
+  const pageSize = 2_000;
+  for (let offset = 0; offset < rows.length; offset += pageSize) {
+    // oxlint-disable-next-line no-await-in-loop
+    await tx.insert(changeLog).values(rows.slice(offset, offset + pageSize));
+  }
   return changes;
 }
 
@@ -306,11 +335,13 @@ export async function executeMutation(
   mutation: Mutation,
   now: Date = new Date(),
   {
+    batchId,
     claimed = false,
     capture,
     link,
     shareLink,
   }: {
+    batchId?: string | undefined;
     claimed?: boolean;
     capture?: CaptureSource;
     link?: PreparedLink;
@@ -354,7 +385,7 @@ export async function executeMutation(
         result.status === "applied" ? { status: "confirmed", seq, result: reported } : result;
       if (result.status === "applied" && result.changes.length > 0) {
         // Into the log of the collection it changed: the owner's, for an editor's change to a share (FR-07.19).
-        changes = await logChanges(tx, ownerId, seq, result.changes, mutationId);
+        changes = await logChanges(tx, ownerId, seq, result.changes, mutationId, mutation, batchId);
         outcome = { status: "confirmed", seq: seq + changes.length, result: reported };
       }
       // An editor's outcome carries their position in the owner's collection, as their snapshots do (TS-24, TON-198).
@@ -524,7 +555,8 @@ export function executeBatch(
   {
     now,
     onExecuted = () => {},
-    execute = (mutation) => executeMutation(db, principal, mutation, now),
+    execute = (mutation) =>
+      executeMutation(db, principal, mutation, now, { batchId: batch.batchId }),
   }: {
     now?: Date;
     onExecuted?: (changes: Change[]) => void;
@@ -553,7 +585,7 @@ export async function findMutationResult(
 }
 
 /** The account's latest `seq`: 0 before its first change. */
-export async function headSeq(db: Database, accountId: string): Promise<number> {
+export async function headSeq(db: Executor, accountId: string): Promise<number> {
   const [row] = await db
     .select({ seq: accountSync.seq })
     .from(accountSync)

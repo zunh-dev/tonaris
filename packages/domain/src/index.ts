@@ -662,3 +662,5 @@ export {
 } from "./command-kit";
 
 export * from "./proposals";
+
+export * from "./history";

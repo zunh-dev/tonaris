@@ -35,6 +35,7 @@ import { emailChangeRoutes } from "./routes/v1/email-change";
 import { exportRoutes } from "./routes/v1/export";
 import { fieldRoutes } from "./routes/v1/fields";
 import { guestRoutes } from "./routes/v1/guests";
+import { historyRoutes } from "./routes/v1/history";
 import { invitationRoutes } from "./routes/v1/invitations";
 import { meRoutes } from "./routes/v1/me";
 import { memberAdminRoutes } from "./routes/v1/members";
@@ -110,6 +111,7 @@ function v1(
     .use(passkeyRoutes(session, { db }))
     .use(approvalRoutes(session, { db }))
     .use(proposalRoutes(session, { db, mutations }))
+    .use(historyRoutes(session, { db, mutations, limiter: requestLimiter }))
     .use(fieldRoutes(session, { db }))
     .use(searchRoutes(session, { db }))
     .use(coverRoutes(session, { covers, artwork }))

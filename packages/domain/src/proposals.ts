@@ -8,7 +8,7 @@ import { failure, type Outcome } from "./outcomes";
 import { mcpModeOf } from "./principals";
 import { z } from "./zod";
 
-const proposedEdit = z.discriminatedUnion("name", [
+export const proposedEdit = z.discriminatedUnion("name", [
   input.albumUpdateSchema.omit({ mutationId: true }),
   input.albumDescribeSchema.omit({ mutationId: true }),
   input.containerRenameSchema.omit({ mutationId: true }),

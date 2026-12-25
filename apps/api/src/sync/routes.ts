@@ -175,7 +175,7 @@ export function syncRoutes(
         try {
           return await executeBatch(db, principal, body, {
             execute: async (mutation) => {
-              const executed = await run(principal, mutation);
+              const executed = await run(principal, mutation, body.batchId);
               announce(account.id, executed);
               return executed;
             },

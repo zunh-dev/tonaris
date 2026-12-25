@@ -251,9 +251,13 @@ export async function deleteContainer(
 
   // Albums left in no active list enter Unsorted, at its top (DS-51).
   const placed: ChangeInput[] = [];
+  const activeAlbums = new Set<string>();
   for (const albumId of new Set(entries.map((entry) => entry.albumId))) {
     // oxlint-disable-next-line no-await-in-loop
-    if ((await isActive(store, albumId)) && !(await store.inActiveList(albumId))) {
+    if (!(await isActive(store, albumId))) continue;
+    activeAlbums.add(albumId);
+    // oxlint-disable-next-line no-await-in-loop
+    if (!(await store.inActiveList(albumId))) {
       // oxlint-disable-next-line no-await-in-loop
       placed.push(await placeAtTop(store, ownerId, "unsorted", albumId));
     }
@@ -265,12 +269,15 @@ export async function deleteContainer(
       op: "delete",
       data: null,
     })),
-    ...entries.map((entry): ChangeInput => ({
-      entity: "membership",
-      id: membershipKey(entry.listId, entry.albumId),
-      op: "delete",
-      data: null,
-    })),
+    // A trashed album already left this list when it went to Trash.
+    ...entries
+      .filter((entry) => activeAlbums.has(entry.albumId))
+      .map((entry): ChangeInput => ({
+        entity: "membership",
+        id: membershipKey(entry.listId, entry.albumId),
+        op: "delete",
+        data: null,
+      })),
     ...(await forgetPlace(store, ownerId, container.parentId ?? "root", container.id)),
     ...placed,
     {

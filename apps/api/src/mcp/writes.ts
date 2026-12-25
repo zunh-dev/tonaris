@@ -175,7 +175,7 @@ export function mcpWriter({
     executeBatch(db, principal, batch, {
       execute: async (mutation) => {
         try {
-          const executed = await run(principal, mutation);
+          const executed = await run(principal, mutation, batch.batchId);
           announce(principal.userId, executed);
           return executed;
         } catch (error) {
@@ -221,7 +221,9 @@ export function mcpWriter({
         // The envelopes run here, each as a savepoint, so they commit with the approval's use or not at all.
         const result = await executeBatch(tx, principal, batch, {
           execute: async (mutation) => {
-            const done = await executeMutation(tx, principal, mutation);
+            const done = await executeMutation(tx, principal, mutation, undefined, {
+              batchId: batch.batchId,
+            });
             executed.push(done);
             return done;
           },
