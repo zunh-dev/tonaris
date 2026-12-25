@@ -293,19 +293,14 @@ function AlbumCard({
   const label = releaseLabel(album);
   const links = linksByAlbum.get(album.id);
   const services = ordered(links, useServiceOrder()).map((link) => link.service);
-  const shown =
-    services.length === 0
-      ? 0
-      : linksThatFit(
-          services,
-          yearWidth(album, true, type, measureText) +
-            (label
-              ? Math.min(width * 0.45, measureText(label.toUpperCase(), type.smallStrong) + 16)
-              : 0),
-          width,
-          type,
-          measureText,
-        );
+  const lead = yearWidth(album, services.length > 0, type, measureText);
+  const labelWidth = label
+    ? Math.min(width * 0.45, measureText(label.toUpperCase(), type.smallStrong) + 16)
+    : 0;
+  // Prioritize a direct service link over keeping a release label beside the year on narrow cards.
+  const withLabel = linksThatFit(services, lead + labelWidth, width, type, measureText);
+  const labelByArtist = !!label && services.length > 0 && withLabel === 0;
+  const shown = labelByArtist ? linksThatFit(services, lead, width, type, measureText) : withLabel;
   return (
     <div
       ref={cardRef}
@@ -358,18 +353,21 @@ function AlbumCard({
         lines={lines.title}
         className={cn("mt-1 font-medium", open ? "text-accent-solid" : "text-fg-primary")}
       />
-      <CardWords
-        slot="card-artist"
-        text={album.artistCredit}
-        lines={lines.artist}
-        className="text-small text-fg-secondary"
-      />
+      <span className="flex min-w-0">
+        <CardWords
+          slot="card-artist"
+          text={album.artistCredit}
+          lines={lines.artist}
+          className="min-w-0 text-small text-fg-secondary"
+        />
+        {labelByArtist && <ReleaseLabel label={label} />}
+      </span>
       {/* Right after the artist, the year, then the links that fit whole (TON-284). */}
       <span data-slot="card-foot" className="flex min-w-0 text-small text-fg-tertiary">
         <span className="shrink-0">
           <ChronologyYear album={album} />
         </span>
-        <ReleaseLabel label={label} />
+        {!labelByArtist && <ReleaseLabel label={label} />}
         <ReleaseLabelText label={label} />
         {services.length > 0 && (
           <>
@@ -393,7 +391,7 @@ function AlbumCard({
           onSelect={onSelect}
           variant="card"
           className={cn(
-            // The top-right corner: the top-left holds the release label (TON-234).
+            // Keep the checkbox clear of the caption.
             "absolute top-2 right-2",
             // Only on the card's hover or focus until albums are selected (TON-232).
             !anySelected &&

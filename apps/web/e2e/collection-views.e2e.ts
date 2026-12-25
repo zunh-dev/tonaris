@@ -77,6 +77,7 @@ test("a list's albums show as rows in chronological order, or as cards kept per 
   await page.getByRole("button", { name: "Gatefold", exact: true }).click();
   const gate = page.getByRole("region", { name: "Gatefold" });
   await expect(gate.getByRole("heading", { name: epicus.title })).toBeVisible();
+  expect(await violations(page, ".gatefold")).toEqual([]);
   await gate.getByRole("button", { name: "Next album" }).click();
   await expect(gate.getByRole("heading", { name: "Nightfall" })).toBeVisible();
   await page.keyboard.press("End");

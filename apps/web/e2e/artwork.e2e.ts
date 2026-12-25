@@ -46,6 +46,40 @@ test("artwork shows through the image proxy, and a failed one keeps the tile", a
   expect(requested.filter((url) => url.includes("images.example"))).toEqual([]);
 });
 
+test("a personal header keeps its crop across reloads and ignores album selection", async ({
+  page,
+}) => {
+  await signIn(page, accounts.headerCover);
+  await live(page);
+  const grunge = await created(page, "Grunge");
+  await added(
+    page,
+    [
+      album("Bleach", { artworkUrl: "https://images.example/bleach.png" }),
+      album("In Utero", { artworkUrl: "https://images.example/in-utero.png" }),
+    ],
+    grunge.id,
+  );
+  await page.goto(`/l/${grunge.id}`);
+  await live(page);
+  await page.getByRole("radio", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Edit header" }).click();
+  await page.getByRole("button", { name: "Header from In Utero" }).click();
+  await page.getByRole("slider", { name: "Vertical position" }).press("Home");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  const header = page.locator(".panorama-art");
+  const source = await rowOf(page, "Grunge", "In Utero").locator("img").getAttribute("src");
+  if (!source) throw new Error("Missing artwork URL");
+  await expect(header).toHaveAttribute("src", source);
+  await saved(page);
+  await page.reload();
+  await live(page);
+  await rowOf(page, "Grunge", "Bleach").getByRole("gridcell").first().click();
+  await expect(inspector(page)).toContainText("Bleach");
+  await expect(header).toHaveCSS("object-position", "50% 0%");
+  await expect(header).toHaveAttribute("src", source);
+});
+
 test("artwork a row has shown shows in the inspector at once, without fading in", async ({
   page,
 }) => {

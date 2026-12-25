@@ -68,7 +68,12 @@ describe("a view's presentation (FR-11.7)", () => {
     expect(presentationOf("albums", undefined, defaults).gatefold).toBe(true);
     expect(presentationOf("albums", view({ layout: "grid" }), defaults).gatefold).toBeFalsy();
     expect(presentationOf("containers", undefined, defaults).gatefold).toBeFalsy();
-    const single = presentationOf("albums", view({ gatefold: true }), appViewDefaults);
+    const single = presentationOf(
+      "albums",
+      view({ layout: "grid", gatefold: true }),
+      appViewDefaults,
+    );
+    expect(single).toMatchObject({ layout: "grid", gatefold: true });
     expect(defaultsFrom("albums", single).gatefold).toBe(true);
   });
 
@@ -85,17 +90,4 @@ describe("a view's presentation (FR-11.7)", () => {
       defaultsFrom("containers", presentationOf("containers", undefined, appViewDefaults)),
     ).toEqual({ folderSortMode: "manual", folderSortDir: "asc", folderLayout: "grid" });
   });
-});
-test("Gatefold follows an album preference, falls back for older clients and never takes over folders", () => {
-  const defaults = { ...appViewDefaults, gatefold: true };
-  expect(presentationOf("albums", undefined, defaults).gatefold).toBe(true);
-  expect(presentationOf("containers", undefined, defaults).gatefold).toBeUndefined();
-  expect(presentationOf("albums", view({ layout: "grid" }), defaults).gatefold).toBeUndefined();
-  const explicit = presentationOf(
-    "albums",
-    view({ layout: "grid", gatefold: true }),
-    appViewDefaults,
-  );
-  expect(explicit).toMatchObject({ layout: "grid", gatefold: true });
-  expect(defaultsFrom("albums", explicit).gatefold).toBe(true);
 });

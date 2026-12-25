@@ -151,7 +151,14 @@ export function Gatefold({
     >
       {src && (
         <div className="spotlight-light" aria-hidden>
-          <img key={src} src={src} alt="" />
+          <img
+            key={src}
+            src={src}
+            alt=""
+            onError={(event) => {
+              event.currentTarget.hidden = true;
+            }}
+          />
         </div>
       )}
       <div className="gatefold-tools">
@@ -336,7 +343,6 @@ export function Gatefold({
             <button
               type="button"
               key={a.id}
-              aria-label={`${start + i + 1}. ${a.title}, ${a.artistCredit}`}
               title={`${a.title} · ${a.originalYear ?? a.artistCredit}`}
               aria-current={a.id === album.id}
               data-marked={selection?.has(a.id)}
@@ -371,10 +377,17 @@ export function Gatefold({
                 go(start + i);
               }}
             >
+              <span className="sr-only">
+                {[`${start + i + 1}. ${a.title}`, a.artistCredit, a.originalYear]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
               <span className="sleeve-art">
                 <Artwork title={a.title} src={artworkSrc(a)} className="sleeve" />
               </span>
-              <span className="sleeve-date">{a.originalYear}</span>
+              <span aria-hidden className="sleeve-date">
+                {a.originalYear}
+              </span>
             </button>
           ))}
         </div>

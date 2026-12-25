@@ -495,7 +495,7 @@ test("a list's cards label a live album, open a link by tap, and leave no hover 
   await page.keyboard.press("Escape");
   await expect(options).toHaveCount(0);
 
-  // The live album's cover says so; the studio album's says nothing; nothing is wider than the screen (TON-167).
+  // Even a narrow card keeps the release label and a direct service link.
   const cards = page.getByRole("grid", { name: "Doom" });
   const card = cards.getByRole("gridcell", { name: /^Live at Roadburn/ });
   await expect(card.locator('[data-slot="release-label"]')).toHaveText("Live");
@@ -508,10 +508,9 @@ test("a list's cards label a live album, open a link by tap, and leave no hover 
   // A tap on the link opens Spotify rather than the album's sheet, and leaves no raised surface: a phone's pointer
   // doesn't hover, so the card's hover never applies.
   expect(await page.evaluate(() => matchMedia("(hover: hover)").matches)).toBe(false);
-  const [opened] = await Promise.all([
-    page.waitForEvent("popup"),
-    card.getByRole("link", { name: "Open 'Live at Roadburn' in Spotify" }).tap(),
-  ]);
+  const service = card.getByRole("link", { name: "Open 'Live at Roadburn' in Spotify" });
+  await expect(service).toBeVisible();
+  const [opened] = await Promise.all([page.waitForEvent("popup"), service.tap()]);
   await expect(opened).toHaveURL(spotify);
   await opened.close();
   await expect(page.getByRole("complementary", { name: "Album" })).toHaveCount(0);
