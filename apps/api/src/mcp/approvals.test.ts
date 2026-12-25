@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Client } from "@modelcontextprotocol/client";
 import { z } from "zod";
 
-import { albums, approvals, containers, trashUnits } from "@tonaris/db";
-import { uuidv7 } from "@tonaris/domain";
+import { albums, approvals, containers, trashUnits, proposals, oauthConsents } from "@tonaris/db";
+import { proposalSchema, uuidv7 } from "@tonaris/domain";
 
 import { fixtureCapture, fixtureLinks } from "../capture-fixtures";
 import { createTestApp } from "../testing";
@@ -553,5 +553,100 @@ describe("confirming a match (FR-02.9, FR-02.10)", () => {
     );
     expect(done.items[0]?.outcome.status).toBe("confirmed");
     expect((await t.db.select({ id: albums.id }).from(albums)).length).toBe(before.length + 1);
+  });
+});
+
+async function draft() {
+  const setup = await manageSetup();
+  const { mcp, first, second } = setup;
+  const changes = [
+    {
+      edit: {
+        name: "album.update",
+        args: { id: first, title: "Edited" },
+        base: { title: "Homogenic" },
+      },
+    },
+    {
+      edit: {
+        name: "album.describe",
+        args: { id: first, description: "Revisit" },
+        base: { description: null },
+      },
+      after: [1],
+    },
+    {
+      edit: {
+        name: "album.describe",
+        args: { id: second, description: "Leave this out" },
+        base: { description: null },
+      },
+    },
+  ];
+  const args = { changes, idempotencyKey: "my-draft" };
+  const { content } = await call(mcp, "propose_changes", args);
+  const { id, url } = z.object({ id: z.uuid(), url: z.string() }).parse(content);
+  expect(url).toEndWith("/proposals/" + id);
+  const path = "/v1/proposals/" + id;
+  const decision = (json: unknown, cookie = setup.cookie) =>
+    t.call(path + "/decision", { headers: { cookie }, json });
+  return { ...setup, id, path, args, decision };
+}
+describe("reviewable MCP changes (FR-10.10)", () => {
+  test("a draft makes no edit, checks dependencies, and a repeated decision returns the first results", async () => {
+    const { mcp, id, path, args, cookie, decision } = await draft();
+    const again = await call(mcp, "propose_changes", args);
+    expect(again.content).toMatchObject({ id });
+    expect(
+      (await call(mcp, "propose_changes", { ...args, changes: args.changes.slice(0, 1) })).isError,
+    ).toBe(true);
+    const response = await t.call(path, { headers: { cookie } });
+    const draftView = proposalSchema.parse(await response.json());
+    expect(draftView.state).toBe("pending");
+    expect(draftView.items[0]?.target).toContain("Homogenic");
+    expect((await decision({ decision: "apply", selected: [2] })).status).toBe(422);
+    expect((await t.db.select().from(albums)).some((a) => a.title === "Edited")).toBe(false);
+    const apply = () => decision({ decision: "apply", selected: [1, 2] });
+    const [one, two] = await Promise.all([apply(), apply()]);
+    const finished = proposalSchema.parse(await one.json());
+    expect(await two.json()).toEqual(finished);
+    expect(finished.items.map((row) => row.outcome)).toEqual(["Saved", "Saved", "Left out"]);
+    const saved = await t.db.select().from(albums);
+    expect(saved.find((a) => a.title === "Edited")?.description).toBe("Revisit");
+    expect(saved.find((a) => a.title === "Vespertine")?.description).toBeNull();
+  });
+  test("conflicts skip dependent edits", async () => {
+    const { cookie, first, decision } = await draft();
+    await send(cookie, "album.update", { id: first, title: "Mine" }, { title: "Homogenic" });
+    const result = proposalSchema.parse(
+      await (await decision({ decision: "apply", selected: [1, 2] })).json(),
+    );
+    expect(result.items[0]?.outcome).toContain("Conflict");
+    expect(result.items[1]?.outcome).toContain("Skipped");
+  });
+  test("another account, discard, expiry and revocation prevent writes", async () => {
+    const { decision, clientId } = await draft();
+    const { cookie } = await connect("bob@example.com", clientId, "manage");
+    const apply = { decision: "apply", selected: [1] };
+    expect((await decision(apply, cookie)).status).toBe(404);
+    expect(await (await decision({ decision: "discard" })).json()).toMatchObject({
+      state: "discarded",
+    });
+    expect(await (await decision(apply)).json()).toMatchObject({ state: "discarded" });
+    await t.db.update(proposals).set({ expiresAt: new Date(0) });
+    expect((await decision(apply)).status).toBe(404);
+    await t.db.delete(oauthConsents);
+    expect(await t.db.select().from(proposals)).toHaveLength(0);
+  });
+  test("gated and app-only actions cannot enter a draft", async () => {
+    const { first, mcp } = await manageSetup();
+    for (const name of ["album.delete", "share.setLink"]) {
+      // oxlint-disable-next-line no-await-in-loop
+      const answer = await call(mcp, "propose_changes", {
+        changes: [{ edit: { name, args: { id: first } } }],
+      });
+      expect(answer.isError).toBe(true);
+    }
+    expect(await t.db.select().from(proposals)).toHaveLength(0);
   });
 });

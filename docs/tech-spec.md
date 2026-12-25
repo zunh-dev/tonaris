@@ -1432,6 +1432,8 @@ There are deliberately **no** tools for sharing management, Trash purge, export,
 - **`search`** gives the app's groups (folders, lists and albums, then `shared`), each with `total`.
 - **`get_operation {idempotencyKey}`** answers the account's stored outcome, `pending` while a capture runs, and `not_found` for a key never received.
 
+**TS-63a Proposals (FR-10.10).** `propose_changes` stores a bounded plan for the Manage collection grant. The tool returns a web link and accepts an idempotency key. Only the signed-in owner can read or decide through `GET /v1/proposals/{id}` and `POST /v1/proposals/{id}/decision`. Use the original bases and mutation IDs. Lock the grant and decision, recheck scope and ownership, and run selected commands with the MCP principal in one transaction. Announce committed changes. Disallow gated and app-only commands at creation and execution. Remove drafts on revocation and prune them daily after 24 hours. The key stays reserved for the normal retry period.
+
 **TS-64 Verifiable approvals (Decided mechanism; verified in all three clients in TON-23; FR-10.6).**
 
 1. The agent calls a gated tool. The server computes the exact scope (targets, affected albums including Trash, sharing effects, recoverability), stores an `approvals` row (`pending`, expiring in 30 min) with `scope_hash = sha256(canonical(scope))`, and returns `needs_approval` with `{approvalId, url: https://tonaris.app/approvals/{id}, summary, expiresAt}`. The summary text is meant for the agent to relay to the user.

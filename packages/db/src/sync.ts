@@ -61,6 +61,7 @@ import {
   albumServiceLinks,
   albums,
   changeLog,
+  proposals,
   mcpOperations,
   containers,
   memberships,
@@ -789,6 +790,7 @@ export async function pruneSyncHistory(db: Executor, now: Date = new Date()): Pr
   // Approvals answer within 30 minutes, and their rows go a retention period after (TS-64).
   await db.delete(approvals).where(lt(approvals.expiresAt, before));
   // An agent's key replays only while its mutations are kept (TS-22).
+  await db.delete(proposals).where(lt(proposals.expiresAt, now));
   await db.delete(mcpOperations).where(lt(mcpOperations.createdAt, before));
 }
 

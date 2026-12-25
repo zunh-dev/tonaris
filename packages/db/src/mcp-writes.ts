@@ -29,7 +29,7 @@ export type OperationClaim = { status: "new" | "again"; batchId: string } | { st
 
 /** Claims `key` for `batchId` and its `items`, unless the connection already used it (TS-22). */
 export async function claimOperation(
-  db: Database,
+  db: Executor,
   {
     grantId,
     key,

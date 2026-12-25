@@ -11,6 +11,7 @@ import type { McpPrincipal } from "@tonaris/domain";
 
 import { registerGatedTools } from "./gated-tools";
 import { withRateLimits, type McpLimiter } from "./limits";
+import { registerProposalTool } from "./proposals";
 import { registerReadTools } from "./read-tools";
 import { registerWriteTools } from "./write-tools";
 import type { McpWriter } from "./writes";
@@ -31,7 +32,7 @@ export function createMcpServer({ db, principal, limiter, writer, webOrigin }: M
     { name: "tonaris", title: "Tonaris", version: "0.1.0" },
     {
       instructions:
-        "Tonaris is the user's music collection: albums in lists, lists in folders, Unsorted for albums in no list, and Trash. Start with get_overview. Folders and lists others share with the user are in list_shared_with_me; where its role is edit, the write tools change it as the user can in the app, inside that share only: its custom fields, sharing and Trash stay its owner's.",
+        "Tonaris is the user's music collection: albums in lists, lists in folders, Unsorted for albums in no list, and Trash. Start with get_overview. Folders and lists others share with the user are in list_shared_with_me; where its role is edit, the write tools change it as the user can in the app, inside that share only: its custom fields, sharing and Trash stay its owner's. When asked for a draft or review, use propose_changes and give the user the review link. Wait for their decision.",
     },
   );
   // Every tool takes a call from the connection's budget first (TS-66).
@@ -42,6 +43,7 @@ export function createMcpServer({ db, principal, limiter, writer, webOrigin }: M
   // Write tools: offered to Manage collection connections only (TS-62); every command checks the mode again.
   if (principal.mode !== "manage") return unlimited;
   registerWriteTools(server, { db, principal, writer });
+  registerProposalTool(server, { db, principal, webOrigin });
   registerGatedTools(server, { db, principal, writer, webOrigin });
   return unlimited;
 }

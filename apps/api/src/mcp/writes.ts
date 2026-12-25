@@ -80,7 +80,7 @@ export type Writer = (
 ) => Promise<WriteResult>;
 
 /** The request a key stands for: the tool and its arguments, without the key. */
-function requestHash(tool: string, args: Record<string, unknown>): string {
+export function requestHash(tool: string, args: Record<string, unknown>): string {
   const { idempotencyKey: _, ...rest } = args;
   return createHash("sha256")
     .update(`${tool}\n${canonicalJson(rest)}`)

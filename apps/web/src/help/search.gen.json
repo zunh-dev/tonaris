@@ -2332,6 +2332,17 @@
   "text": "When you connect, you choose one of two modes: Mode What the agent can do Read-only Read and search your collection, Trash, custom fields and what others share with you. It can't change anything. Manage collection Also add, edit, move and organize: make folders and lists, add albums from links, fix details, set fields, colors and icons, and get things back from Trash. Read-only is chosen for you unless you pick the other. To change the mode later, remove the connection and connect again."
  },
  {
+  "id": "agents/what-agents-do#review-a-proposal",
+  "slug": "agents/what-agents-do",
+  "page": "What an AI agent can do for you",
+  "section": "AI agents",
+  "heading": "Review a proposal",
+  "anchor": "review-a-proposal",
+  "keywords": "",
+  "keys": "",
+  "text": "Ask a Manage collection agent to “Use propose_changes to draft corrections to these album titles and give me the review link.” Direct requests can still change your collection immediately. Open the link within 24 hours and sign in. You can review edits to your own album details, descriptions, folder and list names, colors, icons and list membership. People with access can see what you save. Check the edits you want, including any earlier edits they require. Choose Apply selected to see each result. A conflict means the saved value changed. Ask the agent to read the latest value before proposing it again. Discard proposal leaves everything as it was."
+ },
+ {
   "id": "agents/what-agents-do#what-always-waits-for-you",
   "slug": "agents/what-agents-do",
   "page": "What an AI agent can do for you",
