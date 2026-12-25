@@ -83,7 +83,7 @@ test("a personal header keeps its crop across reloads and ignores album selectio
   const first = rowOf(page, "Grunge", "Bleach");
   const top = async () => (await first.boundingBox())?.y;
   // At the smaller width the captions collapse as the panel opens. The toolbar must not wrap.
-  for (const width of [1728, 1100]) {
+  const checkPanel = async (width: number) => {
     await page.setViewportSize({ width, height: 980 });
     const before = await top();
     await first.getByRole("gridcell").first().click();
@@ -95,7 +95,9 @@ test("a personal header keeps its crop across reloads and ignores album selectio
     await page.keyboard.press("Escape");
     await expect(inspector(page)).toHaveCount(0);
     expect(await top()).toBe(before);
-  }
+  };
+  await checkPanel(1728);
+  await checkPanel(1100);
   await page.getByRole("button", { name: "Gatefold", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   const zoom = page.getByRole("button", { name: "Enlarge artwork" });
