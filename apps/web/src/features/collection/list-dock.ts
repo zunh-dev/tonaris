@@ -1,16 +1,14 @@
 import { createContext, useContext, useMemo, useState } from "react";
 
-import { useMode } from "./collection-mode";
 import { useViewContainerId } from "./collection-ui";
 import { listOrder } from "./container-covers";
 import { useCollectionData } from "./data";
 
 /** The wide list and its inspector share one order and one pending jump. */
 export function useListWorkspace(wide: boolean) {
-  const { editing } = useMode();
   const id = useViewContainerId();
   const data = useCollectionData();
-  const container = wide && editing && id ? data.tree.byId.get(id) : undefined;
+  const container = wide && id ? data.tree.byId.get(id) : undefined;
   const list = container?.kind === "list" ? container : undefined;
   const albums = useMemo(() => (list ? listOrder(list.id, data) : []), [list, data]);
   const [target, setTarget] = useState<{ listId: string; albumId: string; focus: boolean }>();

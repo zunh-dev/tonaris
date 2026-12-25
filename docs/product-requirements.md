@@ -399,11 +399,11 @@ Field names and option labels cannot be blank. User-configurable rules (ranges, 
 
 **FR-04.1 Modes.** In the desktop app, users switch between a viewing mode (browsing and opening albums without editing clutter) and an editing mode. Mobile web offers browsing only.
 
-**FR-04.3 Gatefold.** Lists and Unsorted offer Gatefold alongside Grid and Rows. It shows one album with its service links and a selector in the current order. On a computer, the person can choose a list or folder cover, adjust its crop, or use only its color. This personal choice follows the account. Switching albums keeps the header and panel palette stable. Gatefold gives the active cover its own light while the header is out of sight. Keyboard and touch navigation work on long lists. The same permissions and personal presentation rules apply (FR-04.2, FR-05.2, FR-11.7–FR-11.9). Folders and the root keep their two layouts.
+**FR-04.3 Gatefold.** Lists and Unsorted offer Gatefold alongside Grid and Rows. It shows one album with its service links and a selector in the current order. On a computer, the person can choose a list or folder cover, adjust its crop, or use only its color. This personal choice follows the account. Switching albums keeps the header and panel palette stable. Gatefold gives the active cover its own light while the header is out of sight. Moving the pointer over the cover leaves its shape and position unchanged. Keyboard and touch navigation work on long lists. The same permissions and personal presentation rules apply (FR-04.2, FR-05.2, FR-11.7–FR-11.9). Folders and the root keep their two layouts.
 
 **FR-04.2 Mode safety.** The active mode is always clear, and a mode never grants write access: that comes only from owning the content or editing a share (FR-07.18). Leaving editing mode protects unsaved changes or clearly reports them. The controls and whether the mode persists are defined in the design spec.
 
-**FR-04.4 List panel.** In Edit mode on screens at least 1100 px wide, an editable list keeps a resizable right column. Opening and closing an album or description leaves the main view in place. The list shows its name, description, personal header controls and missing details before its statistics. People can review albums without artwork or a service link, jump by decade and reopen the last album. Count all albums and those marked Live. Use each album's chronological sort year for the range and chart. A recording year or a release year alone is sufficient. The existing editing and sharing rules apply.
+**FR-04.4 List panel.** On screens at least 1100 px wide, an editable list keeps a resizable right column in both View and Edit. Opening and closing an album or description leaves the main view in place. In both modes people can see the list name and statistics, jump by decade and reopen the last album. Edit adds name and description fields, personal header controls and a review of albums without artwork or a service link above the statistics. Count all albums and those marked Live. Use each album's chronological sort year for the range and chart. A recording year or a release year alone is sufficient. The existing editing and sharing rules apply.
 
 ### FR-05 — Sorting, grouping, and manual order
 
@@ -1150,6 +1150,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#645).** Kept albums in place when browsing wide lists and removed the Gatefold cover tilt (FR-04.3, FR-04.4).
 
 **25 December 2026 (#643).** Added Rock and Metal to the public demo and gave each sample album its own genre-inspired artwork (FR-16.6).
 

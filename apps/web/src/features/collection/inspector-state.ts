@@ -47,9 +47,8 @@ const doubleClickMs = 300;
  * and Enter, through the grid's `onActivate`. While the inspector is open, focus moving to another album shows that
  * one instead, in place. The focused album is also what L adds to a list.
  *
- * Opening the inspector narrows the view, so where a double-click edits the cell (DS-45), rows in Editing mode, a click
- * waits it out before opening: the cell mustn't move between its two clicks. Cards have nothing to double-click, so
- * they open at once in either mode (TON-159).
+ * In Editing mode, a click on a row waits for a possible double-click edit (DS-45) before opening the inspector.
+ * Cards open at once in either mode (TON-159).
  */
 export function useAlbumOpening(
   albumAt: (cell: Cell) => string | undefined,

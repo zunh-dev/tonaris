@@ -23,9 +23,13 @@ test("a wide list keeps its place through review, decade jumps and album edits",
   await page.goto(`/l/${list.id}`);
   await live(page);
   const panel = page.getByRole("complementary", { name: "List", exact: true });
-  await expect(panel).toHaveCount(0);
-  await page.getByRole("radio", { name: "Edit", exact: true }).click();
+  const view = page.getByRole("radio", { name: "View", exact: true });
+  const edit = page.getByRole("radio", { name: "Edit", exact: true });
   await expect(panel).toBeVisible();
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "List actions" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Review" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Share", exact: true })).toBeVisible();
   await expect(
     panel.getByRole("button", { name: /36 Albums.*1 Live.*1987–1995 Years/ }),
   ).toBeVisible();
@@ -33,6 +37,48 @@ test("a wide list keeps its place through review, decade jumps and album edits",
   const decade = panel.getByRole("button", { name: /1 album.*1990s/ });
   await expect(decade).toBeVisible();
   expect(await violations(page, 'aside[aria-label="List"]')).toEqual([]);
+  const grid = page.getByRole("grid", { name: "Origin" });
+  const item = grid.getByText("On stage", { exact: true });
+  await page.getByRole("button", { name: "Rows", exact: true }).click();
+  await decade.click();
+  await expect(item).toBeInViewport();
+  const row = await item.boundingBox();
+  await item.click();
+  await expect(page.getByRole("complementary", { name: "Album", exact: true })).toBeVisible();
+  await expect.poll(() => item.boundingBox()).toEqual(row);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
+  await expect.poll(() => item.boundingBox()).toEqual(row);
+
+  await page.getByRole("button", { name: "Gatefold", exact: true }).click();
+  const cover = page.locator(".spotlight-art");
+  await expect(cover).toBeVisible();
+  await cover.hover({ position: { x: 8, y: 8 } });
+  await cover.evaluate(async (node) => {
+    await Promise.all(node.getAnimations().map((effect) => effect.finished));
+  });
+  await expect(cover).toHaveCSS("transform", "none");
+  const coverBox = await cover.boundingBox();
+  await cover.click();
+  const albumPanel = page.getByRole("complementary", { name: "Album", exact: true });
+  await expect(albumPanel).toBeVisible();
+  await expect(albumPanel.getByRole("button", { name: "Use as list header" })).toHaveCount(0);
+  await expect.poll(() => cover.boundingBox()).toEqual(coverBox);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeVisible();
+  await expect.poll(() => cover.boundingBox()).toEqual(coverBox);
+  await page.getByRole("button", { name: "Rows", exact: true }).click();
+
+  const width = await panel.boundingBox();
+  await edit.click();
+  await expect(panel.getByRole("textbox", { name: "Name", exact: true })).toBeVisible();
+  await expect.poll(() => panel.boundingBox()).toEqual(width);
+  await panel.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("complementary", { name: "Review" })).toBeVisible();
+  await view.click();
+  await expect(decade).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Review" })).toHaveCount(0);
+  await edit.click();
   await panel.getByRole("button", { name: "Artwork 1", exact: true }).click();
   const review = page.getByRole("complementary", { name: "Review" });
   const artwork = review.getByRole("textbox", { name: "Artwork URL" });
@@ -48,15 +94,12 @@ test("a wide list keeps its place through review, decade jumps and album edits",
   await review.getByRole("button", { name: "List", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Link 35" })).toBeVisible();
   await saved(page);
-  const grid = page.getByRole("grid", { name: "Origin" });
-  const item = grid.getByText("On stage", { exact: true });
   const checkLayout = async (layout: "Grid" | "Rows") => {
     await page.getByRole("button", { name: layout, exact: true }).click();
     await decade.click();
     await expect(item).toBeInViewport();
     const box = await item.boundingBox();
     await item.click();
-    const albumPanel = page.getByRole("complementary", { name: "Album", exact: true });
     await expect(albumPanel).toBeVisible();
     await expect.poll(() => item.boundingBox()).toEqual(box);
     await albumPanel.getByRole("button", { name: "Close album" }).click();
@@ -108,4 +151,9 @@ test("a wide list keeps its place through review, decade jumps and album edits",
   );
   await page.setViewportSize({ width: 1099, height: 900 });
   await expect(panel).toHaveCount(0);
+  await view.click();
+  await expect(panel).toHaveCount(0);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
 });

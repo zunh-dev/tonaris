@@ -33,6 +33,7 @@ import { Textarea } from "@tonaris/ui/components/textarea";
 import { ArtworkUrlEditor } from "./album-details";
 import { Artwork, artworkSrc } from "./artwork";
 import { useCollectionDialogs } from "./collection-dialogs";
+import { useMode } from "./collection-mode";
 import { useCollectionData } from "./data";
 import { useDeleteContainer } from "./delete-containers";
 import { useDescriptionPanel } from "./description-panel";
@@ -44,8 +45,21 @@ import type { ListWorkspace } from "./list-dock";
 import { ListHeader } from "./list-header";
 import { ListStats } from "./list-stats";
 import { gapLabels, gaps, listSummary, type Gap } from "./list-summary";
+import { usePanorama } from "./panorama";
 import { sharingRefusal, useCollectionPlace, useIsShareTop } from "./place";
 import { siblingsOf } from "./tree";
+
+function ListTitle({ list }: { list: Container }) {
+  const { src, choice } = usePanorama(list.id);
+  return (
+    <div className="flex items-center gap-3">
+      {src && !choice?.headerQuiet && (
+        <Artwork title={list.name} src={src} className="size-14 shrink-0" raised />
+      )}
+      <h2 className="min-w-0 text-title font-medium wrap-anywhere">{list.name}</h2>
+    </div>
+  );
+}
 
 function ListFields({
   list,
@@ -266,7 +280,10 @@ export function ListPanel({
   const isShareTop = useIsShareTop();
   const remove = useDeleteContainer();
   const offline = useConnection() === "offline";
+  const { editing } = useMode();
   const [gap, setGap] = useState<Gap>();
+  // Review contains editors. Return to the summary when leaving Edit.
+  if (!editing && gap) setGap(undefined);
   const nameRef = useRef<HTMLInputElement>(null);
   const renaming = useRef(false);
   const [lastId, setLastId] = useState<string>();
@@ -297,40 +314,42 @@ export function ListPanel({
           Share
         </Button>
       )}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button variant="ghost" size="icon" aria-label="List actions" disabled={offline} />
-          }
-        >
-          <Ellipsis aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          className="w-44"
-          finalFocus={() => {
-            if (!renaming.current) return true;
-            renaming.current = false;
-            nameRef.current?.select();
-            return nameRef.current ?? true;
-          }}
-        >
-          <DropdownMenuItem
-            onClick={() => {
-              renaming.current = true;
+      {editing && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="ghost" size="icon" aria-label="List actions" disabled={offline} />
+            }
+          >
+            <Ellipsis aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="w-44"
+            finalFocus={() => {
+              if (!renaming.current) return true;
+              renaming.current = false;
+              nameRef.current?.select();
+              return nameRef.current ?? true;
             }}
           >
-            <Pencil aria-hidden />
-            Rename
-          </DropdownMenuItem>
-          {!isShareTop(list.id) && (
-            <DropdownMenuItem className="text-status-danger" onClick={() => remove(list.id)}>
-              <Trash2 aria-hidden />
-              Delete list
+            <DropdownMenuItem
+              onClick={() => {
+                renaming.current = true;
+              }}
+            >
+              <Pencil aria-hidden />
+              Rename
             </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {!isShareTop(list.id) && (
+              <DropdownMenuItem className="text-status-danger" onClick={() => remove(list.id)}>
+                <Trash2 aria-hidden />
+                Delete list
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </>
   );
   return (
@@ -367,9 +386,15 @@ export function ListPanel({
             </>
           ) : (
             <div className="flex min-h-full flex-col gap-3">
-              <ListFields list={list} offline={offline} nameRef={nameRef} />
-              <ListHeader dock={dock} />
-              {available.length > 0 && (
+              {editing ? (
+                <>
+                  <ListFields list={list} offline={offline} nameRef={nameRef} />
+                  <ListHeader dock={dock} />
+                </>
+              ) : (
+                <ListTitle list={list} />
+              )}
+              {editing && available.length > 0 && (
                 <section className="border-t border-subtle pt-2">
                   <div className="mb-1.5 flex items-center justify-between">
                     <h2 className="font-medium">Missing details</h2>

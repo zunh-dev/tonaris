@@ -393,17 +393,12 @@
 main > .gatefold .spotlight-art {
   width: min(calc(100cqw - 112px), max(190px, calc(100cqh - 330px)), 540px);
 }
-.spotlight-art:after {
-  position: absolute;
-  content: "";
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse at var(--glint, 40% 15%),
-    var(--border-artwork),
-    transparent 62%
-  );
-  border-radius: inherit;
+@media (hover: hover) {
+  .spotlight-art:hover {
+    box-shadow:
+      0 0 0 1px var(--fg-secondary),
+      0 18px 48px var(--shadow-color);
+  }
 }
 .spotlight-art [data-slot="artwork"] {
   border-radius: inherit;
@@ -742,8 +737,7 @@ main > .gatefold .spotlight-art {
 }
 @media (prefers-reduced-motion: no-preference) {
   .spotlight-art {
-    transform: var(--tilt, none);
-    transition: transform 240ms var(--ease-enter);
+    transition: box-shadow 140ms var(--ease-enter);
   }
   .sleeve-art {
     transition:

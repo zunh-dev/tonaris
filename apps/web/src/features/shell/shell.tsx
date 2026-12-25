@@ -1,4 +1,4 @@
-// The desktop shell (DS-30) reserves the inspector alongside a list while editing from 1100 px up.
+// The desktop shell (DS-30) reserves the inspector alongside a list in View and Edit from 1100 px up.
 // Elsewhere the inspector opens on demand, over the view below 1100 px. Its width stays on this device
 // (TON-124), 380 px by default and resizable from 320 to 560 px. Each pane is a named landmark (Q-02). The
 // sidebar is 240 px wide by default, resizable from 200 to 360 px and hideable with `[`, both kept on this device.
