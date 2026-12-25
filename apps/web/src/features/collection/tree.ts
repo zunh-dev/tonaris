@@ -46,7 +46,11 @@ export function buildTree(
   for (const container of containers) byId.set(container.id, container);
   for (const container of byId.values()) {
     if (container.parentId === null) roots.push(container);
-    else children.set(container.parentId, [...(children.get(container.parentId) ?? []), container]);
+    else {
+      const siblings = children.get(container.parentId);
+      if (siblings) siblings.push(container);
+      else children.set(container.parentId, [container]);
+    }
   }
   for (const [parentId, siblings] of children) children.set(parentId, order(siblings, parentId));
   return { roots: order(roots, null), children, byId, walks: treeOf([...byId.values()]) };

@@ -2,7 +2,13 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { maxContainerDepth, uuidv7, type Container, type SharedEntry } from "@tonaris/domain";
+import {
+  maxContainerDepth,
+  maxContainers,
+  uuidv7,
+  type Container,
+  type SharedEntry,
+} from "@tonaris/domain";
 
 import {
   ancestorsOf,
@@ -51,6 +57,17 @@ const byName = <T extends { name: string }>(siblings: T[]) =>
   siblings.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
 describe("the sidebar tree (DS-27)", () => {
+  test("a single wide folder preserves all children and their independent walk order", () => {
+    const parent = folder("Archive");
+    const lists = Array.from({ length: maxContainers - 1 }, (_, index) =>
+      list(String(index).padStart(5, "0"), parent.id),
+    );
+    const input = lists.toReversed();
+    const tree = buildTree([parent, ...input], byName);
+    expect(tree.children.get(parent.id)).toEqual(lists);
+    expect(tree.walks.children.get(parent.id)).toEqual(input.map((item) => item.id));
+  });
+
   test("siblings come in creation order, and only expanded folders show what they hold", () => {
     const tree = buildTree([later, deep, funeral, doom, metal]);
     expect(visibleRows(tree, new Set()).map(label)).toEqual([
