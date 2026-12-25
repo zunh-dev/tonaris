@@ -80,14 +80,14 @@ export function createShareEngine({
   let attempt = 0;
   let nap: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** The read going on, if any; `again` asks for one more after it, as a notice that came meanwhile does. */
-  let reading: Promise<void> | undefined;
+  /** One snapshot loop owns retries, even when the stream stays open. */
+  let reading: AbortSignal | undefined;
+  let open = false;
   let again = false;
   let gone = false;
   /** Stops following the share's stream. */
   let unfollow: (() => void) | undefined;
-  /** Whether a read has succeeded since the start: until then, the share isn't live. */
-  let firstRead = false;
+  let current = false;
 
   const setStatus = (next: ConnectionStatus) => {
     if (next === status) return;
@@ -121,6 +121,7 @@ export function createShareEngine({
     if (response.status === 404) throw new Unavailable();
     if (!response.ok) throw new Error(`the share answered ${response.status}`);
     const snapshot = sharedSnapshotSchema.parse(await response.json());
+    if (signal.aborted) return;
     const bootstrap = bootstrapOf(snapshot);
     for (const consumer of consumers) consumer.reset(bootstrap);
     advance(snapshot.seq);
@@ -128,34 +129,12 @@ export function createShareEngine({
     for (const listener of readListeners) listener(said);
   }
 
-  /** Reads the share, or, while a read goes on, asks for one more after it. */
-  function read(signal: AbortSignal): Promise<void> {
-    if (reading) {
-      again = true;
-      return reading;
-    }
-    reading = (async () => {
-      do {
-        again = false;
-        // oxlint-disable-next-line no-await-in-loop
-        await readOnce(signal);
-      } while (again && !signal.aborted);
-    })().finally(() => {
-      reading = undefined;
-    });
-    return reading;
-  }
-
-  /** Reads soon, once a burst of notices settles; only an ended access stops it, the stream retries the rest. */
+  /** Read after a burst. A notice during a read asks for one more pass. */
   function readSoon(): void {
     const signal = running?.signal;
     if (!signal) return;
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      read(signal).catch((error: unknown) => {
-        if (error instanceof Unavailable) endAccess();
-      });
-    }, debounceMs);
+    timer = setTimeout(() => void refresh(signal), debounceMs);
   }
 
   async function backOff(signal: AbortSignal): Promise<void> {
@@ -164,15 +143,13 @@ export function createShareEngine({
     nap = new AbortController();
     const done = AbortSignal.any([signal, nap.signal]);
     await new Promise<void>((resolve) => {
-      const wait = setTimeout(resolve, Math.random() * cap);
-      done.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(wait);
-          resolve();
-        },
-        { once: true },
-      );
+      const wait = setTimeout(finish, Math.random() * cap);
+      done.addEventListener("abort", finish, { once: true });
+      function finish() {
+        clearTimeout(wait);
+        done.removeEventListener("abort", finish);
+        resolve();
+      }
     });
     nap = undefined;
   }
@@ -186,22 +163,37 @@ export function createShareEngine({
     setStatus("signed_out");
   };
 
-  /** The first read, retried with growing pauses until it lands, the session ends or access does. */
-  async function readFirst(signal: AbortSignal): Promise<void> {
-    while (!signal.aborted) {
-      try {
+  async function refresh(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return;
+    if (reading === signal) {
+      again = true;
+      return;
+    }
+    reading = signal;
+    try {
+      while (!signal.aborted) {
+        again = false;
+        try {
+          // oxlint-disable-next-line no-await-in-loop
+          await readOnce(signal);
+          if (signal.aborted) return;
+          attempt = 0;
+          if (again) continue;
+          current = true;
+          if (open) setStatus("live");
+          return;
+        } catch (error) {
+          if (signal.aborted) return;
+          if (error instanceof SignedOut) return signedOut();
+          if (error instanceof Unavailable) return endAccess();
+          current = false;
+          setStatus("reconnecting");
+        }
         // oxlint-disable-next-line no-await-in-loop
-        await read(signal);
-        attempt = 0;
-        firstRead = true;
-        return;
-      } catch (error) {
-        if (signal.aborted) return;
-        if (error instanceof SignedOut) return signedOut();
-        if (error instanceof Unavailable) return endAccess();
+        if (!signal.aborted) await backOff(signal);
       }
-      // oxlint-disable-next-line no-await-in-loop
-      await backOff(signal);
+    } finally {
+      if (reading === signal) reading = undefined;
     }
   }
 
@@ -218,11 +210,7 @@ export function createShareEngine({
       setStatus("connecting");
       // It holds its stream itself, as a tab that leads does.
       for (const listener of leadListeners) listener();
-      let open = false;
-      const live = () => {
-        if (open && firstRead && !signal.aborted) setStatus("live");
-      };
-      void readFirst(signal).then(live);
+      void refresh(signal);
       unfollow = followStream(
         `${apiUrl}/v1/shared/${rootId}/stream`,
         {
@@ -233,8 +221,10 @@ export function createShareEngine({
             open = state === "open";
             if (state === "retrying") setStatus("reconnecting");
             // What changed while it was away is in a read.
-            if (missed) readSoon();
-            live();
+            if (missed) {
+              current = false;
+              readSoon();
+            } else if (open && current && !signal.aborted) setStatus("live");
           },
           onEnd: (refused) => (refused === 401 ? signedOut() : endAccess()),
         },
@@ -248,7 +238,8 @@ export function createShareEngine({
       unfollow = undefined;
       running?.abort();
       running = undefined;
-      firstRead = false;
+      current = false;
+      open = false;
       setStatus("stopped");
     },
 
