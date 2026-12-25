@@ -609,6 +609,8 @@ A single-owner serializer is deliberate. Per-account write volume is tiny, and s
 
 **TS-24 Client store (Decided; Q-01, FR-09.3).**
 
+- **Opening large collections (#655).** At 5,000 albums the web app can show up to 32 read-only rows from the requested owned view before it fills the live stores. It reads a validated snapshot from the account cache or the server, applies the saved sort, and gives the browser a paint. A preview is never a store, an outbox base or evidence that a record is missing. Only the full installation advances the cursor. The live event still determines freshness.
+
 - **Bootstrap.** `GET /v1/sync/bootstrap` returns the owned collection, preferences, positions, field definitions and the Shared with me list, all at `seq = N`. It carries albums, folders and lists, list entries, service links, fields and their values, Trash units, the person's view choices, manual order and account defaults, and `references`, each with its commands (TON-20, TON-26, TON-27, TON-35).
   - *Corrected in TON-224:* it carries no search index for shared roots. Shared content is searched on the server since TON-72 (TS-50).
   - *As built in TON-68:*

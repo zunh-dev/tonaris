@@ -12,6 +12,7 @@ import { currentAccount } from "@/features/account/session";
 import { CaptureProvider } from "@/features/capture/capture-context";
 import { CollectionUiProvider } from "@/features/collection/collection-ui";
 import { CollectionDataProvider } from "@/features/collection/data";
+import { OpeningView } from "@/features/collection/opening-view";
 import { TermsScreen } from "@/features/legal/terms-screen";
 import { OpenInProvider } from "@/features/open/open-in";
 import { ActiveCollectionProvider } from "@/features/sharing/editable-share";
@@ -67,7 +68,9 @@ function WorkspaceLayout() {
                   <OpenInProvider>
                     <RecoveryProvider>
                       <Shell account={account}>
-                        <Outlet />
+                        <OpeningView pathname={pathname}>
+                          <Outlet />
+                        </OpeningView>
                       </Shell>
                     </RecoveryProvider>
                   </OpenInProvider>

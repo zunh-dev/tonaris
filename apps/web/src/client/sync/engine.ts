@@ -69,6 +69,8 @@ export type SyncEngineOptions = {
    * (`nextPaint`). Tests leave it out.
    */
   paint?: () => Promise<void>;
+  /** Optional first paint, isolated from the authoritative collection (TS-24). */
+  preview?: (snapshot: Bootstrap) => (() => void) | undefined;
 };
 
 export type SyncEngine = ReturnType<typeof createSyncEngine>;
@@ -87,6 +89,7 @@ export function createSyncEngine({
   heartbeatMs = 3_000,
   leaderSilenceMs = 10_000,
   paint = () => Promise.resolve(),
+  preview,
 }: SyncEngineOptions) {
   const consumers = new Set<SyncConsumer>();
   const statusListeners = new Set<(status: ConnectionStatus) => void>();
@@ -207,6 +210,21 @@ export function createSyncEngine({
     setStatus(leaders);
   }
 
+  let firstLoad = true;
+  async function install(snapshot: Bootstrap, signal: AbortSignal) {
+    if (signal.aborted) return;
+    const close = firstLoad ? preview?.(snapshot) : undefined;
+    try {
+      if (close) await paint();
+      if (signal.aborted) return;
+      for (const consumer of consumers) consumer.reset(snapshot);
+      advance(snapshot.seq);
+      firstLoad = false;
+    } finally {
+      close?.();
+    }
+  }
+
   async function bootstrap(signal: AbortSignal): Promise<void> {
     const response = await fetch(`${apiUrl}/v1/sync/details/bootstrap`, { signal });
     if (response.status === 401) throw new SignedOut();
@@ -214,8 +232,8 @@ export function createSyncEngine({
     // Read as text, so the browser's copy keeps the bootstrap as sent, without writing it out again.
     const text = await response.text();
     const snapshot = bootstrapSchema.parse(JSON.parse(text));
-    for (const consumer of consumers) consumer.reset(snapshot);
-    advance(snapshot.seq);
+    await install(snapshot, signal);
+    if (signal.aborted) return;
     stored?.replace(snapshot.seq, text);
   }
 
@@ -229,8 +247,7 @@ export function createSyncEngine({
       const copy = await stored?.load();
       if (signal.aborted) return;
       if (copy) {
-        for (const consumer of consumers) consumer.reset(copy);
-        advance(copy.seq);
+        await install(copy, signal);
         return;
       }
     }
@@ -432,6 +449,7 @@ export function createSyncEngine({
       try {
         // oxlint-disable-next-line no-await-in-loop
         if (cursor === undefined) await load(signal);
+        if (signal.aborted) break;
         // oxlint-disable-next-line no-await-in-loop
         await stream(signal);
         // A reset bootstraps again at once. Any other end, such as a deploy's, waits a short random pause below, so

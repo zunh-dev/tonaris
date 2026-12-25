@@ -262,3 +262,89 @@ test("open, sort and edit a list in the production workspace", async ({ browser 
   await writeFile(path.join(folder, "workspace-" + snapshot.albums.length + ".json"), json + "\n");
   console.log(json);
 });
+
+test("opening a large list on a cold and repeat visit", async ({ browser }) => {
+  const signedIn = await browser.newPage();
+  await signIn(signedIn, "workload@tonaris.test");
+  const folder = path.join(import.meta.dirname, "..", "playwright", ".perf");
+  await mkdir(folder, { recursive: true });
+  const state = path.join(folder, "opening-session.json");
+  await signedIn.context().storageState({ path: state });
+  const response = await signedIn.request.get(
+    "http://localhost:" + verifyApiPort + "/v1/sync/details/bootstrap",
+  );
+  const snapshot = bootstrapSchema.parse(await response.json());
+  const { list } = pickList(snapshot);
+  await signedIn.context().close();
+  const page = await throttled(browser, profiles.desktop, state);
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const row = document.querySelector('[aria-label="Opening collection"] li');
+      if (
+        row &&
+        row.getBoundingClientRect().height > 0 &&
+        !performance.getEntriesByName("preview").length
+      ) {
+        performance.mark("preview");
+        requestAnimationFrame(() => {
+          if (row.isConnected) performance.mark("frame");
+        });
+      }
+      const ready = document.querySelector(
+        '[role="grid"] [role="gridcell"] span.text-fg-primary,[data-slot="card-title"],.spotlight h2',
+      );
+      if (ready && ready.getBoundingClientRect().height > 0) {
+        performance.mark("list");
+        observer.disconnect();
+      }
+    });
+    observer.observe(document, { subtree: true, childList: true });
+  });
+  let loads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().endsWith("/sync/details/bootstrap")) loads++;
+  });
+  async function visit() {
+    await page.goto("/l/" + list.id);
+    await live(page);
+    await page.waitForFunction(() => performance.getEntriesByName("list").length > 0);
+    const marks = await page.evaluate(() =>
+      Object.fromEntries(
+        ["preview", "frame", "list"].map((key) => [
+          key,
+          Math.round(performance.getEntriesByName(key)[0]?.startTime ?? -1),
+        ]),
+      ),
+    );
+    expect(marks.frame).toBeGreaterThan(0);
+    expect(marks.list).toBeGreaterThan(marks.frame ?? 0);
+    return marks;
+  }
+  try {
+    const cold = await visit();
+    console.log("cold", cold, "requests", loads);
+    await page.waitForFunction(async () => {
+      const name = (await indexedDB.databases()).find((d) =>
+        d.name?.startsWith("tonaris-sync:"),
+      )?.name;
+      if (!name) return false;
+      return new Promise<boolean>((resolve) => {
+        const open = indexedDB.open(name);
+        open.onsuccess = () => {
+          const db = open.result;
+          const read = db.transaction("copyMeta").objectStore("copyMeta").get("copy");
+          read.onsuccess = () => {
+            db.close();
+            resolve(Boolean(read.result));
+          };
+        };
+      });
+    });
+    const repeat = await visit();
+    console.log("repeat", repeat, "requests", loads);
+    expect(loads).toBe(1);
+    console.log(JSON.stringify({ albums: snapshot.albums.length, cold, repeat }));
+  } finally {
+    await page.context().close();
+  }
+});

@@ -145,3 +145,14 @@ Repeating the production workspace run at 50,000 albums on the same 500-album li
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Desktop | 66 | 33 | 44 | 20 | 22 | 50 |
 | Mobile | 81 | 51 | 77 | 81 | 43 | 283 |
+
+## Opening a saved view (#655)
+
+One Chromium desktop trace with 50,000 albums measured navigation to the first animation frame with list rows, then to the full list in the DOM. These are individual timings in milliseconds. Use `bun run --cwd apps/web test:verify workspace.verify.ts -g 'opening a large list'` on the isolated workload.
+
+| Visit | Read-only rows | Interactive list |
+| --- | ---: | ---: |
+| Cold | 2,371 | 2,828 |
+| Repeat | 413 | 847 |
+
+The cold visit still downloads and parses the full snapshot. The repeat visit made zero bootstrap requests. The trace waits for IndexedDB to commit between visits and checks that the preview appears before the full list.

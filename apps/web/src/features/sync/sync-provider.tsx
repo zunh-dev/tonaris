@@ -18,6 +18,8 @@ import { indexedDbStoredCopy } from "@/client/sync/stored-copy";
 import { browserTabs } from "@/client/sync/tabs";
 import { apiUrl, testHooks } from "@/config";
 import { forgetAccount } from "@/features/account/session";
+import { openingFrom, type Opening } from "@/features/collection/opening";
+import { OpeningContext } from "@/features/collection/opening-view";
 import { useRouter } from "@tanstack/react-router";
 import {
   createContext,
@@ -29,6 +31,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 
 import type { Account } from "@tonaris/domain";
 
@@ -51,6 +54,7 @@ const ScreenSyncContext = createContext<Sync | undefined>(undefined);
 export function SyncProvider({ account, children }: { account: Account; children: ReactNode }) {
   const router = useRouter();
   const [sync, setSync] = useState<Sync>();
+  const [preview, setPreview] = useState<{ accountId: string; view: Opening }>();
 
   useEffect(() => {
     const created = createSyncClient({
@@ -62,6 +66,19 @@ export function SyncProvider({ account, children }: { account: Account; children
       tabs: browserTabs(account.id),
       // The catch-up notice is on screen before the changes saved meanwhile are applied (TON-337).
       paint: nextPaint,
+      preview(snapshot) {
+        if (
+          snapshot.albums.length < 5000 ||
+          document.hidden ||
+          router.state.location.searchStr.includes("show=shared")
+        )
+          return undefined;
+        const view = openingFrom(snapshot, router.state.location.pathname);
+        if (!view?.rows.length) return undefined;
+        const opening = { accountId: account.id, view };
+        flushSync(() => setPreview(opening));
+        return () => setPreview((previous) => (previous === opening ? undefined : previous));
+      },
     });
     const connection = watchConnection({
       engine: created.engine,
@@ -93,7 +110,11 @@ export function SyncProvider({ account, children }: { account: Account; children
 
   return (
     <OwnSyncContext value={sync}>
-      <SyncContext value={sync}>{children}</SyncContext>
+      <SyncContext value={sync}>
+        <OpeningContext value={preview?.accountId === account.id ? preview.view : undefined}>
+          {children}
+        </OpeningContext>
+      </SyncContext>
     </OwnSyncContext>
   );
 }
