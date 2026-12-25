@@ -574,7 +574,7 @@ A single-owner serializer is deliberate. Per-account write volume is tiny, and s
 - **Guests** subscribe at `GET /v1/s/:token/stream`, receiving the same invalidations for their single root.
   - *As built in TON-70:*
     - **What triggers an event:** a guest stream watches its link's owner in the hub (`hub.watch`). Every confirmed write of theirs triggers `shared-invalidate {rootId}`: `publish` for writes with changes, `notify` for those without, such as sharing and the display name. Narrowing to the affected root (TS-31) is left for later.
-    - **The page** re-reads `GET /v1/s/{token}/details` 250 ms after the last event of a burst. A read that fails turns the page into the unavailable sentence.
+    - **The page** re-reads `GET /v1/s/{token}/details` 250 ms after the last event of a burst. A 404 shows the unavailable message. A temporary failure keeps the last snapshot on screen and retries, observing `Retry-After` on a 429.
     - **The stream** is read with `fetch`, reconnecting with doubling pauses up to 30 s.
 - **Keepalive.** A comment line goes out every 20 s, and when nothing has been sent yet a first one starts the response at once.
   - Bun closes connections after 10 s without traffic (`idleTimeout`), so each stream switches the timeout off for its own request, with `server.timeout(request, 0)`. Every other request keeps the default.
@@ -1914,7 +1914,7 @@ There is no resizing in v1.
 | Sign-in | Code requests: 5 per email per 15 min. Code requests, code submissions, and passkey sign-ins' starts and finishes together: 20 per IP per 15 min (passkeys since TON-143, decided 31 October 2026). |
 | Mutations | 30 per second per account (burst): `POST /v1/mutations` and `POST /v1/batches`, a batch counting once |
 | Captures | 100 per hour per account (TS-18) |
-| Guest share views | 120 per minute per IP: `GET /v1/s/{token}` and its stream, counted before the link is looked up |
+| Guest share views | 120 per minute per IP: `GET /v1/s/{token}`, its `/details` snapshot and its stream, counted before the link is looked up |
 | Export | 5 per hour (TS-18) |
 
 *As built in TON-207* (DRIFT-007): **mutations and guest share views.**

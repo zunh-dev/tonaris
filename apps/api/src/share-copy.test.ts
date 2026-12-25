@@ -55,7 +55,7 @@ const record = (title: string) => ({
 });
 
 async function bootstrap(cookie: string) {
-  const response = await t.call("/v1/sync/bootstrap", { headers: { cookie } });
+  const response = await t.call("/v1/sync/details/bootstrap", { headers: { cookie } });
   return bootstrapSchema.parse(await response.json());
 }
 
