@@ -34,7 +34,7 @@ import {
   type ViewPrefs,
 } from "@tonaris/domain";
 
-import { albumIndexStore } from "./album-index";
+import { albumIndexStore, unsortedAlbumsInOrder } from "./album-index";
 import { useCollectionUi } from "./collection-ui";
 import { sortContainers, type Keys } from "./order";
 import { presentationOf } from "./presentation";
@@ -186,7 +186,7 @@ function useCollectionDataOf(client: SyncClient | undefined): CollectionData {
     positionRows.isReady;
   const current = useCaughtUp(client) && ready;
 
-  const unsortedAlbums = useMemo(() => [...index.unsorted.values()], [index.unsorted]);
+  const unsortedAlbums = useMemo(() => unsortedAlbumsInOrder(index.unsorted), [index.unsorted]);
   const linksByAlbum = useMemo(() => groupByAlbum(linkData ?? []), [linkData]);
   const valuesByAlbum = useMemo(() => groupByAlbum(valueData ?? []), [valueData]);
   const fields = useMemo(() => sortFields(fieldData ?? []), [fieldData]);

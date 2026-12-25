@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { uuidv7, type Album } from "@tonaris/domain";
 
-import { emptyAlbumIndex, updateAlbumIndex } from "./album-index";
+import { emptyAlbumIndex, updateAlbumIndex, unsortedAlbumsInOrder } from "./album-index";
 
 const album: Album = {
   id: uuidv7(),
@@ -66,4 +66,22 @@ test("an edit reuses every membership index, and a deletion never resurrects an 
   expect(edited.unsorted).toBe(start.unsorted);
   const gone = updateAlbumIndex(edited, [remove(edit)], []);
   expect(updateAlbumIndex(gone, [], [remove(first)])).toEqual(emptyAlbumIndex());
+});
+
+test("replacing a wide snapshot keeps memberships unique and removes stale rows", () => {
+  const rows = Array.from({ length: 10000 }, () => ({ ...first, albumId: uuidv7() }));
+  const start = updateAlbumIndex(emptyAlbumIndex(), [], rows.map(insert));
+  const replacement = rows.slice(1).toReversed();
+  const next = updateAlbumIndex(start, [], [...rows.map(remove), ...replacement.map(insert)]);
+  expect(next.counts.get(first.listId)).toBe(replacement.length);
+  expect(next.entriesByList.get(first.listId)).toEqual(replacement);
+  expect(start.entriesByList.get(first.listId)).toEqual(rows);
+  expect(next.listsByAlbum.size).toBe(replacement.length);
+});
+
+test("rejecting an add keeps the Unsorted cover order", () => {
+  const start = updateAlbumIndex(emptyAlbumIndex(), [insert(album), insert(other)], []);
+  const added = updateAlbumIndex(start, [], [insert(first)]);
+  const reverted = updateAlbumIndex(added, [], [remove(first)]);
+  expect(unsortedAlbumsInOrder(reverted.unsorted)).toEqual(unsortedAlbumsInOrder(start.unsorted));
 });

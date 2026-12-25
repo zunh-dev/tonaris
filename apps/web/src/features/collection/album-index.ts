@@ -16,14 +16,41 @@ export function emptyAlbumIndex() {
 }
 type Index = ReturnType<typeof emptyAlbumIndex>;
 
-/** Copy a group at most once in a delivery. Untouched lists keep their
- * identities, and readers of the previous snapshot never see partial updates. */
-function writable<T>(previous: Map<string, T[]>, next: Map<string, T[]>, id: string) {
-  const group = next.get(id);
-  if (group && group !== previous.get(id)) return group;
-  const copy = group ? [...group] : [];
-  next.set(id, copy);
-  return copy;
+/** Rebuild each changed group once, even when a share refresh replaces
+ * every row. The previous snapshot and unrelated lists stay untouched. */
+function updateGroups<T>(
+  before: Map<string, T[]>,
+  changes: readonly RowChange<Membership>[],
+  groupOf: (m: Membership) => string,
+  valueOf: (m: Membership) => T,
+  keyOf: (value: T) => string,
+  changed: (id: string, size: number) => void,
+) {
+  if (!changes.length) return before;
+  const next = new Map(before);
+  const groups = new Map<string, Map<string, T>>();
+  for (const { type, value } of changes) {
+    const id = groupOf(value);
+    let group = groups.get(id);
+    if (!group) {
+      group = new Map(before.get(id)?.map((row) => [keyOf(row), row]));
+      groups.set(id, group);
+    }
+    const row = valueOf(value);
+    if (type === "delete") group.delete(keyOf(row));
+    else group.set(keyOf(row), row);
+  }
+  for (const [id, group] of groups) {
+    if (group.size) next.set(id, [...group.values()]);
+    else next.delete(id);
+    changed(id, group.size);
+  }
+  return next;
+}
+
+export function unsortedAlbumsInOrder(unsorted: ReadonlyMap<string, Album>) {
+  // Reinserting a membership on rollback must keep the same default cover.
+  return [...unsorted.values()].toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export function updateAlbumIndex(
@@ -32,9 +59,27 @@ export function updateAlbumIndex(
   memberships: readonly RowChange<Membership>[],
 ) {
   const albumsById = albums.length ? new Map(before.albumsById) : before.albumsById;
-  const entriesByList = memberships.length ? new Map(before.entriesByList) : before.entriesByList;
-  const listsByAlbum = memberships.length ? new Map(before.listsByAlbum) : before.listsByAlbum;
   const counts = memberships.length ? new Map(before.counts) : before.counts;
+  const entriesByList = updateGroups(
+    before.entriesByList,
+    memberships,
+    (m) => m.listId,
+    (m) => m,
+    (m) => m.albumId,
+    (id, count) => {
+      if (count) counts.set(id, count);
+      else counts.delete(id);
+    },
+  );
+  const changedAlbums: string[] = [];
+  const listsByAlbum = updateGroups(
+    before.listsByAlbum,
+    memberships,
+    (m) => m.albumId,
+    (m) => m.listId,
+    (id) => id,
+    (id) => changedAlbums.push(id),
+  );
   let unsorted = before.unsorted;
   function syncUnsorted(id: string) {
     const album = listsByAlbum.has(id) ? undefined : albumsById.get(id);
@@ -48,31 +93,7 @@ export function updateAlbumIndex(
     else albumsById.set(value.id, value);
     syncUnsorted(value.id);
   }
-  for (const { type, value } of memberships) {
-    const { albumId, listId } = value;
-    const entries = writable(before.entriesByList, entriesByList, listId);
-    const lists = writable(before.listsByAlbum, listsByAlbum, albumId);
-    // A membership's key is the pair. Initial deliveries consist entirely
-    // of inserts, so building a wide list never searches earlier siblings.
-    if (type === "insert") {
-      entries.push(value);
-      lists.push(listId);
-    } else {
-      const pos = entries.findIndex((entry) => entry.albumId === albumId);
-      if (type === "delete") {
-        if (pos >= 0) entries.splice(pos, 1);
-        const at = lists.indexOf(listId);
-        if (at >= 0) lists.splice(at, 1);
-      } else if (pos >= 0) entries[pos] = value;
-    }
-    if (entries.length) counts.set(listId, entries.length);
-    else {
-      entriesByList.delete(listId);
-      counts.delete(listId);
-    }
-    if (!lists.length) listsByAlbum.delete(albumId);
-    syncUnsorted(albumId);
-  }
+  for (const albumId of changedAlbums) syncUnsorted(albumId);
   return { albumsById, entriesByList, listsByAlbum, counts, unsorted };
 }
 
