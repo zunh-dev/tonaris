@@ -64,10 +64,11 @@ test("a personal header keeps its crop across reloads and ignores album selectio
   await page.goto(`/l/${grunge.id}`);
   await live(page);
   await page.getByRole("radio", { name: "Edit", exact: true }).click();
-  await page.getByRole("button", { name: "Edit header" }).click();
+  const list = page.getByRole("complementary", { name: "List", exact: true });
+  await expect(list).toBeVisible();
   await page.getByRole("button", { name: "Header from In Utero" }).click();
   await page.getByRole("slider", { name: "Vertical position" }).press("Home");
-  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(list.getByRole("slider")).toHaveValue("0");
   const header = page.locator(".panorama-art");
   const source = await rowOf(page, "Grunge", "In Utero").locator("img").getAttribute("src");
   if (!source) throw new Error("Missing artwork URL");
@@ -86,21 +87,27 @@ test("a personal header keeps its crop across reloads and ignores album selectio
   expect(await violations(page, "[data-page-actions]")).toEqual([]);
   const first = rowOf(page, "Grunge", "Bleach");
   const top = async () => (await first.boundingBox())?.y;
-  // At the smaller width the captions collapse as the panel opens. The toolbar must not wrap.
+  // Opening an album must preserve both axes and the cover size, even at the breakpoint.
   const checkPanel = async (width: number) => {
     await page.setViewportSize({ width, height: 980 });
+    await expect(list).toBeVisible();
     const before = await top();
+    const cover = first.locator("img").first();
+    const box = await cover.boundingBox();
+    expect(box).toBeTruthy();
     await first.getByRole("gridcell").first().click();
     await expect(inspector(page)).toContainText("Bleach");
     await expect(header).toHaveCSS("object-position", "50% 0%");
     await expect(header).toHaveAttribute("src", source);
     await expect.poll(top).toBe(before);
+    await expect.poll(() => cover.boundingBox()).toEqual(box);
     await page.getByRole("separator", { name: "Resize album panel" }).press("End");
     await expect.poll(top).toBe(before);
     await expect(actions.getByRole("radio", { name: "Edit" })).toBeInViewport({ ratio: 1 });
     await expect(actions.getByRole("button", { name: "Display" })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
     await expect(inspector(page)).toHaveCount(0);
+    await expect(list.getByRole("button", { name: /Last opened.*Bleach/ })).toBeVisible();
     await expect.poll(top).toBe(before);
   };
   await checkPanel(1728);

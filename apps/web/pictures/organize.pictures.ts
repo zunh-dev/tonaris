@@ -105,10 +105,12 @@ test("Editing mode, with a row's handle and checkbox", async ({ browser }) => {
   await visit(page, "/c");
   await visit(page, `/l/${idOf(await ids(page), "To listen")}`);
   await page.keyboard.press("e");
+  await page.setViewportSize({ width: 1440, height: 590 });
   const grid = page.getByRole("grid", { name: "To listen" });
   await grid.getByRole("row").filter({ hasText: "Live at the Roundhouse" }).hover();
   const header = page.getByRole("main").locator("header").first();
-  await shot(page, "organize-edit-mode", { of: [header, grid], pad: 8 });
+  const panel = page.getByRole("complementary", { name: "List", exact: true });
+  await shot(page, "organize-edit-mode", { of: [header, grid, panel], pad: 8 });
 });
 
 test("custom fields in Settings", async ({ browser }) => {

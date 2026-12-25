@@ -58,8 +58,8 @@ test("a description is written, shown in the header and rows, kept through a mov
   await page.keyboard.press("e");
   await expect(mode(page, "Edit")).toBeChecked();
   const main = page.getByRole("main");
-  // Nothing shows under the header yet; Description in it opens the panel, its text box focused.
-  await main.getByRole("button", { name: "Description", exact: true }).click();
+  // Nothing shows under the header yet; Expand description opens the panel, its text box focused.
+  await page.getByRole("button", { name: "Expand description" }).click();
   const box = panel(page).getByRole("textbox", { name: "Description" });
   await expect(box).toBeFocused();
   await expect(box).toHaveAttribute("placeholder", "Add a description");

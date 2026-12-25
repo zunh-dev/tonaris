@@ -1,5 +1,6 @@
-// The desktop shell (DS-30): sidebar, main view and, once an album is opened, the inspector, beside the view, or over
-// it below 1100 px; 380 px wide by default, resizable from 320 to 560 px and kept on this device (TON-124). Until then the inspector takes no space. Each pane is a named landmark (Q-02). The
+// The desktop shell (DS-30) reserves the inspector alongside a list while editing from 1100 px up.
+// Elsewhere the inspector opens on demand, over the view below 1100 px. Its width stays on this device
+// (TON-124), 380 px by default and resizable from 320 to 560 px. Each pane is a named landmark (Q-02). The
 // sidebar is 240 px wide by default, resizable from 200 to 360 px and hideable with `[`, both kept on this device.
 // Offline, a banner tops the main view (DS-81), and a page switch fades the new page in (DS-17). The workspace's
 // shortcuts and their reference live here (DS-78), as does the search palette (DS-75), and so do dragging, which spans
@@ -37,6 +38,8 @@ import {
 import { DragProvider } from "@/features/collection/drag";
 import { AlbumInspector, type InspectorPlacement } from "@/features/collection/inspector";
 import { useInspector } from "@/features/collection/inspector-state";
+import { ListDock, useListWorkspace } from "@/features/collection/list-dock";
+import { ListPanel } from "@/features/collection/list-panel";
 import { MoveConfirmDialog, MoveDialog } from "@/features/collection/move";
 import { NewAlbumDialog } from "@/features/collection/new-album";
 import { OwnCollection } from "@/features/collection/own-collection";
@@ -72,14 +75,15 @@ export function Shell({ account, children }: { account: Account; children: React
   const { editing } = useCollectionUi();
   const { albumId } = useInspector();
   const describing = useDescriptionPanelState();
-  // What the panel shows: a description while its panel is open, else the album.
+  const wide = useWideScreen();
+  const dock = useListWorkspace(wide);
+  // Changing the subject in a reserved column neither slides nor resizes the view.
   const subject =
     describing.containerId !== undefined
       ? `description:${describing.containerId}`
       : albumId === undefined
-        ? undefined
+        ? dock && `list:${dock.list.id}`
         : `album:${albumId}`;
-  const wide = useWideScreen();
   const narrow = useNarrowScreen();
   const beside = subject !== undefined && wide;
   const sidebar = !layout.hidden && !narrow;
@@ -152,65 +156,80 @@ export function Shell({ account, children }: { account: Account; children: React
   return (
     <ShellContext value={control}>
       <DescriptionPanelContext value={describing}>
-        <DragProvider>
-          <div
-            // Clipped on desktop, since text only screen readers see, below a pane's fold, sits outside the pane's scroll
-            // area and would stretch the page past the window, which then scrolls the panes away over a blank band
-            // (TON-158). `relative` brings what the views place against the window into the clip. On a phone, a page with
-            // no scroll area of its own scrolls the window, as Safari expects.
-            className={cn("grid h-dvh bg-app", !narrow && "relative overflow-clip")}
-            style={{
-              gridTemplateColumns: [
-                sidebar ? `${layout.width}px` : undefined,
-                "minmax(0,1fr)",
-                beside ? `${inspectorWidth}px` : undefined,
-              ]
-                .filter(Boolean)
-                .join(" "),
-            }}
-          >
-            {sidebar && (
-              // The person's own collection, even while a share they edit is on screen (TON-191).
-              <OwnCollection>
-                <Sidebar
-                  account={account}
-                  width={layout.width}
-                  onResize={(width) => setLayout((current) => ({ ...current, width }))}
-                />
-              </OwnCollection>
-            )}
-            <main
-              ref={main}
-              aria-labelledby={pageTitleId}
-              {...pageScroll("main")}
-              className={cn("flex min-h-0 min-w-0 flex-col bg-panel", !narrow && "overflow-y-auto")}
+        <ListDock value={dock}>
+          <DragProvider>
+            <div
+              // Clipped on desktop, since text only screen readers see, below a pane's fold, sits outside the pane's scroll
+              // area and would stretch the page past the window, which then scrolls the panes away over a blank band
+              // (TON-158). `relative` brings what the views place against the window into the clip. On a phone, a page with
+              // no scroll area of its own scrolls the window, as Safari expects.
+              className={cn("grid h-dvh bg-app", !narrow && "relative overflow-clip")}
+              style={{
+                gridTemplateColumns: [
+                  sidebar ? `${layout.width}px` : undefined,
+                  "minmax(0,1fr)",
+                  beside ? `${inspectorWidth}px` : undefined,
+                ]
+                  .filter(Boolean)
+                  .join(" "),
+              }}
             >
-              <OfflineBanner />
-              {children}
-            </main>
-            {shownAlbum !== undefined && (
-              <AlbumInspector
-                ref={panel}
-                albumId={shownAlbum}
-                closing={inspector.closing}
-                placement={placement}
-                width={inspectorWidth}
-                onResize={setInspectorWidth}
-              />
-            )}
-            {shownDescription !== undefined && (
-              <DescriptionPanel
-                key={shownDescription}
-                ref={panel}
-                containerId={shownDescription}
-                closing={inspector.closing}
-                placement={placement}
-                width={inspectorWidth}
-                onResize={setInspectorWidth}
-              />
-            )}
-          </div>
-        </DragProvider>
+              {sidebar && (
+                // The person's own collection, even while a share they edit is on screen (TON-191).
+                <OwnCollection>
+                  <Sidebar
+                    account={account}
+                    width={layout.width}
+                    onResize={(width) => setLayout((current) => ({ ...current, width }))}
+                  />
+                </OwnCollection>
+              )}
+              <main
+                ref={main}
+                aria-labelledby={pageTitleId}
+                {...pageScroll("main")}
+                className={cn(
+                  "flex min-h-0 min-w-0 flex-col bg-panel",
+                  !narrow && "overflow-y-auto",
+                )}
+              >
+                <OfflineBanner />
+                {children}
+              </main>
+              {dock && (
+                <div className={shownAlbum || shownDescription ? "hidden" : "contents"}>
+                  <ListPanel
+                    key={dock.list.id}
+                    dock={dock}
+                    width={inspectorWidth}
+                    onResize={setInspectorWidth}
+                  />
+                </div>
+              )}
+              {shownAlbum !== undefined && (
+                <AlbumInspector
+                  ref={panel}
+                  albumId={shownAlbum}
+                  closing={inspector.closing}
+                  placement={placement}
+                  width={inspectorWidth}
+                  onResize={setInspectorWidth}
+                />
+              )}
+              {shownDescription !== undefined && (
+                <DescriptionPanel
+                  key={shownDescription}
+                  ref={panel}
+                  containerId={shownDescription}
+                  closing={inspector.closing}
+                  placement={placement}
+                  width={inspectorWidth}
+                  onResize={setInspectorWidth}
+                />
+              )}
+            </div>
+          </DragProvider>
+        </ListDock>
       </DescriptionPanelContext>
       <ShortcutReference open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <OwnCollection>

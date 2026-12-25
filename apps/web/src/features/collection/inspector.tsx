@@ -12,7 +12,7 @@ import { pageScroll } from "@/common/page-scroll";
 import { ResizeHandle } from "@/common/resize-handle";
 import { ariaShortcut, inLayer, isTextField, keysLabel } from "@/common/shortcuts";
 import { useConnection } from "@/features/sync/sync-provider";
-import { Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Trash2, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 
 import { Button } from "@tonaris/ui/components/button";
@@ -29,6 +29,8 @@ import { useCollectionDialogs } from "./collection-dialogs";
 import { useMode } from "./collection-mode";
 import { useCollectionData } from "./data";
 import { useInspector } from "./inspector-state";
+import { useListDock } from "./list-dock";
+import { SetListHeader } from "./list-header";
 
 /** Beside the view, over it on a narrow window, or a phone's sheet. */
 export type InspectorPlacement = "beside" | "overlay" | "sheet";
@@ -49,7 +51,15 @@ export function AlbumInspector({
   width: number;
   onResize: (width: number) => void;
 }) {
-  const { close } = useInspector();
+  const { close, open } = useInspector();
+  const dock = useListDock();
+  const index = dock?.albums.findIndex((a) => a.id === albumId) ?? -1;
+  function step(delta: number) {
+    const next = dock?.albums[index + delta];
+    if (!dock || !next) return;
+    dock.jump(next.id);
+    open(next.id, { replace: true });
+  }
   const { albumsById, current } = useCollectionData();
   const album = albumsById.get(albumId);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -74,12 +84,36 @@ export function AlbumInspector({
     <SidePanel
       ref={ref}
       label="Album"
+      detail={dock && index >= 0 ? `${index + 1} / ${dock.albums.length}` : undefined}
       closing={closing}
       placement={placement}
       width={width}
       onResize={onResize}
       actions={
         <>
+          {dock && album && index >= 0 && (
+            <>
+              <SetListHeader listId={dock.list.id} album={album} />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Previous album"
+                disabled={index === 0}
+                onClick={() => step(-1)}
+              >
+                <ChevronLeft aria-hidden />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Next album"
+                disabled={index === dock.albums.length - 1}
+                onClick={() => step(1)}
+              >
+                <ChevronRight aria-hidden />
+              </Button>
+            </>
+          )}
           {album && <DeleteAlbum albumId={album.id} />}
           <Button
             ref={closeButton}
@@ -113,6 +147,7 @@ export function AlbumInspector({
 export function SidePanel({
   ref,
   label,
+  icon,
   detail,
   actions,
   closing,
@@ -121,9 +156,10 @@ export function SidePanel({
   onResize,
   children,
 }: {
-  ref: Ref<HTMLElement>;
+  ref?: Ref<HTMLElement>;
   /** Its name, in its header and for assistive technology. */
   label: string;
+  icon?: ReactNode;
   /** Words after the name, in its header: what it is about. */
   detail?: string | undefined;
   /** Its header's buttons, Close last. */
@@ -154,7 +190,10 @@ export function SidePanel({
       )}
     >
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-subtle pr-2 pl-4">
-        <span className="shrink-0 text-small font-medium text-fg-secondary">{label}</span>
+        {icon}
+        <span className={cn("shrink-0 font-medium", !icon && "text-small text-fg-secondary")}>
+          {label}
+        </span>
         {detail && <span className="min-w-0 truncate text-small text-fg-tertiary">{detail}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>
       </div>

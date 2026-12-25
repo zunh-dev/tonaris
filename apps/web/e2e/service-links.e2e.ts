@@ -36,7 +36,7 @@ test("the inspector shows an album's links, and Editing mode adds, replaces and 
   await expect(open).toHaveAttribute("href", bleach);
   await expect(open).toHaveAttribute("target", "_blank");
   await expect(links(page)).not.toContainText("Tidal");
-  expect(await violations(page, "aside")).toEqual([]);
+  expect(await violations(page, 'aside[aria-label="Album"]')).toEqual([]);
 
   await page.keyboard.press("e");
   // Another service's link is refused at the field, and nothing is sent.

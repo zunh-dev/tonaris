@@ -76,7 +76,7 @@ test("the inspector's left edge resizes it, kept on the device, and the artwork 
     "aria-valuenow",
     "460",
   );
-  expect(await violations(page, "aside")).toEqual([]);
+  expect(await violations(page, 'aside[aria-label="Album"]')).toEqual([]);
 });
 
 test("with the panel and the sidebar longer than the window, only they scroll, never the page", async ({
@@ -224,7 +224,7 @@ test("a click opens an album in the inspector, J moves it, and Esc closes it", a
   await expect(inspector(page)).toContainText("Sorts by its original release year.");
   await expect(lists(page).getByRole("link", { name: "Doom" })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`\\?album=${nightfall.id}$`));
-  expect(await violations(page, "aside")).toEqual([]);
+  expect(await violations(page, 'aside[aria-label="Album"]')).toEqual([]);
 
   // Viewing mode shows values, not fields.
   await expect(inspector(page).getByRole("textbox")).toHaveCount(0);
@@ -299,7 +299,7 @@ test("the panel takes the list's color at the top, gathers its facts under Prope
       expect(panel.getByRole("region", { name })).toHaveCSS("border-top-style", "solid"),
     ),
   );
-  expect(await violations(page, "aside")).toEqual([]);
+  expect(await violations(page, 'aside[aria-label="Album"]')).toEqual([]);
 
   // Editing mode: Chronology's fields come back, and Properties keeps the rest.
   await mode(page, "Edit").click();
@@ -381,7 +381,7 @@ test("Editing mode edits the chronology everywhere, and refuses leaving an album
   await expect(inspector(page)).toContainText("Enter the year as four digits, such as 1986.");
   await expect(original).toHaveValue("nineteen");
   await expect(original).toHaveAttribute("aria-invalid", "true");
-  expect(await violations(page, "aside")).toEqual([]);
+  expect(await violations(page, 'aside[aria-label="Album"]')).toEqual([]);
 });
 
 test("the inspector takes an album out of its only list with Undo, and L adds it to another", async ({

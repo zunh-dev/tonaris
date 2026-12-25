@@ -18,7 +18,8 @@ const pageScrollers = [
   "view",
   // The albums being added, above a list's rows.
   "captures",
-  // The album panel.
+  // The list and album editors can both be mounted in the same column.
+  "list",
   "album",
 ] as const;
 
