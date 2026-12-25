@@ -158,7 +158,11 @@ export function PageHeader({
       <h1 id={pageTitleId} className="min-w-0 truncate font-medium text-fg-primary">
         {title}
       </h1>
-      {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && (
+        <div data-page-actions className="ml-auto flex shrink-0 items-center gap-2">
+          {actions}
+        </div>
+      )}
     </header>
   );
 }

@@ -4,7 +4,8 @@
 .tree-entry::before {
   content: "";
   position: absolute;
-  inset: 0 0 0 var(--level-inset, 0);
+  /* The 14px disclosure control sits outside the highlight. Leave 6px before the icon. */
+  inset: 0 0 0 calc(var(--level-inset) + 18px);
   border-radius: var(--radius-md);
   z-index: -1;
   transition: background 100ms var(--ease-enter);
@@ -65,16 +66,37 @@
 }
 .panorama-top [data-page-chrome] {
   border: 0;
-  min-height: 44px;
   height: auto;
-  padding-block: 6px;
-  flex-wrap: wrap;
+  padding-block: 8px;
 }
-.panorama-top [data-page-chrome] > div:last-child {
-  flex-wrap: wrap;
-  flex-shrink: 1;
-  justify-content: flex-end;
-  gap: 4px;
+.panorama-top [data-page-actions] {
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-app);
+  box-shadow:
+    inset 0 0 0 1px var(--border-artwork),
+    0 2px 8px var(--shadow-color);
+  /* Even at the widest panel setting, leave room for the path. */
+  max-width: 85%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.panorama-top [data-slot="owner-pill"] {
+  white-space: nowrap;
+}
+.panorama-top [data-page-actions] [data-slot="segmented-control"] {
+  flex: none;
+  background: var(--bg-raised);
+}
+.panorama-top [data-page-actions] [role="radio"][aria-checked="true"] {
+  color: var(--fg-on-accent);
+  background: var(--accent-fill);
+}
+.panorama-top [data-page-chrome] nav {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-block: 4px;
 }
 .panorama-top [data-page-chrome] nav li:last-child > span:last-child {
   display: none;
@@ -82,16 +104,16 @@
 .panorama-top [data-page-chrome] nav ol {
   color: var(--fg-primary);
 }
-.panorama-top [data-slot="button"]:not([aria-pressed="true"]),
-.panorama-top [data-slot="owner-pill"] {
-  background-color: var(--bg-on-artwork);
+.panorama-top [data-page-actions] button,
+.panorama-heading button {
   color: var(--fg-on-artwork);
-  backdrop-filter: blur(12px);
 }
-.panorama-top [data-slot="button"]:hover,
-.panorama-top [data-slot="owner-pill"]:hover {
+.panorama-heading button {
+  background-color: var(--bg-app);
+  box-shadow: inset 0 0 0 1px var(--border-artwork);
+}
+.panorama-heading button:is(:hover, [aria-expanded="true"]) {
   background-color: var(--bg-hover);
-  color: var(--fg-primary);
 }
 .panorama-heading {
   padding: 4px 24px 18px;
@@ -101,7 +123,8 @@
   justify-content: space-between;
 }
 .panorama-name {
-  font: normal clamp(38px, 6cqw, 76px)/1.07 var(--font-display);
+  /* The window keeps its width when a panel opens, the panorama does not. */
+  font: normal clamp(38px, 4.5vw, 76px)/1.07 var(--font-display);
   letter-spacing: -0.05em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -524,18 +547,29 @@ main > .gatefold .spotlight-art {
   font-weight: 750;
   text-decoration: underline;
 }
+/* Shared views have extra actions. Collapse the labels sooner and keep the accessible names. */
+@container (max-width:1200px) {
+  .panorama [data-page-actions]:has([data-slot="owner-pill"]) {
+    --caption-position: absolute;
+    --caption-clip: inset(50%);
+    --action-padding: 7px;
+  }
+}
 @container (max-width:850px) {
-  .panorama [data-action-caption] {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .panorama [data-page-actions] {
+    --caption-position: absolute;
+    --caption-clip: inset(50%);
+    --action-padding: 7px;
   }
-  .panorama [data-slot="button"]:has([data-action-caption]) {
-    width: 32px;
-    padding: 0;
-  }
+}
+.panorama [data-page-actions] button:has([data-action-caption]) {
+  position: relative;
+  padding-inline: var(--action-padding, 10px);
+  overflow: hidden;
+}
+.panorama [data-action-caption] {
+  position: var(--caption-position, static);
+  clip-path: var(--caption-clip, none);
 }
 @container (max-width:560px) {
   .panorama-top [data-page-chrome] {
@@ -543,6 +577,9 @@ main > .gatefold .spotlight-art {
   }
   .panorama-heading {
     padding-inline: 14px;
+  }
+  .panorama-top [data-page-actions] [data-slot="segmented-control"] {
+    width: 88px;
   }
 }
 .panorama:has(~ .gatefold) .panorama-toolbar {
@@ -615,9 +652,6 @@ main > .gatefold .spotlight-art {
   }
   .panorama-toolbar {
     padding: 6px 12px;
-  }
-  .panorama-top [data-page-chrome] {
-    flex-wrap: nowrap;
   }
   .gatefold {
     padding: 0 12px 20px;

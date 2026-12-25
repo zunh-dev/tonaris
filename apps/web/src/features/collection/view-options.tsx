@@ -137,9 +137,9 @@ export function ViewOptions({ viewKey, kind }: { viewKey: string; kind: ViewKind
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" aria-keyshortcuts="V" />}>
+      <PopoverTrigger render={<Button variant="ghost" aria-keyshortcuts="V" title="Display" />}>
         <SlidersHorizontal aria-hidden strokeWidth={1.5} />
-        Display
+        <span data-action-caption>Display</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-80 flex-col gap-3">
         <PopoverTitle className="sr-only">View options</PopoverTitle>

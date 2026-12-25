@@ -50,9 +50,14 @@ export function CopyShareButton({ shared }: { shared: Shared }) {
   if (narrow) return null;
   return (
     <>
-      <Button variant="ghost" disabled={offline} onClick={() => setOpen(true)}>
+      <Button
+        variant="ghost"
+        title="Copy to my collection…"
+        disabled={offline}
+        onClick={() => setOpen(true)}
+      >
         <Copy strokeWidth={1.5} aria-hidden />
-        Copy to my collection…
+        <span data-action-caption>Copy to my collection…</span>
       </Button>
       {/* The person's own folders and their writes, whatever share is on screen (TON-191). */}
       <OwnCollection>

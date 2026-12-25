@@ -169,7 +169,7 @@ test("a list's albums show as rows in chronological order, or as cards kept per 
   );
 });
 
-test("cards keep their size when the inspector opens beside them, showing fewer a row", async ({
+test("cards keep their size and top edge when the inspector opens beside them", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
@@ -186,20 +186,20 @@ test("cards keep their size when the inspector opens beside them, showing fewer 
 
   const cards = grid(page, "Doom");
   const first = cards.getByRole("gridcell", { name: /^Doom 1/ });
-  const width = async () => (await first.boundingBox())?.width;
+  const bounds = async () => first.boundingBox();
   const columns = await cards.getAttribute("aria-colcount");
-  const size = await width();
-  expect(size).toBeGreaterThan(160);
+  const before = await bounds();
+  expect(before?.width).toBeGreaterThan(160);
 
   await first.click();
   await expect(page.getByRole("complementary", { name: "Album" })).toBeVisible();
   await expect(cards).not.toHaveAttribute("aria-colcount", columns ?? "");
-  expect(await width()).toBe(size);
+  expect(await bounds()).toEqual(before);
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("complementary", { name: "Album" })).toHaveCount(0);
   await expect(cards).toHaveAttribute("aria-colcount", columns ?? "");
-  expect(await width()).toBe(size);
+  expect(await bounds()).toEqual(before);
 });
 
 /** The background of a card's raised surface, its `::before` (TON-167). */

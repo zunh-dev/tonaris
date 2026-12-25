@@ -49,6 +49,7 @@ test("artwork shows through the image proxy, and a failed one keeps the tile", a
 test("a personal header keeps its crop across reloads and ignores album selection", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1728, height: 980 });
   await signIn(page, accounts.headerCover);
   await live(page);
   const grunge = await created(page, "Grunge");
@@ -74,12 +75,27 @@ test("a personal header keeps its crop across reloads and ignores album selectio
   await saved(page);
   await page.reload();
   await live(page);
-  await rowOf(page, "Grunge", "Bleach").getByRole("gridcell").first().click();
-  await expect(inspector(page)).toContainText("Bleach");
-  await expect(header).toHaveCSS("object-position", "50% 0%");
-  await expect(header).toHaveAttribute("src", source);
-  await page.keyboard.press("Escape");
-  await expect(inspector(page)).toHaveCount(0);
+  // The full action group stays on one dark surface, even where the cover is bright.
+  const actions = page.locator(".panorama [data-page-actions]");
+  await expect(actions).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(actions.getByRole("radio", { name: "Edit" })).toBeChecked();
+  expect(await violations(page, "[data-page-actions]")).toEqual([]);
+  const first = rowOf(page, "Grunge", "Bleach");
+  const top = async () => (await first.boundingBox())?.y;
+  // At the smaller width the captions collapse as the panel opens. The toolbar must not wrap.
+  for (const width of [1728, 1100]) {
+    await page.setViewportSize({ width, height: 980 });
+    const before = await top();
+    await first.getByRole("gridcell").first().click();
+    await expect(inspector(page)).toContainText("Bleach");
+    await expect(header).toHaveCSS("object-position", "50% 0%");
+    await expect(header).toHaveAttribute("src", source);
+    expect(await top()).toBe(before);
+    expect(await actions.evaluate((bar) => bar.scrollWidth <= bar.clientWidth)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(inspector(page)).toHaveCount(0);
+    expect(await top()).toBe(before);
+  }
   await page.getByRole("button", { name: "Gatefold", exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   const zoom = page.getByRole("button", { name: "Enlarge artwork" });

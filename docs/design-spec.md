@@ -417,6 +417,9 @@ A reissue's release date never appears in the year column. Tonaris saves albums,
 - **Viewing mode** shows "Empty", `—` for an empty yes/no, Yes or No, and options by label, comma-separated.
 
 **DS-27 Tree navigation.**
+
+*As built in #634:* hover and selection start 6 px before the row icon, leaving the disclosure arrow and the branch guides clear. The guides sit 10 px apart. The whole row still takes clicks.
+
 - The sidebar tree follows the ARIA `tree` pattern with roving tabindex. ←/→ collapses and expands, ↑/↓ moves, and Enter opens. Type-ahead jumps to an item by name.
 - Folders show a disclosure chevron. Lists show an album count in `fg.tertiary`.
 - Shared containers carry a small sharing glyph (DS-31). *Built in TON-227; see DS-31.*
@@ -673,6 +676,9 @@ Presentation choices are not in the URL; they are personal synced preferences (F
 ## 5. Collection views
 
 **DS-40 Layouts.**
+
+*As built in #634:* the desktop title scales with the window. Opening or closing the panel keeps the header height and the first album row steady. The header actions share one opaque background over the artwork. In a narrow pane the actions keep their icons and hide their captions.
+
 - Lists and Unsorted offer **Rows** (default) and **Grid**. Folders and the root always use rows.
 - The layout choice is saved with the view's other personal presentation choices.
 - Both layouts ship in v1 and are built together from the start (decided 17 October 2026).
