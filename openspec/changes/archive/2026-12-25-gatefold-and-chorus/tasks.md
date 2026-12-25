@@ -10,4 +10,4 @@
 ## 3. Verification
 
 - [x] 3.1 Update Help including the pages in the proposal. Run bun run pictures and review changed examples.
-- [ ] 3.2 Cover the scenarios with unit and browser tests. Check desktop, narrow layouts, accessibility, build and the full local gate.
+- [x] 3.2 Cover the scenarios with unit and browser tests. Check desktop, narrow layouts, accessibility, build and the full local gate.
