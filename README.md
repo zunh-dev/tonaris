@@ -62,6 +62,7 @@ bun run check:refs              # rule IDs, paths and scripts that point nowhere
 bun run check:specs             # openspec validate --all --strict
 bun run db:check                # migrations match the schema (drizzle-kit check, no-diff generate)
 bun run openapi:check           # the committed OpenAPI document matches the API routes
+bun run test:fast               # domain, sync, search and tree tests without local services
 bun test                        # all tests but the finished spikes' (bunfig.toml); the integration tests need the local Postgres
 bun run test:e2e                # Playwright browser tests of the web app (needs Chromium)
 bun run --cwd apps/web test:perf  # TS-120 performance run on the reference workload; not part of check
@@ -71,7 +72,7 @@ bun run build                   # production bundles: apps/api/dist (bin/*.js) a
 
 Production builds, the Docker images and the deploy steps are in [docs/deploy.md](docs/deploy.md). Docker is used only there and in CI; locally everything runs natively.
 
-**CI** (`.github/workflows/ci.yml`, TS-124) runs on every pull request and push to `main`. *Static checks* runs the checks above that need no services, plus `oasdiff breaking` against the base branch's OpenAPI document; the "Protect main" ruleset requires it. The *Tests* job (Postgres and Mailpit as service containers, `bun test`, Playwright) is **commented out for now to save runner minutes**. So `bun run check`, which runs everything, is required locally before every push. Actions are pinned to commit SHAs.
+**CI** (`.github/workflows/ci.yml`, TS-124) runs on every pull request and push to `main`. *Static checks* includes `bun run test:fast` and the other checks that need no services, plus `oasdiff breaking` against the base branch's OpenAPI document; the "Protect main" ruleset requires it. The *Tests* job (Postgres and Mailpit as service containers, `bun test`, Playwright) is **commented out for now to save runner minutes**. So `bun run check`, which runs everything, is required locally before every push. Actions are pinned to commit SHAs.
 
 Tooling: oxlint (`.oxlintrc.json`), oxfmt (`.oxfmtrc.json`; Markdown is not auto-formatted), TypeScript 7 with a shared `tsconfig.base.json` that each package extends. Recommended editor extensions are listed in `.vscode/extensions.json`.
 

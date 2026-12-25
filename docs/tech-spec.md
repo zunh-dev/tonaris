@@ -2205,6 +2205,7 @@ Automated: Playwright engines nightly. Manual: an AT walkthrough checklist per m
 - **Static checks:**
   - `bun install --frozen-lockfile`
   - `oxfmt --check`, `oxlint` (type-aware), and `tsc --noEmit` per package (TypeScript 7)
+  - `bun run test:fast` runs the domain tests and checks sync, search and the sidebar tree without starting any services
   - the workspace rules
   - `bun run check:refs`: rule IDs, paths, commands, error codes, unarchived changes and text limits counted in UTF-16 units (since TON-222)
   - `openspec validate --all --strict`
