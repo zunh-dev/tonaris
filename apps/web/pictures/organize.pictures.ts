@@ -151,5 +151,8 @@ test("the collection map", async ({ browser }) => {
   await page.setViewportSize({ width: 1180, height: 670 });
   await visit(page, "/map");
   await expect(page.getByRole("link", { name: /^Moods, folder/ })).toBeVisible();
+  await page.getByRole("switch", { name: "Show lists" }).click();
+  await expect(page.getByRole("link", { name: "Moods / Late night, list" })).toBeVisible();
+  await page.mouse.move(0, 0);
   await shot(page, "organize-map", { of: page.getByRole("main"), pad: 0 });
 });

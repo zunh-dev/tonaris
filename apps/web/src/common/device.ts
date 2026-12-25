@@ -43,6 +43,16 @@ export const expandedFolders = {
   },
 };
 
+/** The collection map starts with folders. Lists can be shown separately for each account. */
+export const mapLists = {
+  read(accountId: string): boolean {
+    return read(`tonaris:map-lists:${accountId}`) === true;
+  },
+  write(accountId: string, shown: boolean): void {
+    write(`tonaris:map-lists:${accountId}`, shown);
+  },
+};
+
 /** Keep the same disclosure across the account's lists on this device. */
 export const listDecades = {
   read(accountId: string): boolean {

@@ -23,6 +23,7 @@ test("the map follows sibling order, counts descendants and respects color overr
   const inherited = item("Bebop", jazz.id, "list");
   const branches = arrange(
     buildTree([jazz, rock, prog, own, inherited], (siblings) => siblings.toReversed()),
+    { showLists: true },
   );
   const roots = branches.filter((b) => !b.parent);
   expect(roots.map((b) => b.item.name)).toEqual(["Rock", "Jazz"]);
@@ -61,9 +62,9 @@ test("all six top-level folders have room on a phone and the full fan fits on de
     return [f].concat(Array.from({ length: 4 }, (_, i) => item("List " + i, f.id, "list")));
   });
   const tree = buildTree(items);
-  const phone = checkBoxes(arrange(tree, true), 390, 640, true);
+  const phone = checkBoxes(arrange(tree, { phone: true, showLists: true }), 390, 640, true);
   expect(phone.filter((m) => m.branch.depth === 1 && !m.compact)).toHaveLength(6);
-  const desktop = checkBoxes(arrange(tree), 1200, 750, false);
+  const desktop = checkBoxes(arrange(tree, { showLists: true }), 1200, 750, false);
   expect(desktop).toHaveLength(items.length);
 });
 
@@ -72,7 +73,7 @@ test("finding a hidden tip gives it a link even at the depth and width limits", 
   for (let i = 1; i < maxContainerDepth; i++) items.push(item("Folder " + i, items.at(-1)?.id));
   const deepest = items.at(-1)!;
   while (items.length < maxContainers) items.push(item("List " + items.length, deepest.id, "list"));
-  const branches = arrange(buildTree(items), true);
+  const branches = arrange(buildTree(items), { phone: true, showLists: true });
   expect(branches).toHaveLength(maxContainers);
   const phone = checkBoxes(branches, 360, 600, true);
   expect(phone.length).toBeLessThan(1000);
@@ -91,6 +92,7 @@ test("a dense ring keeps the same paths and labels through a pan, including at t
     buildTree(
       [root].concat(Array.from({ length: 600 }, (_, i) => item("List " + i, root.id, "list"))),
     ),
+    { showLists: true },
   );
   const f = frame(980, 600);
   const layout = plot(branches, 1, undefined, f, false, measure);
@@ -118,4 +120,28 @@ test("a dense ring keeps the same paths and labels through a pan, including at t
   const close = project(plot(branches, 128, undefined, f, false, measure), { x: 0.46, y: 0 });
   expect(close.marks.length).toBeLessThan(300);
   expect(close.links).toHaveLength(1);
+});
+
+test("folders keep list counts and get the full arc when lists are off", () => {
+  const loose = item("Unfiled", null, "list");
+  const jazz = item("Jazz");
+  const acoustic = item("Acoustic", jazz.id);
+  const vocal = item("Vocal", jazz.id);
+  const rock = item("Rock");
+  const folders = [jazz, acoustic, vocal, rock];
+  const tree = buildTree(
+    folders.concat([
+      loose,
+      item("Trio", acoustic.id, "list"),
+      item("Quartet", acoustic.id, "list"),
+      item("New", jazz.id, "list"),
+    ]),
+  );
+  const map = arrange(tree);
+  expect(map.map((b) => b.item.name)).toEqual(["Jazz", "Rock", "Acoustic", "Vocal"]);
+  const baseline = arrange(buildTree(folders));
+  expect(map.map((b) => b.angle)).toEqual(baseline.map((b) => b.angle));
+  expect(map.map((b) => b.color)).toEqual(baseline.map((b) => b.color));
+  expect(map.map((b) => b.lists)).toEqual([3, 0, 2, 0]);
+  expect(arrange(tree, { showLists: true })).toHaveLength(8);
 });

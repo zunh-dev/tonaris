@@ -30,7 +30,10 @@ const palette: ContainerColor[] = [
   "pink",
 ];
 
-export function arrange(tree: Tree, phone = false) {
+export function arrange(
+  tree: Tree,
+  { phone = false, showLists = false }: { phone?: boolean; showLists?: boolean } = {},
+) {
   const branches: Branch[] = [];
   let levels = 1;
   function collect(item: Container, parent: Branch | null, color: ContainerColor): Branch {
@@ -51,16 +54,25 @@ export function arrange(tree: Tree, phone = false) {
     };
     branches.push(branch);
     for (const child of tree.children.get(item.id) ?? []) {
+      // Hidden lists count towards the folder total, but take no space in the fan.
+      if (child.kind === "list") {
+        branch.lists++;
+        if (!showLists) continue;
+      }
       const next = collect(child, branch, branch.color);
       branch.children.push(next);
-      branch.lists += next.lists + Number(child.kind === "list");
+      branch.lists += next.lists;
       branch.folders += next.folders + Number(child.kind === "folder");
       branch.leaves += next.leaves;
     }
     branch.leaves ||= 1;
     return branch;
   }
-  const roots = tree.roots.map((item, i) => collect(item, null, palette[i % palette.length]!));
+  const roots: Branch[] = [];
+  for (const item of tree.roots) {
+    if (showLists || item.kind === "folder")
+      roots.push(collect(item, null, palette[roots.length % palette.length]!));
+  }
   // Give every root a base share of the circle. Distribute the rest by the number of tips in
   // its fan. Inside the fan, contiguous ranges of tips keep cousins from crossing each other.
   function spread(siblings: Branch[], center: number, arc: number, top: boolean) {
@@ -76,7 +88,8 @@ export function arrange(tree: Tree, phone = false) {
       const radius =
         levels === 1
           ? 0.86
-          : branch.item.kind === "list"
+          : branch.item.kind === "list" ||
+              (!showLists && branch.depth > 1 && branch.children.length === 0)
             ? 1
             : 0.46 + (0.54 * (branch.depth - 1)) / (levels - 1);
       branch.angle = angle;

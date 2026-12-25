@@ -1,3 +1,4 @@
+import { mapLists } from "@/common/device";
 import { useNarrowScreen } from "@/common/media";
 import { count } from "@/common/words";
 import { Avatar } from "@/features/account/avatar";
@@ -8,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { latinKey, searchText, searchTier, type Account } from "@tonaris/domain";
 import { Button } from "@tonaris/ui/components/button";
 import { Input } from "@tonaris/ui/components/input";
+import { Switch } from "@tonaris/ui/components/switch";
 import { cn } from "@tonaris/ui/lib/utils";
 
 import { iconColorClass, tintedChip } from "./container-palette";
@@ -40,7 +42,15 @@ function totals(folders: number, lists: number) {
 
 const iconButton = { variant: "ghost", size: "icon", className: "max-md:size-11" } as const;
 
-function Find({ branches, locate }: { branches: Branch[]; locate: (b: Branch) => void }) {
+function Find({
+  branches,
+  locate,
+  showLists,
+}: {
+  branches: Branch[];
+  locate: (b: Branch) => void;
+  showLists: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState(false);
@@ -57,43 +67,49 @@ function Find({ branches, locate }: { branches: Branch[]; locate: (b: Branch) =>
   }
   return (
     <search
-      className="relative z-10 max-w-60 min-w-0 flex-1"
+      className="max-w-60 min-w-0 flex-1 max-[480px]:max-w-none max-[480px]:flex-[1_0_100%]"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
     >
-      <Search
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-tertiary"
-      />
-      <Input
-        aria-label="Find on map"
-        type="search"
-        placeholder="Find on map"
-        className="pl-8"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setPage(0);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            setOpen(false);
-            setQuery("");
-            e.stopPropagation();
-          }
-          if (!e.nativeEvent.isComposing && e.key === "Enter" && matches[start]) {
-            e.preventDefault();
-            choose(matches[start]);
-          }
-        }}
-      />
+      <div className="relative">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-fg-tertiary"
+        />
+        <Input
+          aria-label="Find on map"
+          type="search"
+          placeholder="Find on map"
+          className="pl-8"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(0);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setOpen(false);
+              setQuery("");
+              e.stopPropagation();
+            }
+            if (!e.nativeEvent.isComposing && e.key === "Enter" && matches[start]) {
+              e.preventDefault();
+              choose(matches[start]);
+            }
+          }}
+        />
+      </div>
       {open && needle && (
-        <div className="absolute top-full left-0 mt-1 w-80 max-w-[85vw] rounded-lg bg-frosted p-1 shadow-floating backdrop-blur-xl backdrop-saturate-150">
+        <div className="absolute top-full left-0 z-10 mt-1 w-80 max-w-[85vw] rounded-lg bg-frosted p-1 shadow-floating backdrop-blur-xl backdrop-saturate-150">
           {!matches.length && (
-            <output className="p-2 text-fg-secondary">No folders or lists found.</output>
+            <output className="block p-2 text-fg-secondary">
+              {showLists
+                ? "No folders or lists found."
+                : "No folders found. Turn on Show lists to search lists."}
+            </output>
           )}
           {matches.slice(start, start + 4).map((b) => (
             <button
@@ -215,12 +231,15 @@ function textMeasure(phone: boolean) {
 export function CollectionMap({ account }: { account: Account }) {
   const { tree, ready, counts } = useOwnCollectionData();
   const phone = useNarrowScreen();
-  const { bounds, surface, camera, setCamera, zoomBy, opening } = useCamera(account.id);
+  const [showLists, setShowLists] = useState(() => mapLists.read(account.id));
+  const { bounds, surface, camera, setCamera, zoomBy, opening } = useCamera(
+    account.id + (showLists ? ":all" : ":folders"),
+  );
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const highlight = hovered ?? focused;
   const [result, setResult] = useState<{ id: string }>();
-  const branches = useMemo(() => arrange(tree, phone), [tree, phone]);
+  const branches = useMemo(() => arrange(tree, { phone, showLists }), [tree, phone, showLists]);
   const measure = useMemo(() => textMeasure(phone), [phone]);
   const { zoom, target } = camera;
   const layout = useMemo(
@@ -234,7 +253,15 @@ export function CollectionMap({ account }: { account: Account }) {
     () => branches.filter((b) => b.item.kind === "folder").length,
     [branches],
   );
-  const empty = ready && !branches.length;
+  const empty = ready && !tree.roots.length;
+  const listsOnly = ready && !empty && !branches.length;
+  function changeLists(on: boolean) {
+    mapLists.write(account.id, on);
+    setShowLists(on);
+    setHovered(undefined);
+    setFocused(undefined);
+    setCamera(overview);
+  }
   useEffect(() => {
     if (!result) return;
     surface.current
@@ -255,9 +282,16 @@ export function CollectionMap({ account }: { account: Account }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-app">
       {!empty && (
-        <div className="flex items-center justify-between gap-1 px-4 pt-3 max-md:px-2 max-md:pt-1">
-          <Find branches={branches} locate={locate} />
-          <div className="flex items-center gap-0.5 rounded-lg border border-subtle bg-panel p-0.5">
+        <div className="relative mx-4 flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 max-md:mx-3 max-md:pt-2">
+          <Find branches={branches} locate={locate} showLists={showLists} />
+          <label
+            htmlFor="map-show-lists"
+            className="flex items-center gap-2 text-small font-medium text-fg-secondary max-md:min-h-11"
+          >
+            Show lists
+            <Switch id="map-show-lists" checked={showLists} onCheckedChange={changeLists} />
+          </label>
+          <div className="ml-auto flex items-center gap-0.5 rounded-lg border border-subtle bg-panel p-0.5">
             <Button
               {...iconButton}
               aria-label="Zoom out"
@@ -358,6 +392,11 @@ export function CollectionMap({ account }: { account: Account }) {
                   />
                 </Link>
               )}
+            {listsOnly && (
+              <p className="pointer-events-none absolute inset-x-3 top-[calc(50%+4.5rem)] text-center text-fg-secondary">
+                Turn on Show lists to see your lists.
+              </p>
+            )}
             {links.map((mark) => (
               <Destination
                 key={mark.branch.item.id}
@@ -398,7 +437,7 @@ export function CollectionMap({ account }: { account: Account }) {
                   ? active.item.kind === "folder"
                     ? totals(active.folders, active.lists)
                     : count(counts.get(active.item.id) ?? 0, "album", "albums")
-                  : totals(folders, branches.length - folders)}
+                  : totals(folders, tree.byId.size - folders)}
               </span>
             </>
           )
