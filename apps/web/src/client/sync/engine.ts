@@ -19,6 +19,7 @@
 import { bootstrapSchema, changeSchema, type Bootstrap, type Change } from "@tonaris/domain";
 
 import { readEventStream } from "./event-stream";
+import { sleep } from "./sleep";
 import type { StoredCopy } from "./stored-copy";
 import type { TabCoordinator, TabMessage } from "./tabs";
 
@@ -544,17 +545,5 @@ export function nextPaint(): Promise<void> {
         resolve();
       }, 0),
     );
-  });
-}
-
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    signal.addEventListener("abort", done, { once: true });
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    }
   });
 }
