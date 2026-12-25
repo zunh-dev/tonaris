@@ -22,7 +22,7 @@ test("a signed-out visit to the root arrives at the landing page, rendered on th
   const html = await (await request.get("/welcome")).text();
   expect(html).toContain("Your albums,");
   expect(html).toContain("in one place.");
-  expect(html).toContain("/art/bluehour-wide.webp");
+  expect(html).toContain("/art/sleeves/bluehour-wide.webp");
   expect(html).toContain("Field Notes");
   expect(html).toContain("Rainy Sundays");
   expect(html).not.toContain("?page=");
@@ -95,6 +95,16 @@ test("the public collection shows one album in several lists and keeps layout ch
   const region = page.getByRole("region", { name: "Sample collection" });
   const grid = region.getByRole("group", { name: "Sample albums" });
   const field = grid.getByRole("button", { name: /Field Notes/ });
+  // Wait for hydration and the page's initial scroll restoration before measuring.
+  await expect(field).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  await region.scrollIntoViewIfNeeded();
+  const largePreviewRequests = () =>
+    images.filter(
+      (path) =>
+        /^\/art\/sleeves\/\w+\.webp$/.test(path) &&
+        !["uv", "bloom", "radio"].some((id) => path.endsWith("/" + id + ".webp")),
+    );
   const box = await field.boundingBox();
   await field.click();
   const details = region.getByRole("region", { name: "Album details" });
@@ -113,15 +123,82 @@ test("the public collection shows one album in several lists and keeps layout ch
   await region.getByRole("searchbox").fill("Saudade");
   await expect(grid.getByRole("button")).toHaveCount(1);
   await region.getByRole("searchbox").clear();
+  // Grid, Rows and the inspector use only thumbnails, even on high-density screens.
+  expect(largePreviewRequests()).toEqual([]);
   await region.getByRole("button", { name: "Gatefold" }).click();
   await region.getByRole("button", { name: "Next album" }).click();
   await expect(region.getByRole("heading", { name: "Saudade Avenue" })).toBeVisible();
   await region.getByRole("button", { name: "Grid" }).click();
   await expect(page).toHaveURL(/\/welcome$/);
-  expect(images.filter((p) => /^\/art\/\w+\.webp$/.test(p))).toEqual([]);
+  // Only the two releases shown in Gatefold can fetch larger artwork here.
+  expect(largePreviewRequests().filter((path) => !/\/(suns|saudade)\.webp$/.test(path))).toEqual(
+    [],
+  );
   await page.getByRole("navigation", { name: "Main" }).getByText("How it works").click();
   await expect(page).toHaveURL(/#how-it-works$/);
   await expect(page.getByRole("heading", { name: /Paste a link/ })).toBeInViewport();
+});
+
+test.describe("sample sleeves", () => {
+  test.use({ deviceScaleFactor: 2, viewport: { width: 1440, height: 900 } });
+
+  test("genre lists show real images and large covers stay sharp on Retina displays", async ({
+    page,
+  }) => {
+    await page.goto("/welcome");
+    const sample = page.getByRole("region", { name: "Sample collection" });
+    async function checkGenre(name: string) {
+      await sample.getByRole("button", { name: new RegExp("^" + name + "\\b") }).click();
+      await expect(sample.getByRole("heading", { name, exact: true })).toBeVisible();
+      const images = sample.getByRole("group", { name: "Sample albums" }).locator("img");
+      expect(await images.count()).toBeGreaterThan(1);
+      await images.evaluateAll((covers) =>
+        Promise.all(
+          covers.map((cover) => {
+            if (!(cover instanceof HTMLImageElement)) throw new Error("Expected an album cover");
+            return cover.decode();
+          }),
+        ),
+      );
+    }
+    await checkGenre("Jazz");
+    await checkGenre("Electronic");
+    await checkGenre("Rock");
+    await checkGenre("Metal");
+    await sample.getByRole("button", { name: "Gatefold" }).click();
+
+    // A srcset image reports a density-adjusted naturalWidth. Check the actual files
+    // once the browser has selected and loaded the candidates in view.
+    async function checkDensity(selector: string, count: number) {
+      const covers = page.locator(selector);
+      await expect(covers).toHaveCount(count);
+      await covers.first().scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          covers.evaluateAll(async (items) => {
+            const densities = await Promise.all(
+              items.map(async (cover) => {
+                if (
+                  !(cover instanceof HTMLImageElement) ||
+                  !cover.complete ||
+                  !cover.naturalWidth ||
+                  !cover.clientWidth
+                )
+                  return 0;
+                const original = new Image();
+                original.src = cover.currentSrc;
+                await original.decode();
+                return original.naturalWidth / cover.clientWidth;
+              }),
+            );
+            return Math.min(...densities);
+          }),
+        )
+        .toBeGreaterThanOrEqual(2);
+    }
+    await checkDensity(".sample-sleeve img:last-child", 1);
+    await checkDensity(".feature-covers img", 3);
+  });
 });
 
 test("on a phone the sample list picker and album panel stay inside the page", async ({ page }) => {

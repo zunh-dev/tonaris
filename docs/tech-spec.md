@@ -24,7 +24,7 @@
 
 The desktop sidebar links to `/settings/preferences` and marks the link on `/settings/*`. Keep the account menu route and keyboard shortcut.
 
-The server renders the sample grid at `/welcome` from bundled data. List, layout and album selection stay in the browser. The preview reuses small local artwork across views and never opens a service or writes to the collection. Help's index and articles share the same contents and search, with a sheet on phones.
+The server renders the sample grid at `/welcome` from bundled data. List, layout and album selection stay in the browser. The preview preloads local thumbnails and list panoramas. Larger placements can request a sharper WebP from the same original. The preview never opens a service or writes to the collection. Help's index and articles share the same contents and search, with a sheet on phones.
 
 ## Web redesign (#630)
 

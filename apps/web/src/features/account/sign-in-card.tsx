@@ -31,7 +31,7 @@ export function SignInCard({ children, home = false }: { children: ReactNode; ho
             <section className="signForm auth-controls">{children}</section>
             <div className="signPicture">
               <Sky album={album} />
-              <Cover album={album} large />
+              <Cover album={album} size="sign-in" />
             </div>
           </main>
           <footer className="footer">

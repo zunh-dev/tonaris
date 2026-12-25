@@ -150,8 +150,8 @@ function Features() {
           </a>
         </div>
         <div className="feature-covers" aria-hidden>
-          {(["uv", "bloom", "suns"] as const).map((id) => (
-            <Cover key={id} album={albumById(id)} />
+          {(["uv", "bloom", "radio"] as const).map((id) => (
+            <Cover key={id} album={albumById(id)} size="feature" />
           ))}
         </div>
       </div>

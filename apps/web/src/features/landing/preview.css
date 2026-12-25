@@ -325,8 +325,15 @@
   gap: 5%;
   padding: 14px 0;
 }
-.sample-gate > div:not(.sample-wash) > .art {
+.sample-sleeve {
   width: min(45%, 284px);
+  display: grid;
+}
+.sample-sleeve .art {
+  grid-area: 1 / 1;
+}
+.sample-sleeve .art + .art {
+  box-shadow: none;
 }
 .sample-gate > div > div {
   width: 45%;
