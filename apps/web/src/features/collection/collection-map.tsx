@@ -392,11 +392,6 @@ export function CollectionMap({ account }: { account: Account }) {
                   />
                 </Link>
               )}
-            {listsOnly && (
-              <p className="pointer-events-none absolute inset-x-3 top-[calc(50%+4.5rem)] text-center text-fg-secondary">
-                Turn on Show lists to see your lists.
-              </p>
-            )}
             {links.map((mark) => (
               <Destination
                 key={mark.branch.item.id}
@@ -421,12 +416,15 @@ export function CollectionMap({ account }: { account: Account }) {
           ready && (
             <>
               {active ? (
-                <bdi
+                <span
+                  dir="rtl"
                   className="min-w-0 truncate font-medium text-fg-primary"
                   title={pathOf(active)}
                 >
-                  {pathOf(active)}
-                </bdi>
+                  <bdi>{pathOf(active)}</bdi>
+                </span>
+              ) : listsOnly ? (
+                <span>Turn on Show lists to see your lists.</span>
               ) : (
                 <span className="truncate">
                   {phone ? "Drag to pan · Pinch to zoom" : "Drag to pan · Scroll to zoom"}

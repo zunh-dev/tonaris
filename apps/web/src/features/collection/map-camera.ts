@@ -30,8 +30,8 @@ function gesture(points: Map<number, Pointer>) {
   };
 }
 
-export function useCamera(accountId: string) {
-  const key = useLocation({ select: (l) => accountId + ":" + l.state.key });
+export function useCamera(mapKey: string) {
+  const key = useLocation({ select: (l) => mapKey + ":" + l.state.key });
   const [camera, setCamera] = useState(() => views.get(key) ?? openingView);
   const [bounds, setBounds] = useState(() => frame(0, 0));
   const surface = useRef<HTMLDivElement>(null);

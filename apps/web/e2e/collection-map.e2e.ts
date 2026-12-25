@@ -80,7 +80,14 @@ test("collection map follows the live tree, finds a list and restores its view o
   await page.reload();
   await expect(show).toBeVisible();
   await expect(show).not.toBeChecked();
-  await expect(map.getByRole("link", { name: "Metal, folder" })).toBeVisible();
+  await search.fill("Thrash");
+  await search.press("Enter");
+  await expect(map.getByRole("link", { name: "Metal / Thrash, folder" })).toBeFocused();
+  await expect(map.getByText("0 folders · 1 list")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/f/" + thrash.id);
+  await page.goBack();
+  await expect(show).not.toBeChecked();
   await map.getByRole("button", { name: "Fit map" }).click();
   await expect(map.getByRole("button", { name: "Zoom out" })).toBeDisabled();
   const home = map.getByRole("link", { name: "Collection", exact: true });

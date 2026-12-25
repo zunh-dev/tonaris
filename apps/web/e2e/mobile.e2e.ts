@@ -575,9 +575,16 @@ test("a list opened from far down a folder opens at its top, and Back returns to
 test("a phone opens the collection map and follows a branch by touch", async ({ page }) => {
   await signIn(page, accounts.phoneMap);
   await live(page);
-  const { doom } = await seeded(page);
+  await insert(page, list("Standalone"));
   await page.getByRole("link", { name: "Collection map" }).tap();
   const map = page.getByRole("main");
+  const portrait = page.viewportSize()!;
+  await page.setViewportSize({ width: 568, height: 288 });
+  await expect(map.getByText("Turn on Show lists to see your lists.")).toBeInViewport({ ratio: 1 });
+  await expect(map.getByText("0 folders · 1 list")).toBeVisible();
+  await page.setViewportSize(portrait);
+  const { metal, doom } = await seeded(page);
+  await expect(map.getByText("1 folder · 2 lists")).toBeVisible();
   await expect(map.getByRole("link", { name: "Metal, folder" })).toBeVisible();
   const show = map.getByRole("switch", { name: "Show lists" });
   await expect(show).not.toBeChecked();
@@ -599,5 +606,11 @@ test("a phone opens the collection map and follows a branch by touch", async ({ 
   await expect(show).toBeChecked();
   await show.tap();
   await expect(map.getByRole("link", { name: "Metal / Doom, list" })).toHaveCount(0);
-  await expect(map.getByRole("link", { name: "Metal, folder" })).toBeVisible();
+  await search.fill("Metal");
+  await map.getByRole("button", { name: "Metal", exact: true }).tap();
+  const folder = map.getByRole("link", { name: "Metal, folder" });
+  await expect(folder).toBeFocused();
+  await expect(map.getByText("0 folders · 1 list")).toBeVisible();
+  await folder.tap();
+  await expect(page).toHaveURL("/f/" + metal.id);
 });
