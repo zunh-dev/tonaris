@@ -17,7 +17,6 @@ import { z } from "zod";
 
 import {
   bootstrapSchema,
-  changeSchema,
   fieldValueKey,
   membershipKey,
   positionKey,
@@ -28,6 +27,7 @@ import {
 } from "@tonaris/domain";
 
 import { openAccountDatabase, syncDatabaseName } from "./persistence";
+import { storedChange, type ReceivedChange } from "./received";
 
 export type StoredCopy = {
   /** The copy as a snapshot at its `seq`, or undefined when there is none this version can use. */
@@ -35,7 +35,7 @@ export type StoredCopy = {
   /** Replaces the copy with a bootstrap, as the JSON text the server sent, unless the copy is already newer. */
   replace(seq: number, text: string): void;
   /** Applies a change received in `seq` order. */
-  apply(change: Change): void;
+  apply(change: ReceivedChange): void;
   /** Deletes the copy, after a `reset`: the next bootstrap writes a whole one. */
   clear(): void;
   /** Deletes the copy and writes nothing more, as when the session has ended. */
@@ -70,7 +70,8 @@ const parts: {
  */
 // #632: before the relay was versioned, a legacy tab could advance a newer copy's
 // cursor with a partial view. Bootstrap once to restore any missing preferences.
-const format = 2;
+// #649: older tabs cannot read the sequence markers for future entities.
+const format = 3;
 export const copyVersion = `${format}:${hash(JSON.stringify(z.toJSONSchema(bootstrapSchema, { unrepresentable: "any" })))}`;
 
 /** Changes a copy may hold on top of its bootstrap; past this, opening again loads the collection afresh. */
@@ -111,7 +112,7 @@ export function indexedDbStoredCopy(accountId: string, now: () => number = Date.
       if (deleted) gone = true;
     }));
   let queue: Promise<void> = Promise.resolve();
-  let pending: Change[] = [];
+  let pending: ReceivedChange[] = [];
   let flushing: ReturnType<typeof setTimeout> | undefined;
 
   /** Runs `write` after the writes before it; a failed write leaves the copy as its transaction found it. */
@@ -173,7 +174,7 @@ export function indexedDbStoredCopy(accountId: string, now: () => number = Date.
           }),
         );
         if (!meta || !usable(meta, now()) || typeof text !== "string") return undefined;
-        const changes = changeSchema.array().parse(stored);
+        const changes = storedChange.array().parse(stored);
         if (changes.length !== meta.seq - meta.base) return undefined;
         return withChanges(bootstrapSchema.parse(JSON.parse(text)), changes);
       } catch {
@@ -245,9 +246,10 @@ function usable(meta: Meta | undefined, now: number): meta is Meta {
 }
 
 /** `snapshot` with `changes`, received in `seq` order after it, applied: the copy as it stands. */
-export function withChanges(snapshot: Bootstrap, changes: readonly Change[]): Bootstrap {
+export function withChanges(snapshot: Bootstrap, changes: readonly ReceivedChange[]): Bootstrap {
   const rows = new Map<ListPart, Map<string, unknown>>();
   for (const change of changes) {
+    if ("ignored" in change) continue;
     if (change.entity === "defaults") {
       if (change.data) snapshot.defaults = change.data;
       continue;
@@ -284,7 +286,7 @@ function hash(text: string): string {
 
 /** A copy kept in memory, by the same rules: for the Bun tests, which have no IndexedDB. */
 export function memoryStoredCopy(): StoredCopy & { readonly seq: number | undefined } {
-  let copy: { base: number; text: string; changes: Change[] } | undefined;
+  let copy: { base: number; text: string; changes: ReceivedChange[] } | undefined;
   let gone = false;
   const seqOf = (of: NonNullable<typeof copy>) => of.changes.at(-1)?.seq ?? of.base;
   return {

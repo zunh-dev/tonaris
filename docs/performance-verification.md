@@ -59,7 +59,7 @@
 | Feedback after an edit | ≤ 50 ms | 2 ms | 16 ms | 8 ms | 77 ms | TON-289 |
 | Edit confirmation | ≤ 400 ms | 39 ms | 52 ms | 186 ms | 259 ms | — |
 | Propagation to another session | ≤ 1 s | 18 ms | 43 ms | 28 ms | 192 ms | — |
-| Quick search, per keystroke | ≤ 50 ms | 7 ms | 29 ms | 14 ms | 101 ms | [TON-290](https://linear.app/zunhdev/issue/TON-290) |
+| Quick search, per keystroke | ≤ 50 ms | 7 ms | 29 ms | 14 ms | 101 ms | [TON-290](https://linear.app/zunhdev/issue/TON-290), remeasured below |
 | MCP search, server time | ≤ 300 ms | — | 83 ms | — | — | — |
 | Guest page LCP (mobile p75) | ≤ 2.5 s | — | — | 0.63 s | 1.02 s | — |
 | Export | ≤ 3 s | 0.18 s | 1.17 s | — | — | — |
@@ -119,6 +119,10 @@
 - **Mobile** spends most of its 7.8 s parsing and filling the stores at 4× CPU (TON-289).
 - **Memory** is Bun's `process.memoryUsage().rss`, sampled every 10 ms inside the API (`perf-server.ts` without its seeding), with `curl` asking for the bootstrap gzipped. It agrees with macOS's `footprint`. `ps` reports more, 596 MB and 1,386 MB, because macOS counts memory the process has freed until it needs it back.
 - **On the creator's Mac.** Production's API has half a CPU, so its times are longer.
+
+## Search at the album limit (#574, 25 December 2026)
+
+With 50,000 albums, the production palette returned results in 11 ms on desktop and 40 ms on the mobile profile at p95. Each profile included 29 keystrokes in `test:verify`. Keeping just the best eight results per group had brought mobile to 60 ms. Filtering by the letters present in each title or artist brought it below the 50 ms target. These numbers measure the first page. Choosing Show all still ranks every match.
 
 ## Production workspace (#653, 25 December 2026)
 

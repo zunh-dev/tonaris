@@ -3443,6 +3443,16 @@
             }
           },
           {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Search only shared content. By default, also search the caller’s own collection.",
+              "type": "string",
+              "const": "shared"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
