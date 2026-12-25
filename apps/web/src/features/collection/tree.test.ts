@@ -163,6 +163,16 @@ describe("Shared with me in the tree (TON-130)", () => {
     entry("Ambient", "list", [], "Anna"),
   ];
 
+  test("a wide shared folder keeps each list under its root", () => {
+    const lists = Array.from({ length: maxContainers - 1 }, (_, index) =>
+      list(String(index), shared.id),
+    );
+    const tree = buildSharedTree([entry(shared.name, "folder", lists)], (items) => items);
+    expect(tree.children.get(shared.id)?.map((item) => item.id)).toEqual(
+      lists.map((item) => item.id),
+    );
+  });
+
   test("it starts open, with what's shared by name, those that can't be opened last", () => {
     const sharedTree = buildSharedTree(entries);
     expect(sharedTree.roots.map((item) => [item.name, item.owner])).toEqual([

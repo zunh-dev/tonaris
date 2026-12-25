@@ -33,6 +33,13 @@ export type Tree = {
 
 const byCreation = (a: Container, b: Container) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** Collect siblings once, then sort each level. Copying on every append is quadratic in a wide folder. */
+function addChild<T>(children: Map<string, T[]>, parentId: string, child: T) {
+  const siblings = children.get(parentId);
+  if (siblings) siblings.push(child);
+  else children.set(parentId, [child]);
+}
+
 /** Orders the folders and lists in a folder, or at the root (`parentId` null). */
 export type SiblingOrder = (siblings: Container[], parentId: string | null) => Container[];
 
@@ -46,11 +53,7 @@ export function buildTree(
   for (const container of containers) byId.set(container.id, container);
   for (const container of byId.values()) {
     if (container.parentId === null) roots.push(container);
-    else {
-      const siblings = children.get(container.parentId);
-      if (siblings) siblings.push(container);
-      else children.set(container.parentId, [container]);
-    }
+    else addChild(children, container.parentId, container);
   }
   for (const [parentId, siblings] of children) children.set(parentId, order(siblings, parentId));
   return { roots: order(roots, null), children, byId, walks: treeOf([...byId.values()]) };
@@ -140,7 +143,7 @@ export function buildSharedTree(
         editable: entry.role === "edit",
       };
       byId.set(id, item);
-      children.set(parentId, [...(children.get(parentId) ?? []), item]);
+      addChild(children, parentId, item);
     }
   }
   for (const [parentId, siblings] of children) children.set(parentId, order(siblings, parentId));
