@@ -11,7 +11,7 @@ const future = {
   ...known,
   seq: 7,
   entity: "another_entity",
-  op: "insert",
+  op: "upsert",
   data: { title: "Example" },
 };
 
@@ -89,6 +89,9 @@ test("a gap before a future entity still reconnects without advancing", async ()
 test("an invalid known row, an incomplete envelope and a local sequence marker are rejected", () => {
   for (const bad of [
     { ...known, id: "bad" },
+    { ...known, op: "upsert" },
+    { ...future, op: " " },
+    { ...future, entity: " " },
     { ...future, mutationId: 1 },
     { ...future, seq: 0 },
     { ...future, data: undefined },

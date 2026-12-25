@@ -2,7 +2,7 @@
 // tabs, without sending an unfamiliar row to the stores of this build.
 import { z } from "zod";
 
-import { changeOps, changeSchema } from "@tonaris/domain";
+import { changeSchema } from "@tonaris/domain";
 
 const known = new Set<string>(changeSchema.options.map((schema) => schema.shape.entity.value));
 
@@ -10,10 +10,11 @@ const future = z.object({
   seq: z.int().positive(),
   entity: z
     .string()
+    .trim()
     .min(1)
     .refine((entity) => !known.has(entity)),
-  id: z.string().min(1),
-  op: z.enum(changeOps),
+  id: z.string().trim().min(1),
+  op: z.string().trim().min(1),
   data: z.record(z.string(), z.unknown()).nullable(),
   mutationId: z.uuid().nullable(),
 });
