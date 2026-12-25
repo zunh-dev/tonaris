@@ -489,12 +489,12 @@ The wide List panel SHALL offer counts, a collapsible decade chart and the last 
 
 ### Requirement: Collection map
 
-The app SHALL offer a radial map of the person's own active folders and lists in tree order, with direct navigation, path highlighting, pan, zoom and name lookup on desktop and phone (FR-04.5). The map SHALL show folders by default. Show lists SHALL include lists in the layout and map search on desktop and phone. The app SHALL remember the choice per account on this device and count lists in either view.
+The Collection map SHALL show the person's own active folders in tree order on desktop and phone, with path highlighting, pan, zoom and search (FR-04.5). Show lists SHALL add lists to the map and search. The app SHALL remember this choice per account on the device and count lists either way. Selecting a folder SHALL center it. Selecting the center opens the folder and selecting a list opens the list.
 
 #### Scenario: Follow a branch
 - **WHEN** a person opens the map with Show lists on and a nested list in a collapsed folder
 - **THEN** the branch leads from their avatar through the folder to the list
-- **AND** opening either item goes to its normal view and Back restores the map view
+- **AND** selecting the folder shows its branches and selecting a list opens it
 
 #### Scenario: Find a crowded item
 - **WHEN** a name in the current view does not fit in the overview
@@ -517,5 +517,21 @@ The app SHALL offer a radial map of the person's own active folders and lists in
 - **AND** turning the switch off fits a map of just the folders again
 
 #### Scenario: Only lists
-- **WHEN** the person has lists and no folders and Show lists is off
+- **WHEN** the whole collection has lists and no folders and Show lists is off
 - **THEN** the map explains how to reveal the lists and offers the switch
+
+#### Scenario: Focus a branch and return
+- **WHEN** a person selects a folder on the map
+- **THEN** the folder moves to the center and only its contents appear in branches, search and totals
+- **AND** Back reverses the transition and restores the previous view
+- **AND** the path above the map lets the person return to an ancestor or the whole map
+
+#### Scenario: Reach the last folder
+- **WHEN** the person centers a folder containing only lists with Show lists off
+- **THEN** the lists appear and can be found by name
+- **AND** the saved choice stays off when they return
+
+#### Scenario: Empty or removed folder
+- **WHEN** the person centers an empty folder
+- **THEN** the map identifies it as empty and the center still opens it
+- **AND** if the folder leaves the active tree, the map returns to the whole collection
