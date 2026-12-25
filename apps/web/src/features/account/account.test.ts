@@ -5,6 +5,7 @@ import {
   authFailureMessage,
   requestSignInCode,
   signInWithCode,
+  signInWithPasskey,
   signOut,
 } from "./auth-client";
 import { forgetSignIn, pendingSignIn, rememberSignIn } from "./pending-sign-in";
@@ -143,6 +144,49 @@ describe("auth calls", () => {
       ok: false,
       reason: "unreachable",
     });
+  });
+
+  test("passkey autofill stays quiet before a choice, and reports verification failures after one (DS-90)", async () => {
+    const offline: typeof fetch = Object.assign(() => Promise.reject(new TypeError("offline")), {
+      preconnect: fetch.preconnect,
+    });
+    expect(await signInWithPasskey({ autofill: true, fetcher: offline })).toEqual({
+      ok: false,
+      reason: "cancelled",
+    });
+
+    const optionsOnly: typeof fetch = Object.assign(
+      () => Promise.resolve(Response.json({ challenge: "abc" })),
+      { preconnect: fetch.preconnect },
+    );
+    expect(
+      await signInWithPasskey({
+        autofill: true,
+        fetcher: optionsOnly,
+        authenticate: () => Promise.reject(new DOMException("blocked", "SecurityError")),
+      }),
+    ).toEqual({ ok: false, reason: "cancelled" });
+
+    const calls: string[] = [];
+    const rejectVerify: typeof fetch = Object.assign(
+      (input: string | URL | Request) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        calls.push(url);
+        if (url.endsWith("/generate-authenticate-options")) {
+          return Promise.resolve(Response.json({ challenge: "abc" }));
+        }
+        return Promise.resolve(Response.json({ code: "PASSKEY_NOT_FOUND" }, { status: 401 }));
+      },
+      { preconnect: fetch.preconnect },
+    );
+    expect(
+      await signInWithPasskey({
+        autofill: true,
+        fetcher: rejectVerify,
+        authenticate: () => Promise.resolve({ id: "cred" }),
+      }),
+    ).toEqual({ ok: false, reason: "passkey_unknown" });
+    expect(calls).toHaveLength(2);
   });
 });
 

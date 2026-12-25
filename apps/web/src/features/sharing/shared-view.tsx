@@ -17,6 +17,7 @@ import { useCollectionData } from "@/features/collection/data";
 import { DescriptionText } from "@/features/collection/description-text";
 import { Gatefold } from "@/features/collection/gatefold";
 import { sections as sectionsOf, sortAlbums, sortContainers } from "@/features/collection/order";
+import { Panorama } from "@/features/collection/panorama";
 import { shareHref, shareLocation } from "@/features/collection/place";
 import { ancestorsOf, buildTree } from "@/features/collection/tree";
 import { ViewOptions } from "@/features/collection/view-options";
@@ -27,10 +28,11 @@ import {
   linksByAlbum,
   ShareBreadcrumbs,
   type LinkTo,
+  type SharedAlbum,
   itemContents,
 } from "@/features/guest/share-content";
 import { Link } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { presentationOf, type Container, type SharedSnapshot } from "@tonaris/domain";
 
@@ -100,58 +102,92 @@ function SharedContent({
   const narrow = useNarrowScreen();
   const title = current?.name ?? "Shared with me";
   useDocumentTitle(title);
+  const visibleAlbums = useMemo<readonly SharedAlbum[]>(() => {
+    if (!current) return [];
+    if (current.kind === "list") return albumsIn(snapshot, current.id);
+    const unique = new Map<string, SharedAlbum>();
+    for (const album of coversIn(
+      current,
+      {
+        children: (id) => tree.children.get(id) ?? [],
+        albums: (id) => albumsIn(snapshot, id),
+      },
+      Infinity,
+    )) {
+      unique.set(album.id, album);
+    }
+    return [...unique.values()];
+  }, [current, snapshot, tree]);
   if (!current) return <NoLongerAvailable />;
   const ancestors = ancestorsOf(tree, current.id);
   const kind = current.kind === "folder" ? "containers" : "albums";
+  const hasMeta = narrow || ancestors.length > 0 || Boolean(current.description);
+  const meta = hasMeta ? (
+    <>
+      {/* A phone's top bar has no room for it (DS-110). */}
+      {narrow && (
+        <div>
+          <OwnerPill rootId={rootId} prefix="View only" owner={snapshot.owner} />
+        </div>
+      )}
+      <ShareBreadcrumbs path={ancestors} linkTo={linkTo} />
+      {/* Its Markdown rendered, three lines and More (TON-292). */}
+      {current.description && <DescriptionText key={current.id} text={current.description} />}
+    </>
+  ) : null;
+  const header = (
+    <PageHeader
+      title={current.name}
+      breadcrumbs={[
+        <Link key="shared" to="/shared" className="hover:text-fg-primary">
+          Shared with me
+        </Link>,
+      ]}
+      // A phone's path (DS-110): the Collection screen's Shared (TON-134), then the share's folders above.
+      path={[
+        { to: "/c?show=shared", label: "Collection" },
+        ...ancestors.map((folder) => ({
+          to: shareHref(rootId, folder.id),
+          label: folder.name,
+        })),
+      ]}
+      actions={
+        <>
+          {!narrow && <OwnerPill rootId={rootId} prefix="View only" owner={snapshot.owner} />}
+          {/* The person may make it their own (FR-07.22, TON-133). */}
+          <CopyShareButton shared={current} />
+          <ViewOptions key={current.id} viewKey={current.id} kind={kind} />
+        </>
+      }
+    />
+  );
   return (
     <>
-      <PageHeader
+      <Panorama
+        key={`panorama:${current.id}`}
+        viewKey={current.id}
         title={current.name}
-        breadcrumbs={[
-          <Link key="shared" to="/shared" className="hover:text-fg-primary">
-            Shared with me
-          </Link>,
-        ]}
-        // A phone's path (DS-110): the Collection screen's Shared (TON-134), then the share's folders above.
-        path={[
-          { to: "/c?show=shared", label: "Collection" },
-          ...ancestors.map((folder) => ({
-            to: shareHref(rootId, folder.id),
-            label: folder.name,
-          })),
-        ]}
-        actions={
-          <>
-            {!narrow && <OwnerPill rootId={rootId} prefix="View only" owner={snapshot.owner} />}
-            {/* The person may make it their own (FR-07.22, TON-133). */}
-            <CopyShareButton shared={current} />
-            <ViewOptions key={current.id} viewKey={current.id} kind={kind} />
-          </>
-        }
-      />
-      <div className="flex flex-col gap-5 px-6 py-5">
-        {/* A phone's top bar has no room for it (DS-110). */}
-        {narrow && (
-          <div>
-            <OwnerPill rootId={rootId} prefix="View only" owner={snapshot.owner} />
-          </div>
-        )}
-        <ShareBreadcrumbs path={ancestors} linkTo={linkTo} />
-        {/* Its Markdown rendered, three lines and More (TON-292). */}
-        {current.description && <DescriptionText key={current.id} text={current.description} />}
-        {current.kind === "folder" ? (
+        editing={false}
+        canEditHeader={!narrow}
+        folder={kind === "containers"}
+        albums={visibleAlbums}
+      >
+        {header}
+      </Panorama>
+      {current.kind === "folder" ? (
+        <div key={`folder:${current.id}`} className="flex flex-col gap-5 px-6 py-5">
+          {meta}
           <FolderBody
-            key={current.id}
             folder={current}
             items={tree.children.get(current.id) ?? []}
             tree={tree}
             snapshot={snapshot}
             linkTo={linkTo}
           />
-        ) : (
-          <ListBody key={current.id} list={current} snapshot={snapshot} />
-        )}
-      </div>
+        </div>
+      ) : (
+        <ListBody key={`list:${current.id}`} list={current} snapshot={snapshot} meta={meta} />
+      )}
     </>
   );
 }
@@ -214,25 +250,36 @@ function FolderBody({
 }
 
 /** A shared list's albums in the person's own sort, grouping and layout (DS-40, DS-43). */
-function ListBody({ list, snapshot }: { list: Container; snapshot: SharedSnapshot }) {
+function ListBody({
+  list,
+  snapshot,
+  meta,
+}: {
+  list: Container;
+  snapshot: SharedSnapshot;
+  meta: ReactNode;
+}) {
   const albums = useMemo(() => albumsIn(snapshot, list.id), [snapshot, list.id]);
   const linksOf = useMemo(() => linksByAlbum(snapshot), [snapshot]);
   const { presentation, sections, manual, moves } = useAlbumArrangement(albums, list.id);
-  if (presentation.gatefold)
+  const ordered = useMemo(() => sections.flatMap((section) => section.albums), [sections]);
+  if (presentation.gatefold && ordered.length > 0)
     return (
-      <Gatefold
-        key={list.id}
-        albums={sections.flatMap((section) => section.albums)}
-        links={linksOf}
-      />
+      <>
+        <Gatefold key={list.id} albums={ordered} links={linksOf} />
+        {meta && <div className="flex flex-col gap-5 px-6 py-5">{meta}</div>}
+      </>
     );
   return (
-    <AlbumSections
-      list={list}
-      parts={sections}
-      linksOf={linksOf}
-      layout={presentation.layout}
-      onMove={manual ? moves.move : undefined}
-    />
+    <div className="flex flex-col gap-5 px-6 py-5">
+      {meta}
+      <AlbumSections
+        list={list}
+        parts={sections}
+        linksOf={linksOf}
+        layout={presentation.layout}
+        onMove={manual ? moves.move : undefined}
+      />
+    </div>
   );
 }

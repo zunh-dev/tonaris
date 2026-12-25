@@ -28,6 +28,9 @@ export type ViewPresentation<Mode = ListSortMode | FolderSortMode> = {
   saveAsDefault: () => void;
 };
 
+const displayFields = ["sortMode", "sortDir", "grouped", "layout", "gatefold"] as const;
+const headerFields = ["headerAlbumId", "headerPosition", "headerQuiet"] as const;
+
 export function usePresentation(viewKey: string, kind: "albums"): ViewPresentation<ListSortMode>;
 export function usePresentation(
   viewKey: string,
@@ -41,6 +44,8 @@ export function usePresentation(
   const { views, defaults } = useCollectionData();
   const accountDefaults = useAccountDefaults();
   const prefs = views.get(viewKey);
+  const remembered = prefs !== undefined && displayFields.some((field) => prefs[field] != null);
+  const hasHeader = prefs !== undefined && headerFields.some((field) => prefs[field] != null);
 
   function viewOf<Mode extends ListSortMode | FolderSortMode>(
     presentation: Presentation<Mode>,
@@ -48,7 +53,7 @@ export function usePresentation(
   ): ViewPresentation<Mode> {
     return {
       presentation,
-      remembered: prefs !== undefined,
+      remembered,
       isDefault:
         presentation.sortMode === fromDefaults.sortMode &&
         presentation.sortDir === fromDefaults.sortDir &&
@@ -73,7 +78,20 @@ export function usePresentation(
       },
 
       resetToDefaults: () => {
-        if (client?.views.has(viewKey)) sent(client.views.delete(viewKey));
+        if (!client?.views.has(viewKey)) return;
+        if (hasHeader) {
+          sent(
+            setViewChoice(client.views, viewKey, {
+              sortMode: null,
+              sortDir: null,
+              grouped: null,
+              layout: null,
+              gatefold: null,
+            }),
+          );
+        } else {
+          sent(client.views.delete(viewKey));
+        }
       },
 
       saveAsDefault: () => accountDefaults.set(defaultsFrom(kind, presentation)),

@@ -526,6 +526,10 @@ const fieldLabels: Partial<Record<string, string>> = {
   sortDir: "Direction",
   grouped: "Grouping",
   layout: "Layout",
+  gatefold: "Gatefold",
+  headerAlbumId: "Header cover",
+  headerPosition: "Header crop",
+  headerQuiet: "Header color only",
   listSortMode: "Sort for lists",
   listSortDir: "Direction for lists",
   folderSortMode: "Sort for folders",
@@ -578,9 +582,21 @@ export function fieldValue(
     if (value === null || value === undefined) return "Not arranged";
     return side === "current" ? "Placed elsewhere" : "Your place";
   }
+  if (field === "headerAlbumId") {
+    if (value === null || value === undefined) return "Auto";
+    return (typeof value === "string" && names.album(value)) || "An album no longer here";
+  }
+  if (field === "headerPosition") {
+    if (value === null || value === undefined) return "Auto";
+    return typeof value === "number" ? `${value}%` : "—";
+  }
+  if (field === "headerQuiet") {
+    return value === true ? "On" : "Off";
+  }
   if (presentationFields.has(field)) {
     if (value === null || value === undefined) return "Account default";
     if (field === "grouped") return value === true ? "Release type" : "None";
+    if (field === "gatefold") return value === true ? "On" : "Off";
     return typeof value === "string" ? (presentationValues[value] ?? value) : "—";
   }
   if (field === "linkTarget") return value === "app" ? "App" : "Web page";

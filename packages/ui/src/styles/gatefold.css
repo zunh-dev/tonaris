@@ -1,4 +1,6 @@
 /* DS-19, DS-40. Artwork is the color source. Keep chrome on opaque surfaces over bright covers. */
+
+/* Workspace chrome adjustments (#630): sidebar branch selection, dialog footers, inspector fields. */
 .tree-entry::before {
   content: "";
   position: absolute;
@@ -29,6 +31,7 @@
 .album-section :is(button, a)[aria-expanded] {
   padding-inline: 12px;
 }
+/* Panorama list/folder header and personal header editor. */
 .panorama {
   flex: none;
   container-type: inline-size;
@@ -79,12 +82,14 @@
 .panorama-top [data-page-chrome] nav ol {
   color: var(--fg-primary);
 }
-.panorama-top [data-slot="button"]:not([aria-pressed="true"]) {
+.panorama-top [data-slot="button"]:not([aria-pressed="true"]),
+.panorama-top [data-slot="owner-pill"] {
   background-color: var(--bg-on-artwork);
   color: var(--fg-on-artwork);
   backdrop-filter: blur(12px);
 }
-.panorama-top [data-slot="button"]:hover {
+.panorama-top [data-slot="button"]:hover,
+.panorama-top [data-slot="owner-pill"]:hover {
   background-color: var(--bg-hover);
   color: var(--fg-primary);
 }
@@ -174,6 +179,7 @@
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
+/* Gatefold Spotlight stage and album selector. */
 .gatefold {
   isolation: isolate;
   container-type: inline-size;
@@ -185,6 +191,7 @@
   overflow: auto;
   padding: 0 24px 18px;
   gap: 12px;
+  background: var(--bg-app);
 }
 .gatefold-tools {
   gap: 6px;
@@ -268,9 +275,6 @@
 }
 .gatefold:has(.spotlight-zoom[open]) .spotlight-art {
   transform: none;
-}
-.gatefold {
-  background: var(--bg-app);
 }
 .spotlight-light {
   position: absolute;
@@ -456,6 +460,7 @@ main > .gatefold .spotlight-art {
   gap: clamp(2px, 0.58cqw, 9px);
   padding: 5px;
   --sleeve-size: clamp(44px, 7cqw, 70px);
+  touch-action: pan-y;
 }
 .sleeves button {
   flex: 0 1 var(--sleeve-size);
@@ -465,9 +470,12 @@ main > .gatefold .spotlight-art {
   grid-template-rows: var(--sleeve-size) 20px;
   gap: 8px;
   container-type: inline-size;
+  user-select: none;
 }
 .sleeve-art {
   display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
   place-content: center;
   overflow: hidden;
   width: 100%;
@@ -489,16 +497,6 @@ main > .gatefold .spotlight-art {
   width: 100%;
   height: 100%;
   aspect-ratio: auto;
-}
-.sleeve-art {
-  grid-template-columns: 100%;
-  grid-template-rows: 100%;
-}
-.sleeves {
-  touch-action: pan-y;
-}
-.sleeves button {
-  user-select: none;
 }
 .sleeves img {
   -webkit-user-drag: none;

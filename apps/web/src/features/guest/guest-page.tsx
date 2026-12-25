@@ -222,6 +222,7 @@ function ListContents({
     sortAlbums(albumsIn(snapshot, list.id), { mode: view.sort, dir: view.dir }),
     view.grouped,
   );
+  const ordered = parts.flatMap((part) => part.albums);
   return (
     <>
       <div className="flex flex-col gap-2">
@@ -236,10 +237,15 @@ function ListContents({
           Your view settings aren't saved — sign in to keep them.
         </p>
       </div>
-      {view.layout === "gatefold" ? (
-        <Gatefold key={list.id} albums={parts.flatMap((part) => part.albums)} links={linksOf} />
+      {view.layout === "gatefold" && ordered.length > 0 ? (
+        <Gatefold key={list.id} albums={ordered} links={linksOf} />
       ) : (
-        <AlbumSections list={list} parts={parts} linksOf={linksOf} layout={view.layout} />
+        <AlbumSections
+          list={list}
+          parts={parts}
+          linksOf={linksOf}
+          layout={view.layout === "grid" ? "grid" : "rows"}
+        />
       )}
     </>
   );

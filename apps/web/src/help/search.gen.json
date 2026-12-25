@@ -272,7 +272,7 @@
   "anchor": "add-albums-from-links",
   "keywords": "",
   "keys": "C cmd command ctrl control Enter",
-  "text": "Choose Add album in the sidebar, or press C. In Edit mode you can also choose Add album above a list. Paste the links into Links, one per line. Check List. It starts with the list you're viewing. Choose it to pick another list, or No list (goes to Unsorted). Choose Add to followed by the list name (Add for Unsorted), or press ⌘ Enter. One link per line. Every album goes into the list you choose. You can add up to 200 links at once. In Editing mode, a list also has Add album below its albums. To add an artist's albums with their details in one go, import an album list instead."
+  "text": "Choose Add album in the sidebar, or press C. In Edit mode you can also choose Add album above a list. Paste the links into Links, one per line. Check List. It starts with the list you're viewing. Choose it to pick another list, or No list (goes to Unsorted). Choose Add to followed by the list name (Add for Unsorted), or press ⌘ Enter. One link per line. Every album goes into the list you choose. You can add up to 200 links at once. To add an artist's albums with their details in one go, import an album list instead."
  },
  {
   "id": "add-albums/paste-links#paste-straight-into-a-list",
@@ -921,7 +921,7 @@
   "anchor": "put-things-in-your-own-order",
   "keywords": "",
   "keys": "V option alt up arrow down shift cmd command ctrl control K",
-  "text": "Your own order is the Manual sort. Each list, each folder, the top level and Unsorted keep their own. choose Display, or press V, and set Sort to Manual. Select an album, folder or list in the view. Press ⌥ ↑ or ⌥ ↓ to move it up or down by one place. Press ⌥ ⇧ ↑ or ⌥ ⇧ ↓ to move it to the top or the bottom. With the mouse: in Editing mode, drag a card to where you want it. A line between the cards shows where it will go. In Rows, point at a row, then drag the handle at its left edge. To a numbered place: select the item, press ⌘ K, choose Move to position…, type the number and choose Move. Under another sort, nothing moves, and Tonaris offers Switch to manual order. Good to know: An album you add to a list goes at its end. An album arriving in Unsorted goes at its top. The sidebar shows the folders and lists in the order their folder's page shows them. Your order is yours alone. People you share a list with keep their own order of it."
+  "text": "Your own order is the Manual sort. Each list, each folder, the top level and Unsorted keep their own. Choose Display, or press V, and set Sort to Manual. Select an album, folder or list in the view. Press ⌥ ↑ or ⌥ ↓ to move it up or down by one place. Press ⌥ ⇧ ↑ or ⌥ ⇧ ↓ to move it to the top or the bottom. With the mouse: in Editing mode, drag a card to where you want it. A line between the cards shows where it will go. In Rows, point at a row, then drag the handle at its left edge. To a numbered place: select the item, press ⌘ K, choose Move to position…, type the number and choose Move. Under another sort, nothing moves, and Tonaris offers Switch to manual order. Good to know: An album you add to a list goes at its end. An album arriving in Unsorted goes at its top. The sidebar shows the folders and lists in the order their folder's page shows them. Your order is yours alone. People you share a list with keep their own order of it."
  },
  {
   "id": "organize/move-and-rearrange#moving-something-you-share",
@@ -1185,7 +1185,7 @@
   "anchor": "what-it-shows",
   "keywords": "",
   "keys": "",
-  "text": "From the top: The cover, title and artist. The top of the panel takes the cover's color. Links: each streaming service the album has a link for. Choose one to listen there. Custom fields: your own fields and their values, such as a rating or where you bought it. Lists: every list the album is in. Choose one to open it. An album in no list shows Unsorted. Properties: its release type, whether it's live, its year and its recording years, when you added it, how many lists it's in, and its services. A line under them says which year it sorts by."
+  "text": "From the top: The cover, title and artist. In a list or Unsorted, the top of the panel keeps the list header's color; on an album's own page, it takes the cover's color. Links: each streaming service the album has a link for. Choose one to listen there. Custom fields: your own fields and their values, such as a rating or where you bought it. Lists: every list the album is in. Choose one to open it. An album in no list shows Unsorted. Properties: its release type, whether it's live, its year and its recording years, when you added it, how many lists it's in, and its services. A line under them says which year it sorts by."
  },
  {
   "id": "browse/album-panel#make-it-wider-or-narrower",
@@ -1911,7 +1911,7 @@
   "anchor": "shared-with-me",
   "keywords": "",
   "keys": "V cmd command ctrl control K",
-  "text": "Shared with me in the sidebar lists what's shared with you, each with its owner's name, such as Summer 2026 · Mira. A pencil after it means you can edit it. Choose Shared with me itself to see them all, by owner, each marked \"by invitation\" or \"from a link\". A shared folder or list opens with \"View only · Shared by Mira\" at the top, or \"Can edit\" when you can edit it. Choose it to see more about Mira. What you see is always up to date: when Mira adds an album, it shows without reloading. How it looks is up to you. choose Display, or press V, to sort, group, or show covers. Your choices are saved for you on all your devices, and never change Mira's. A shared list opens view-only, with the owner's name at the top. Search finds shared albums, folders and lists too: press ⌘ K and look under Shared with me. This needs a connection."
+  "text": "Shared with me in the sidebar lists what's shared with you, each with its owner's name, such as Summer 2026 · Mira. A pencil after it means you can edit it. Choose Shared with me itself to see them all, by owner, each marked \"by invitation\" or \"from a link\". A shared folder or list opens with \"View only · Shared by Mira\" at the top, or \"Can edit\" when you can edit it. Choose it to see more about Mira. What you see is always up to date: when Mira adds an album, it shows without reloading. How it looks is up to you. Choose Display, or press V, to sort, group, or show covers. Your choices are saved for you on all your devices, and never change Mira's. A shared list opens view-only, with the owner's name at the top. Search finds shared albums, folders and lists too: press ⌘ K and look under Shared with me. This needs a connection."
  },
  {
   "id": "share/shared-with-you#copy-one-into-your-collection",

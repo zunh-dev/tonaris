@@ -411,14 +411,22 @@ test("cards give a long title or artist a second line, and each row of cards onl
   const before = await art.boundingBox();
   await border.click();
   await expect(border).toHaveAttribute("data-open", "true");
-  const starts = await titleOf(border).evaluate((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    return [...range.getClientRects()].map((rect) => Math.round(rect.left));
-  });
-  const cover = await art.boundingBox();
-  expect(cover?.width).toBe(before?.width);
-  expect(starts).toEqual([Math.round(cover?.x ?? 0), Math.round(cover?.x ?? 0)]);
+  await expect
+    .poll(async () => {
+      const cover = await art.boundingBox();
+      if (!cover) return undefined;
+      const starts = await titleOf(border).evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()].map((rect) => Math.round(rect.left));
+      });
+      const left = Math.round(cover.x);
+      return {
+        width: cover.width,
+        aligned: starts.length === 2 && starts.every((s) => s === left),
+      };
+    })
+    .toEqual({ width: before?.width, aligned: true });
   await expect(titleOf(border)).toHaveCSS("box-shadow", "none");
 });
 

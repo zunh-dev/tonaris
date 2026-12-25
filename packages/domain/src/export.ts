@@ -27,9 +27,10 @@ import { z } from "./zod";
 export const exportFormat = "tonaris-export";
 /**
  * Semver: a minor version only adds fields (TS-81). 1.1 added `accountDefaults.folderLayout` (TON-174); 1.2 added
- * `tree.containers[].color` (TON-175); 1.3 added `tree.containers[].icon` (TON-306).
+ * `tree.containers[].color` (TON-175); 1.3 added `tree.containers[].icon` (TON-306); 1.4 added `gatefold` and
+ * personal view headers (`headerAlbumId`, `headerPosition`, `headerQuiet`) (#630).
  */
-export const exportFormatVersion = "1.3";
+export const exportFormatVersion = "1.4";
 
 /** What replaces a value a provider's policy keeps out of exports and from agents (TS-15, FR-08.8). */
 export const withheld = { withheld: "provider-policy" } as const;
@@ -311,8 +312,17 @@ export function buildExport(
 
   const views: TonarisExport["personal"]["views"] = {};
   for (const prefs of source.views.filter((view) => isOwnView(view.viewKey))) {
-    const { viewKey, ...choices } = prefs;
-    views[viewKey] = { ...choices, order: [] };
+    const { viewKey, headerAlbumId, ...choices } = prefs;
+    views[viewKey] = {
+      ...choices,
+      ...(headerAlbumId !== undefined
+        ? {
+            headerAlbumId:
+              headerAlbumId !== null && owned.has(headerAlbumId) ? headerAlbumId : null,
+          }
+        : {}),
+      order: [],
+    };
   }
   for (const [viewKey, placed] of positionsOf) {
     // Fractional-index keys compare bytewise (TS-16).

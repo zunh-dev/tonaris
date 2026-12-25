@@ -187,18 +187,26 @@ function isCreationOptions(value: unknown): value is PublicKeyCredentialCreation
 export async function signInWithPasskey({
   autofill = false,
   fetcher = fetch,
-}: { autofill?: boolean; fetcher?: typeof fetch } = {}): Promise<AuthResult> {
+  authenticate = startAuthentication,
+}: {
+  autofill?: boolean;
+  fetcher?: typeof fetch;
+  authenticate?: (options: Parameters<typeof startAuthentication>[0]) => Promise<unknown>;
+} = {}): Promise<AuthResult> {
   const options = await call("/passkey/generate-authenticate-options", undefined, fetcher);
-  if (!options.ok) return options;
-  if (!isRequestOptions(options.json)) return { ok: false, reason: "unknown" };
+  if (!options.ok) return autofill ? { ok: false, reason: "cancelled" } : options;
+  if (!isRequestOptions(options.json)) {
+    return { ok: false, reason: autofill ? "cancelled" : "unknown" };
+  }
   let response: unknown;
   try {
-    response = await startAuthentication({
+    response = await authenticate({
       optionsJSON: options.json,
       useBrowserAutofill: autofill,
     });
   } catch (error) {
-    return { ok: false, ...ceremonyFailure(error) };
+    // Autofill runs silently on page load; failures before a visitor picks a passkey stay quiet.
+    return autofill ? { ok: false, reason: "cancelled" } : { ok: false, ...ceremonyFailure(error) };
   }
   return post("/passkey/verify-authentication", { response }, fetcher);
 }

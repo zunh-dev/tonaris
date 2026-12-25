@@ -24,7 +24,7 @@ This spec defines how Tonaris looks, reads, and behaves on screen: visual system
 
 These decisions supersede earlier web mockups and values below.
 
-- **DS-12, DS-13, DS-17, DS-19.** Use graphite surfaces, restrained borders, pale controls and high-contrast keyboard focus. Inter stays on controls and body copy. Use the system book serif for display headings. Chorus uses five tilted ellipses, with a pale centre and darker pairs on the installed icon. Respect reduced motion.
+- **DS-12, DS-13, DS-15, DS-17, DS-19.** Use graphite surfaces, restrained borders, pale controls and high-contrast keyboard focus. Inter stays on controls and body copy. Use the system book serif for display headings. Buttons are 24, 30 and 34 px (`--control-height`), while inputs stay 32 px and dense menu items 28 px. Chorus uses five tilted ellipses, with a pale centre and darker pairs on the installed icon. Respect reduced motion.
 - **DS-30, DS-40, DS-46, DS-49.** Use a compact tree with selection inside the branch guides. Crop one list cover across the heading and use its hue throughout the view. Grid cards keep their width when the panel opens. Put release labels beside metadata. Keep artwork URL and Find in Edit. Gatefold uses Spotlight. Center one cover between two arrows, place the title, metadata and links below it and light the surrounding area from the active artwork. Keep the list palette in the inspector. Use a sliding window of up to 21 covers, with a full-range scrubber for longer lists and a searchable index. The selected album can change without replacing the header. Preserve sort, grouping and personal choices.
 - **DS-90, DS-120, DS-122.** Lead with a working album selector, a read-only fictional collection, a tour of Field Notes and feature examples. Keep the invitation and signed-in paths. Use the same mark and display type in Help and sign-in. Keep one search field at the top of Help.
 
@@ -131,7 +131,7 @@ Components consume semantic tokens only, never primitives. *(Q-10)*
 | --- | --- | --- |
 | All informational text, including `fg.tertiary` | 4.5:1 | its actual background (`bg.app`, `bg.panel`, `bg.raised`, `bg.hover`) |
 | UI component boundaries (input borders, focus ring) and status icons | 3:1 | adjacent colors |
-| `fg.disabled` | 0.47 0.005 285 | — |
+| `fg.disabled` | exempt | — |
 
 *(Q-02)*
 
@@ -145,6 +145,7 @@ Components consume semantic tokens only, never primitives. *(Q-10)*
 - **Rows:** desktop album rows are 36px; mobile rows are 56px.
 - **Touch targets** are at least 44×44px on mobile.
 - *As built in TON-218:* a dialog's text buttons are 32px through its surface (`dialogSurfaceClass`), small and icon buttons keeping theirs. Below 768px, segmented controls are 44px tall, a switch has a 44px target around it, and a dialog's and a toast's close buttons and a toast's actions are 44px.
+- *As built in #630:* buttons are 24px (`sm`), 30px (`md`, icon buttons and panorama layout toggles) and 34px (`lg`, dialog footer buttons and Spotlight actions, via `--control-height`). Inputs stay 32px and dense menu items stay 28px.
 - **Radius:** 4 for chips, artwork, and checkboxes; 6 for buttons and inputs; 8 for popovers, menus, and cards; 12 for dialogs, sheets, and the palette.
 
 **DS-16 Elevation.**
@@ -178,6 +179,7 @@ Components consume semantic tokens only, never primitives. *(Q-10)*
   - The view narrows at once as it opens, and widens at once as it closes, while the inspector slides out over it, inert.
   - Switching albums in it doesn't move it. Reduced motion fades it instead. Back, forward, and an inspector already open as the page loads show it at once.
   - Built with Web Animations, before the inspector paints (`inspector-slide.ts`).
+  - *As built in #630:* on desktop, the inspector enters over 180ms and leaves over 130ms with a 14px horizontal shift and opacity fade; the phone sheet keeps its vertical slide and reduced motion stays opacity-only.
 
 *(Q-02)*
 
@@ -890,6 +892,7 @@ There's no description excerpt or Created column on cards; Rows keeps them.
 - **The top takes the cover's color.** A wash behind the panel's content, from the cover's hue at its top to transparent 28rem down. Its color is `oklch(0.21 c h)`: h is the cover's main hue, c its chroma capped at 0.08 (`washColor` in `packages/ui/src/lib/wash.ts`). 0.21 is the lightest at which every text color, a field's placeholder included, keeps 4.5:1 for every hue; the token test checks all 72 hues in 5° steps.
   - **The main hue** is read in the browser from the image the proxy serves, which lets the web app's origin read its pixels (CORS, with `Vary: Origin`). It is fetched apart from the panel's `<img>`, which keeps showing at once (TON-159), downscaled to 24 × 24, and counted in 512 color buckets weighted toward saturated mid-tones, so a cover's color wins over a plain ground. Nearly transparent pixels don't count.
   - It fades in over 200 ms once read; a cover read before shows its wash at once, as does reduced motion. An album without artwork, or a cover that can't be read, keeps the plain panel.
+  - *As built in #630:* in a list or Unsorted, the panel wash takes the list header's hue instead of the open album's, with chroma capped at 0.035 (`washMaxChroma`); an album's own page still uses its cover.
 - **Properties.** The read-only facts gather in one block at the end, labels in `fg.tertiary` on the left (8rem), values in `fg.primary` on the right: in Viewing mode the release type, live, the original year and the recording years (shown for a live album or one that has them, TON-326), with which year sorts, which leaves no Chronology section; then, in both modes, Added, In lists ("None, in Unsorted" for none) and Links, the services by name. It replaces Info. Editing mode keeps Chronology's fields above.
 - **Dividers.** A `border.subtle` line above each section, 20 px over its heading; sections are 20 px apart.
 
@@ -2161,6 +2164,10 @@ The creator chose direction 1, "in the app's clothes", refined, from sketches on
 *As built in TON-185* (from the creator's manual testing, 9 November 2026): **a signed-in visitor is offered Open Tonaris.** Signed-in people reach the page through the guest page's wordmark, links passed on, or to look at it, and Sign in gave them the email form again.
 - **The server's page stays the same for everyone,** with Sign in, so crawlers, link previews and caching are unaffected.
 - **Once the browser learns the visitor is signed in** (`GET /v1/me`, as the workspace asks), the header's, the hero's and the close's Sign in become **Open Tonaris**, to `/` and so to the last view. The close reads "Tonaris is invitation-only for now. You're signed in, so your collection is one click away." Until the answer comes, a signed-in visitor sees Sign in for a moment.
+
+*As built in #630:* **an interactive landing page with bundled illustrations.**
+- **Title and hero:** "Your albums, in one place." over a live selector for ten fictional albums, using bundled WebP artwork and OKLCH sample-palette semantic tokens (`tokens.css`).
+- **Demo, tour and features:** visitors can open a read-only demo collection with Grid, Rows and Gatefold layouts, a four-step tour following Field Notes, and feature examples without signing in. Signed-in visitors see **Open Tonaris** after the session check and "You’re signed in. Your collection is ready." in the invitation band.
 
 **DS-122 Help** (`/help`, `/help/{section}/{page}`, server-rendered). *(FR-16; decided with the creator 21 November 2026 from the variants canvas TON-307: picks 1A, 2A, 3A with 3C, 4A, 5A with 5C, and 6A)*
 - **The frame:** a "Skip to content" link first; then the sticky header, as the landing page's (DS-120): the wordmark, which leads to `/welcome`, "Help" in `text.brand` at medium weight, which leads to Help's home, and Sign in, or Open Tonaris once the browser learns the visitor is signed in (TON-185). The footer has the wordmark and Terms · Privacy.

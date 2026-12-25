@@ -1,3 +1,4 @@
+import { pageScroll } from "@/common/page-scroll";
 import type { SharedAlbum } from "@/features/guest/share-content";
 import { ServiceAnchor, type Destination } from "@/features/open/service-anchor";
 import { ordered, useServiceOrder } from "@/features/open/service-choices";
@@ -141,6 +142,7 @@ export function Gatefold({
     // The keyboard handlers delegate from all the album controls inside this named region.
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <section
+      {...pageScroll("view")}
       className="gatefold"
       aria-label="Gatefold"
       onKeyDown={navigate}

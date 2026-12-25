@@ -111,6 +111,12 @@ describe("DS-14 contrast targets", () => {
     expect(failures(colors, [...surfaces, "bg-selected"], 3)).toEqual([]);
   });
 
+  test("sample collection accents reach 4.5:1 on surfaces and behind fg-on-accent (#630)", () => {
+    const tints = Array.from({ length: 10 }, (_, index) => `promo-tint-${index}`);
+    expect(failures(tints, surfaces, 4.5)).toEqual([]);
+    expect(failures(["fg-on-accent"], tints, 4.5)).toEqual([]);
+  });
+
   test("a failing pair is reported by name and ratio", () => {
     expect(failures(["fg-disabled"], ["bg-hover"], 4.5)).toEqual([
       expect.stringMatching(/^fg-disabled on bg-hover: \d\.\d\d:1 < 4\.5:1$/),

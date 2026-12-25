@@ -99,7 +99,7 @@ test("the public sample follows the selected album and switches between layouts"
     await expect(button).toHaveAttribute("aria-pressed", "true");
   }
   await checkLayout("Grid");
-  await checkLayout("List");
+  await checkLayout("Rows");
   await checkLayout("Gatefold");
   await page.getByRole("button", { name: "Apple Music" }).click();
   await expect(page.getByRole("status")).toContainText("fictional");

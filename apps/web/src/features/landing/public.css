@@ -839,23 +839,6 @@
   font-size: 11px;
   margin: 6px 0 14px;
 }
-.public-site .promo .miniAlbum {
-  font-size: 12px;
-  margin-bottom: 10px;
-  gap: 9px;
-}
-.public-site .promo .miniAlbum .art {
-  width: 38px;
-  flex: none;
-}
-.public-site .promo .miniAlbum strong {
-  display: block;
-  font-weight: 535;
-}
-.public-site .promo .miniAlbum .muted {
-  display: block;
-  font-size: 10px;
-}
 .public-site .promo .phoneLine {
   height: 3px;
   background: var(--ink);
@@ -1117,122 +1100,6 @@
   display: block;
   width: 100%;
 }
-.public-site .promo .helpHeading {
-  text-align: center;
-  isolation: isolate;
-  position: relative;
-  display: grid;
-  place-items: center;
-  padding: 56px var(--outer);
-  gap: 27px;
-}
-.public-site .promo .helpHeading .sky img {
-  object-position: center 51%;
-  opacity: 0.48;
-}
-.public-site .promo .helpHeading .sky:after {
-  background: linear-gradient(var(--paper), transparent 40%, var(--paper));
-}
-.public-site .promo .helpHeading .bar {
-  width: min(505px, 100%);
-  background: var(--bg-panel);
-  box-shadow:
-    inset 0 0 0 1px var(--edge),
-    0 6px 24px color-mix(in srgb, var(--promo-shadow) 20%, transparent);
-  padding: 0 18px;
-  gap: 12px;
-  border-radius: 11px;
-}
-.public-site .promo .helpHeading .bar:focus-within {
-  box-shadow: 0 0 0 2px var(--tint);
-}
-.public-site .promo .helpHeading input {
-  height: 52px;
-  width: 100%;
-  font-size: 16px;
-}
-.public-site .promo .helpBody {
-  margin: 4px var(--outer) 46px;
-  min-height: 316px;
-}
-.public-site .promo .helpBody a {
-  font-size: 13px;
-  color: var(--sub);
-}
-.public-site .promo .helpRows {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0 28px;
-  margin-top: 18px;
-}
-.public-site .promo .helpItem {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 14px;
-  text-align: left;
-  padding: 22px 0;
-  border-top: 1px solid var(--rule);
-}
-.public-site .promo .helpItem > .ico:first-child {
-  color: var(--tint);
-}
-.public-site .promo .helpItem > .ico:last-child {
-  margin-left: auto;
-  color: var(--soft);
-  width: 14px;
-}
-.public-site .promo .helpItem small {
-  display: block;
-  color: var(--soft);
-  font-size: 12px;
-  margin-bottom: 3px;
-}
-.public-site .promo .helpItem strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 515;
-  line-height: 1.35;
-}
-.public-site .promo .helpItem:hover strong {
-  color: var(--tint);
-}
-.public-site .promo .searchResults {
-  grid-template-columns: 1fr;
-}
-.public-site .promo .excerpt {
-  display: block;
-  font-size: 13px;
-  color: var(--sub);
-  margin-top: 4px;
-  text-wrap: pretty;
-}
-.public-site .promo .docLayout {
-  display: grid;
-  grid-template-columns: 182px 1fr;
-  gap: 5cqw;
-  align-items: start;
-  padding: 40px var(--outer) 66px;
-}
-.public-site .promo .docLayout .inline {
-  margin-bottom: 14px;
-}
-.public-site .promo .docLayout h1 {
-  font-size: clamp(37px, 4.7cqw, 69px);
-}
-.public-site .promo .docLayout article {
-  max-width: 580px;
-}
-.public-site .promo .docLayout h3 {
-  font-size: 19px;
-  margin: 29px 0 9px;
-}
-.public-site .promo .docLayout .nextpage {
-  margin-top: 36px;
-  padding-top: 22px;
-  border-top: 1px solid var(--rule);
-  align-items: flex-start;
-}
 .public-site .promo .signBody {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1278,28 +1145,6 @@
 .public-site .promo .signForm .text strong {
   font-weight: 570;
   color: var(--ink);
-}
-.public-site .promo .signActions {
-  margin: 13px 0 4px;
-}
-.public-site .promo .signActions label {
-  display: block;
-  font-weight: 480;
-  font-size: 13px;
-}
-.public-site .promo .signActions input {
-  display: block;
-  height: 44px;
-  width: 100%;
-  margin-top: 7px;
-  font-size: 16px;
-  letter-spacing: -0.015em;
-  font-weight: 415;
-}
-.public-site .promo .signActions input.code {
-  letter-spacing: 0.18em;
-  text-align: center;
-  font-size: 20px;
 }
 .public-site .promo .or {
   color: var(--soft);
@@ -1382,9 +1227,6 @@
   }
   .public-site .promo .arrows .number {
     display: none;
-  }
-  .public-site .promo .helpRows:not(.searchResults) {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 @container tonaris (max-width:790px) {
@@ -1725,31 +1567,6 @@
   .public-site .promo .overlay > div {
     width: min(85cqw, 490px);
   }
-  .public-site .promo .helpHeading {
-    padding-block: 29px 40px;
-  }
-  .public-site .promo .helpHeading h1 {
-    font-size: clamp(36px, 9.3cqw, 48px);
-  }
-  .public-site .promo .helpRows:not(.searchResults),
-  .public-site .promo .docLayout {
-    grid-template-columns: 1fr;
-  }
-  .public-site .promo .helpItem {
-    padding: 16px 0;
-  }
-  .public-site .promo .docLayout {
-    padding: 12px var(--outer) 22px;
-  }
-  .public-site .promo .guideNav .leaf {
-    display: none;
-  }
-  .public-site .promo .docLayout .inline {
-    margin: 0;
-  }
-  .public-site .promo .docLayout .text {
-    font-size: 16px;
-  }
   .public-site .promo .signPicture {
     display: none;
   }
@@ -1876,12 +1693,6 @@
   font-size: 13px;
   font-weight: 450;
 }
-.public-site .promo .helpHeading input {
-  text-align: left;
-}
-.public-site .promo .helpHeading input::placeholder {
-  color: var(--soft);
-}
 .public-site
   .promo
   .hero
@@ -1943,12 +1754,6 @@
 .public-site .promo .squares .entry {
   width: 100%;
 }
-.public-site .promo .guideNav .inline {
-  padding-inline: 7px;
-}
-.public-site .promo .helpItem .excerpt {
-  max-width: 60ch;
-}
 .public-site .promo .hero .caption span {
   color: var(--fg-secondary);
 }
@@ -1995,9 +1800,6 @@
   }
   .public-site .promo .choice[aria-pressed="true"] {
     color: var(--tint);
-  }
-  .public-site .promo .helpHeading .bar {
-    padding: 0 12px;
   }
   .public-site .promo .signForm h1 {
     line-height: 1.04;

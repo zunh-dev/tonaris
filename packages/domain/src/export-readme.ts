@@ -20,7 +20,7 @@ This archive holds your whole Tonaris collection as it was on ${data.exportedAt.
 
 - **\`format\`, \`formatVersion\`, \`exportedAt\`**: what the file is, its version (${exportFormatVersion}), and when it was made. The whole file is one moment: no change is half in it.
 - **\`conventions\`**: the rules below, repeated in the file itself.
-- **\`accountDefaults\`**: how your views sort, group and lay out unless you chose otherwise for one.
+- **\`accountDefaults\`**: how your views sort, group and lay out, including Gatefold, unless you chose otherwise for one.
 - **\`fields\`**: your custom fields, each with its \`type\` and, for choices, its \`options\` with their labels.
 - **\`albums\`**: every album, once each. An album in several lists still appears once; lists point to it by \`id\`. Each album has:
   - its metadata: \`title\`, \`artistCredit\`, \`releaseType\` (\`album\`, \`ep\`, \`single\`, \`compilation\`, or \`null\` for unclassified), \`isLive\`, \`originalYear\`, and \`recordingYearStart\` and \`recordingYearEnd\`, when it was recorded, live or not;
@@ -31,7 +31,7 @@ This archive holds your whole Tonaris collection as it was on ${data.exportedAt.
   - \`status\`: \`active\`, or \`trashed\` when it's in Trash, with its \`trashUnitId\`;
   - \`provenance\`: where each value came from: \`user\` (you), \`musicbrainz\`, \`coverartarchive\` or \`itunes-lookup\` (an Apple Music fact you confirmed).
 - **\`tree.containers\`**: your folders and lists, Trash included. Each has its \`kind\`, \`name\`, \`description\`, \`color\` (its own, or \`null\` to show its nearest folder's), \`icon\` (shown in place of the folder or list glyph, or \`null\` for none), and \`parentId\` (\`null\` at the top level). A list's \`albumIds\` are its albums, in the order they were added.
-- **\`personal.views\`**: your choices for each view: \`root\` (the top level), \`unsorted\`, or a folder's or list's ID. A choice of \`null\` follows \`accountDefaults\`. \`order\` is your manual arrangement, by item ID; items you never placed follow it in the view's usual order.
+- **\`personal.views\`**: your choices for each view: \`root\` (the top level), \`unsorted\`, or a folder's or list's ID, including Gatefold and any personal header cover, crop or color-only setting. A choice of \`null\` follows \`accountDefaults\` (or automatic artwork for headers). \`order\` is your manual arrangement, by item ID; items you never placed follow it in the view's usual order.
 - **\`trash.units\`**: what's in Trash, one unit per deletion. Each has its \`deletedAt\` and \`expiresAt\` dates, the \`containerIds\` and \`albumIds\` deleted together, and the \`formerMemberships\` that recovering it would bring back. Trash empties itself 30 days after each deletion.
 
 ## Conventions
@@ -46,7 +46,7 @@ This archive holds your whole Tonaris collection as it was on ${data.exportedAt.
 
 ## Versioning
 
-\`formatVersion\` follows semantic versioning. A new minor version only adds fields, so a program written for an earlier 1.x version keeps working; 1.1 added \`accountDefaults.folderLayout\`, 1.2 each folder's and list's \`color\`, and 1.3 their \`icon\`. A new major version would change or remove something, and this guide would say what.
+\`formatVersion\` follows semantic versioning. A new minor version only adds fields, so a program written for an earlier 1.x version keeps working; 1.1 added \`accountDefaults.folderLayout\`, 1.2 each folder's and list's \`color\`, 1.3 their \`icon\`, and 1.4 Gatefold and personal view headers. A new major version would change or remove something, and this guide would say what.
 
 ## Not included
 

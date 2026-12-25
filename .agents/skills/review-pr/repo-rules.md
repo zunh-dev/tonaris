@@ -29,7 +29,7 @@ The rules a change must follow, beyond what `bun run check` enforces. Each cites
 
 ## Web app
 
-- Components use semantic tokens only, never primitives (DS-10). Controls are 24, 28 or 32 px (DS-15).
+- Components use semantic tokens only, never primitives (DS-10). Buttons are 24, 30 or 34 px, inputs 32 px, and dense rows or menu items 28 px (DS-15).
 - The CSP forbids `style` attributes on server-rendered pages, inline scripts without the nonce, and `eval`. `packages/domain` imports Zod through `src/zod.ts` (TS-101).
 - A navigation that changes only search params on the same view, such as opening the inspector with `?album=`, passes `resetScroll: false`. A new scroll container in a page carries a `pageScroll(...)` mark, at most one of each name per page (TON-118, TON-157).
 - Copy follows DS-107 and is recorded in the design spec as built. It is never left as an open question.

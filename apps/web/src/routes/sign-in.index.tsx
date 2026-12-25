@@ -88,8 +88,7 @@ function EmailStep() {
       if (!(await browserSupportsWebAuthnAutofill()) || !open) return;
       const attempt = ++ceremony.current;
       const result = await signInWithPasskey({ autofill: true });
-      // A silent credential check can fail before the visitor has tried signing in.
-      if (open && result.ok) await passkeyDone(result, attempt);
+      if (open) await passkeyDone(result, attempt);
     }
     void offerSaved();
     return () => {

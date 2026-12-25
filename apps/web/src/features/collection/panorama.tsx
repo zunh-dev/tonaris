@@ -16,12 +16,21 @@ import { usePresentation } from "./use-presentation";
 const coverPageSize = 60;
 
 type HeaderChoice = Pick<ViewPrefsFields, "headerAlbumId" | "headerPosition" | "headerQuiet">;
+export type PanoramaAlbum = Pick<
+  Album,
+  "id" | "title" | "artistCredit" | "originalYear" | "artworkUrl"
+> & { artworkSignature?: string | undefined };
 
 // Resolve only against the albums this person can still see. Never persist URLs or signatures in preferences.
-export function usePanorama(key: string | undefined, draft?: HeaderChoice) {
+export function usePanorama(
+  key: string | undefined,
+  draft?: HeaderChoice,
+  visibleAlbums?: readonly PanoramaAlbum[],
+) {
   const data = useCollectionData();
   const choice = draft ?? (key ? data.views.get(key) : undefined);
-  const albums = useMemo(() => {
+  const albums = useMemo<readonly PanoramaAlbum[]>(() => {
+    if (visibleAlbums !== undefined) return visibleAlbums;
     if (!key) return [];
     if (key === "unsorted") return data.unsortedAlbums;
     const node = data.tree.byId.get(key);
@@ -40,7 +49,7 @@ export function usePanorama(key: string | undefined, draft?: HeaderChoice) {
     ))
       unique.set(album.id, album);
     return [...unique.values()];
-  }, [key, data]);
+  }, [key, data, visibleAlbums]);
   const covers = useMemo(() => albums.filter((a) => artworkSrc(a)), [albums]);
   const cover = covers.find((a) => a.id === choice?.headerAlbumId) ?? covers[0];
   return { albums, covers, cover, src: cover && artworkSrc(cover), choice };
@@ -79,19 +88,27 @@ export function Panorama({
   title,
   children,
   editing,
+  canEditHeader = editing,
   folder,
   add,
+  albums: visibleAlbums,
 }: {
   viewKey: string;
   title: string;
   children: ReactNode;
   editing: boolean;
+  canEditHeader?: boolean;
   folder: boolean;
   add?: ReactNode;
+  albums?: readonly PanoramaAlbum[];
 }) {
   const client = useSyncClient();
   const [draft, setDraft] = useState<HeaderChoice>();
-  const { albums, cover, covers, src, choice } = usePanorama(viewKey, editing ? draft : undefined);
+  const { albums, cover, covers, src, choice } = usePanorama(
+    viewKey,
+    canEditHeader ? draft : undefined,
+    visibleAlbums,
+  );
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(coverPageSize);
   const matches = useMemo(() => {
@@ -138,7 +155,7 @@ export function Panorama({
               {years && <span>{years}</span>}
             </div>
           </div>
-          {editing && cover && (
+          {canEditHeader && cover && (
             <Button
               variant="ghost"
               aria-label="Edit header"
@@ -163,7 +180,7 @@ export function Panorama({
           )}
         </div>
       </div>
-      {draft && editing && (
+      {draft && canEditHeader && (
         <div className="header-editor">
           <div className="flex flex-wrap items-center gap-2">
             <Button

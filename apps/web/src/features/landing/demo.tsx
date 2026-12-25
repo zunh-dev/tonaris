@@ -234,7 +234,7 @@ export function Demo({ initial, brand }: { initial: LandingAlbum; brand: ReactNo
               {(
                 [
                   ["Grid", LayoutGrid],
-                  ["List", Rows3],
+                  ["Rows", Rows3],
                   ["Gatefold", GalleryHorizontalEnd],
                 ] as const
               ).map(([m, Icon]) => (
