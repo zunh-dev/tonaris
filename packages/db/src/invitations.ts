@@ -11,7 +11,7 @@ import {
   type InvitationState,
 } from "@tonaris/domain";
 
-import type { Database } from "./client";
+import type { Database, Transaction } from "./client";
 import { containers, shareGrants, users } from "./schema";
 
 const owners = aliasedTable(users, "owners");
@@ -92,7 +92,7 @@ export async function invitationState(
 
 /** What emailing a pending invitation marked for sending needs: the recipient's current address and the names. */
 export async function invitationToDeliver(
-  db: Database,
+  db: Transaction,
   grantId: string,
 ): Promise<
   | {

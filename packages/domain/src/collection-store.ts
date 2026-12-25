@@ -266,7 +266,8 @@ export type CollectionStore = {
   moveGrant(id: string, from: ShareGrantStatus, to: ShareGrantStatus): Promise<boolean>;
   /** Sets the grant's role; lowering it to view is recorded in the revocation ledger (FR-07.18, TS-113). */
   setGrantRole(id: string, role: ShareRole): Promise<void>;
-  setGrantEmailStatus(id: string, status: EmailStatus): Promise<void>;
+  /** Returns false if the recipient already answered the invitation (TS-33). */
+  setGrantEmailStatus(id: string, status: EmailStatus): Promise<boolean>;
   /**
    * Saves the container to the viewer's references (TS-33, FR-07.13). With `linkId`, the reference points at that
    * link; without, one they have keeps its link. Answers what happened.

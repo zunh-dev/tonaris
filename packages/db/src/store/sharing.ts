@@ -156,7 +156,12 @@ export function sharingStore(tx: Transaction) {
         await recordInLedger(tx, { type: "shareGrant.roleLowered", grantId: id });
     },
     async setGrantEmailStatus(id, status) {
-      await tx.update(shareGrants).set({ emailStatus: status }).where(eq(shareGrants.id, id));
+      const changed = await tx
+        .update(shareGrants)
+        .set({ emailStatus: status })
+        .where(and(eq(shareGrants.id, id), eq(shareGrants.status, "pending")))
+        .returning({ id: shareGrants.id });
+      return changed.length > 0;
     },
     async dropGrantReference(viewerId, containerId) {
       const dropped = await tx

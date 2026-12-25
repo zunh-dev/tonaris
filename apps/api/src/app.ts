@@ -169,9 +169,8 @@ export function createApp({
     run: mutationRunner(db, {
       capture,
       shareSecret: config.authSecret,
-      email,
+      wakeJobs,
       webOrigin: config.webOrigin,
-      logError,
     }),
     announce: announcer(hub),
   };

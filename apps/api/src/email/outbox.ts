@@ -14,6 +14,7 @@ import {
   recordInvitationEmail,
   type Database,
   type JobRow,
+  type Transaction,
 } from "@tonaris/db";
 import {
   EmailDeliveryError,
@@ -38,8 +39,8 @@ const emailJobSchema = z.object({
   expiresAt: z.iso.datetime().optional(),
 });
 
-/** The API's email port: queues the email and wakes the worker. */
-export function emailOutbox(db: Database, wake: () => void): EmailPort {
+/** Queue an email. Inside a transaction the caller wakes the worker after commit. */
+export function emailOutbox(db: Database | Transaction, wake?: () => void): EmailPort {
   return {
     async send(template, to, data, { outcome } = {}) {
       const lifetime = emailLifetimeMs[template];
@@ -54,7 +55,7 @@ export function emailOutbox(db: Database, wake: () => void): EmailPort {
           ...(lifetime ? { expiresAt: new Date(Date.now() + lifetime).toISOString() } : {}),
         },
       });
-      wake();
+      wake?.();
     },
   };
 }

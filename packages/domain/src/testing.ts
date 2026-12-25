@@ -810,8 +810,9 @@ export function memoryStore({
     },
     setGrantEmailStatus(id, status) {
       const grant = grantRows.get(id);
-      if (grant) grant.emailStatus = status;
-      return Promise.resolve();
+      if (grant?.status !== "pending") return Promise.resolve(false);
+      grant.emailStatus = status;
+      return Promise.resolve(true);
     },
     dropGrantReference(viewerId, containerId) {
       const key = `${viewerId}:${containerId}`;

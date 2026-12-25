@@ -381,6 +381,19 @@ describe("answering invitations (FR-07.5, FR-07.6)", () => {
     expect(grants.get(pending)?.status).toBe("pending");
   });
 
+  test("a recipient who accepts during a resend wins before the email is queued", async () => {
+    const { store, run, grants } = setup();
+    const grantId = uuidv7();
+    await run(invite("anna@example.com", grantId));
+    const setStatus = store.setGrantEmailStatus.bind(store);
+    store.setGrantEmailStatus = async (id, status) => {
+      await run(answer("share.accept", id), anna);
+      return setStatus(id, status);
+    };
+    expect(codeOf(await run(answer("share.resendInvitation", grantId)))).toBe("not_found");
+    expect(grants.get(grantId)?.status).toBe("accepted");
+  });
+
   test("the owner resends a pending invitation's email", async () => {
     const { run, grants } = setup();
     const grantId = uuidv7();
