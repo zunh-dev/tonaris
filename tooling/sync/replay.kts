@@ -31,7 +31,11 @@ for (stream in trace.rows("streams")) {
             pending += row.getJSONObject("data").getString("title")
         }
     }
-    if (stream.getString("end") == "reset") {
+    val end = stream.getString("end")
+    if (end == "gap") check(next < stream.rows("changes").last().getLong("seq"))
+    if (end == "live") check(stream.getJSONObject("payload").getLong("seq") == next)
+    if (end == "reset") {
+        check(stream.getJSONObject("payload").getString("reason") == "cursor_expired")
         cursor = null
     } else {
         cursor = next

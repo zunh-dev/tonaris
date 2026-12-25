@@ -2,16 +2,23 @@
 // responses. A rejected fetch would be retried, so assert requests separately.
 import { expect, test } from "bun:test";
 
-import { mutationSchema } from "@tonaris/domain";
+import { mutationSchema, streamLiveSchema, streamResetSchema } from "@tonaris/domain";
 import trace from "@tonaris/domain/fixtures/sync.json";
 
 import { createSyncEngine } from "./engine";
+import { createOutbox } from "./outbox";
 import { entrySender } from "./transport";
 
 test("the web engine replays the native sync trace", async () => {
   const requests: number[] = [];
   const titles: string[] = [];
   let loads = 0;
+  for (const step of trace.streams) {
+    if (step.end === "reset")
+      expect(streamResetSchema.parse(step.payload).reason).toBe("cursor_expired");
+    if (step.end === "live")
+      expect(streamLiveSchema.parse(step.payload).seq).toBe(trace.expected.seq);
+  }
   const engine = createSyncEngine({
     apiUrl: "https://test.invalid",
     backoff: { minMs: 1, maxMs: 2 },
@@ -22,16 +29,19 @@ test("the web engine replays the native sync trace", async () => {
       requests.push(Number(new URL(url).searchParams.get("after")));
       if (!step) return Promise.resolve(new Response(null, { status: 401 }));
       const frames = step.changes.map(
-        (row) => "event: change\ndata: " + JSON.stringify(row) + "\n\n",
+        (row) => "id: " + row.seq + "\nevent: change\ndata: " + JSON.stringify(row) + "\n\n",
       );
-      if (step.end !== "disconnect") frames.push("event: " + step.end + "\ndata: {}\n\n");
+      if (step.payload)
+        frames.push("event: " + step.end + "\ndata: " + JSON.stringify(step.payload) + "\n\n");
       return Promise.resolve(
         new Response(
           new ReadableStream({
             start(controller) {
               controller.enqueue(new TextEncoder().encode(frames.join("")));
-              if (step.end === "live")
-                init?.signal?.addEventListener("abort", () => controller.close());
+              if (step.end === "live" || step.end === "gap")
+                init?.signal?.addEventListener("abort", () => {
+                  if (controller.desiredSize !== null) controller.close();
+                });
               else controller.close();
             },
           }),
@@ -71,20 +81,38 @@ test("interrupted writes keep the envelope, conflicts and future errors are fina
     const mutation = mutationSchema.parse(write.mutation);
     const bodies: unknown[] = [];
     for (const reply of write.responses) {
-      const send = entrySender("https://test.invalid", (_url, init) => {
-        if (typeof init?.body !== "string") throw new Error("Missing JSON body");
-        bodies.push(JSON.parse(init.body));
-        if (!reply.status) return Promise.reject(new Error("lost reply"));
-        return Promise.resolve(Response.json(reply.body, { status: reply.status }));
-      });
+      if (reply.status === 200)
+        expect(reply.body).toMatchObject({ mutationId: mutation.mutationId });
+    }
+    const send = entrySender("https://test.invalid", (_url, init) => {
+      const reply = write.responses[bodies.length];
+      if (typeof init?.body !== "string") throw new Error("Missing JSON body");
+      bodies.push(JSON.parse(init.body));
+      if (!reply)
+        return Promise.resolve(
+          Response.json(
+            {
+              code: "validation_failed",
+              status: 422,
+              type: "about:blank",
+              title: "Unexpected retry",
+            },
+            { status: 422 },
+          ),
+        );
+      if (!reply.status) return Promise.reject(new Error("lost reply"));
+      return Promise.resolve(Response.json(reply.body, { status: reply.status }));
+    });
+    const outbox = createOutbox({
+      send,
+      backoff: { minMs: 1, maxMs: 2 },
+      onState: (_, state) => {
+        if (state === "unconfirmed") answers.push(state);
+      },
+    });
+    try {
       // oxlint-disable-next-line no-await-in-loop
-      const result = await send({
-        id: mutation.mutationId,
-        createdAt: 1,
-        tab: "trace",
-        items: [{ key: "record", mutation }],
-      });
-      const outcome = "answered" in result ? result.answered[0] : undefined;
+      const [outcome] = await outbox.enqueue([{ key: "record", mutation }]);
       if (!outcome) answers.push("unconfirmed");
       else if (outcome.status === "conflict") {
         const field = outcome.conflicts[0];
@@ -92,6 +120,8 @@ test("interrupted writes keep the envelope, conflicts and future errors are fina
       } else if (outcome.status === "failed")
         answers.push(["failed", outcome.code, outcome.problem.detail].join(":"));
       else answers.push(outcome.status);
+    } finally {
+      outbox.stop();
     }
     expect(bodies).toEqual(write.responses.map(() => write.mutation));
   }

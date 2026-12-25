@@ -17,7 +17,13 @@ struct Trace: Decodable {
             data = entity == "album" ? try fields.decode(Album.self, forKey: .data) : nil
         }
     }
-    struct Stream: Decodable { let after: Int64; let changes: [Change]; let end: String }
+    struct Payload: Decodable { let reason: String?; let seq: Int64? }
+    struct Stream: Decodable {
+        let after: Int64
+        let changes: [Change]
+        let end: String
+        let payload: Payload?
+    }
     struct Mutation: Decodable { let mutationId: UUID }
     struct Conflict: Decodable { let current, attempted: String }
     struct Outcome: Decodable { let status: String; let conflicts: [Conflict] }
@@ -57,7 +63,10 @@ for stream in trace.streams {
         next = row.seq
         if let album = row.data { pending.append(album.title) }
     }
+    if stream.end == "gap" { precondition(next < stream.changes.last!.seq) }
+    if stream.end == "live" { precondition(stream.payload?.seq == next) }
     if stream.end == "reset" {
+        precondition(stream.payload?.reason == "cursor_expired")
         cursor = nil
     } else {
         cursor = next

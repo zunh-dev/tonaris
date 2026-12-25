@@ -157,7 +157,7 @@
           }
         }
       ],
-      "end": "disconnect"
+      "end": "gap"
     },
     {
       "after": 7,
@@ -182,7 +182,10 @@
           }
         }
       ],
-      "end": "reset"
+      "end": "reset",
+      "payload": {
+        "reason": "cursor_expired"
+      }
     },
     {
       "after": 22,
@@ -207,7 +210,10 @@
           }
         }
       ],
-      "end": "live"
+      "end": "live",
+      "payload": {
+        "seq": 23
+      }
     }
   ],
   "writes": [
