@@ -136,3 +136,12 @@ Run `bun run --cwd apps/web test:verify workspace.verify.ts` after seeding the l
 | 50,000 | 500 | Mobile | 80 | 153 | 183 | 83 | 201 | 455 |
 
 The mobile profile at the limit exceeded the targets for sorting and edit feedback (#573). The list sizes differ, so the numbers describe these workloads and do not isolate the cost of collection size. The runs shared the machine with local checks. The isolated suite remains available through `test:perf`.
+
+## List indexes (#573, 25 December 2026)
+
+Repeating the production workspace run at 50,000 albums on the same 500-album list gave these p95 times in milliseconds. Both profiles include the first open in 20 visits. The mobile profile now meets the targets for opening and sorting (100 ms) and edit feedback (50 ms).
+
+| Profile | Open | Sort | Grid | Panel | Edit | Gatefold |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop | 66 | 33 | 44 | 20 | 22 | 50 |
+| Mobile | 81 | 51 | 77 | 81 | 43 | 283 |

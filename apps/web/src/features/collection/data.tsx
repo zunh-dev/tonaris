@@ -34,6 +34,7 @@ import {
   type ViewPrefs,
 } from "@tonaris/domain";
 
+import { albumIndexStore } from "./album-index";
 import { useCollectionUi } from "./collection-ui";
 import { sortContainers, type Keys } from "./order";
 import { presentationOf } from "./presentation";
@@ -158,8 +159,8 @@ function useCaughtUp(client: SyncClient | undefined): boolean {
 /** What the views read of `client`'s collections, live. */
 function useCollectionDataOf(client: SyncClient | undefined): CollectionData {
   const containers = useLiveQuery(() => client?.containers);
-  const memberships = useLiveQuery(() => client?.memberships);
-  const albums = useLiveQuery(() => client?.albums);
+  const store = useMemo(() => albumIndexStore(client), [client]);
+  const index = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const links = useLiveQuery(() => client?.links);
   const fieldRows = useLiveQuery(() => client?.fields);
   const valueRows = useLiveQuery(() => client?.fieldValues);
@@ -168,8 +169,6 @@ function useCollectionDataOf(client: SyncClient | undefined): CollectionData {
   const positionRows = useLiveQuery(() => client?.positions);
   // The rows themselves, which change only when the collections do.
   const containerData = containers.data;
-  const membershipData = memberships.data;
-  const albumData = albums.data;
   const linkData = links.data;
   const fieldData = fieldRows.data;
   const valueData = valueRows.data;
@@ -178,8 +177,7 @@ function useCollectionDataOf(client: SyncClient | undefined): CollectionData {
   const positionData = positionRows.data;
   const ready =
     containers.isReady &&
-    memberships.isReady &&
-    albums.isReady &&
+    index.ready &&
     links.isReady &&
     fieldRows.isReady &&
     valueRows.isReady &&
@@ -188,77 +186,77 @@ function useCollectionDataOf(client: SyncClient | undefined): CollectionData {
     positionRows.isReady;
   const current = useCaughtUp(client) && ready;
 
-  const value = useMemo<CollectionData>(() => {
-    const entries = membershipData ?? [];
-    const owned = albumData ?? [];
-    const entriesByList = new Map<string, Membership[]>();
-    const listsByAlbum = new Map<string, string[]>();
-    for (const entry of entries) {
-      const inList = entriesByList.get(entry.listId);
-      if (inList) inList.push(entry);
-      else entriesByList.set(entry.listId, [entry]);
-      const ofAlbum = listsByAlbum.get(entry.albumId);
-      if (ofAlbum) ofAlbum.push(entry.listId);
-      else listsByAlbum.set(entry.albumId, [entry.listId]);
-    }
-    const unsortedAlbums = owned.filter((album) => !listsByAlbum.has(album.id));
-    const linksByAlbum = new Map<string, ServiceLink[]>();
-    for (const link of linkData ?? []) {
-      const ofAlbum = linksByAlbum.get(link.albumId);
-      if (ofAlbum) ofAlbum.push(link);
-      else linksByAlbum.set(link.albumId, [link]);
-    }
-    const fields = sortFields(fieldData ?? []);
-    const valuesByAlbum = new Map<string, FieldValue[]>();
-    for (const row of valueData ?? []) {
-      const ofAlbum = valuesByAlbum.get(row.albumId);
-      if (ofAlbum) ofAlbum.push(row);
-      else valuesByAlbum.set(row.albumId, [row]);
-    }
-    const views = new Map((viewData ?? []).map((view) => [view.viewKey, view]));
-    const defaults = defaultData?.[0] ?? appAccountDefaults;
-    const keys = new Map<string, Map<string, string>>();
+  const unsortedAlbums = useMemo(() => [...index.unsorted.values()], [index.unsorted]);
+  const linksByAlbum = useMemo(() => groupByAlbum(linkData ?? []), [linkData]);
+  const valuesByAlbum = useMemo(() => groupByAlbum(valueData ?? []), [valueData]);
+  const fields = useMemo(() => sortFields(fieldData ?? []), [fieldData]);
+  const fieldsById = useMemo(() => new Map(fields.map((field) => [field.id, field])), [fields]);
+  const views = useMemo(
+    () => new Map((viewData ?? []).map((view) => [view.viewKey, view])),
+    [viewData],
+  );
+  const defaults = defaultData?.[0] ?? appAccountDefaults;
+  const keys = useMemo(() => {
+    const result = new Map<string, Map<string, string>>();
     for (const { viewKey, itemId, key } of positionData ?? []) {
-      const inView = keys.get(viewKey);
+      const inView = result.get(viewKey);
       if (inView) inView.set(itemId, key);
-      else keys.set(viewKey, new Map([[itemId, key]]));
+      else result.set(viewKey, new Map([[itemId, key]]));
     }
-    const tree = buildTree(containerData ?? [], (siblings, parentId) =>
-      sortForView(siblings, parentId ?? "root", { views, defaults, keys }),
-    );
-    return {
+    return result;
+  }, [positionData]);
+  const tree = useMemo(
+    () =>
+      buildTree(containerData ?? [], (siblings, parentId) =>
+        sortForView(siblings, parentId ?? "root", { views, defaults, keys }),
+      ),
+    [containerData, views, defaults, keys],
+  );
+  return useMemo<CollectionData>(
+    () => ({
       tree,
-      counts: new Map([...entriesByList].map(([listId, inList]) => [listId, inList.length])),
+      counts: index.counts,
       unsorted: unsortedAlbums.length,
-      albums: owned.length,
-      albumsById: new Map(owned.map((album) => [album.id, album])),
-      entriesByList,
-      listsByAlbum,
+      albums: index.albumsById.size,
+      albumsById: index.albumsById,
+      entriesByList: index.entriesByList,
+      listsByAlbum: index.listsByAlbum,
       unsortedAlbums,
       linksByAlbum,
       fields,
-      fieldsById: new Map(fields.map((field) => [field.id, field])),
+      fieldsById,
       valuesByAlbum,
       views,
       defaults,
       keys,
       ready,
       current,
-    };
-  }, [
-    containerData,
-    membershipData,
-    albumData,
-    linkData,
-    fieldData,
-    valueData,
-    viewData,
-    defaultData,
-    positionData,
-    ready,
-    current,
-  ]);
-  return value;
+    }),
+    [
+      tree,
+      index,
+      unsortedAlbums,
+      linksByAlbum,
+      fields,
+      fieldsById,
+      valuesByAlbum,
+      views,
+      defaults,
+      keys,
+      ready,
+      current,
+    ],
+  );
+}
+
+function groupByAlbum<T extends { albumId: string }>(rows: readonly T[]) {
+  const result = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = result.get(row.albumId);
+    if (group) group.push(row);
+    else result.set(row.albumId, [row]);
+  }
+  return result;
 }
 
 export function useCollectionData(): CollectionData {
