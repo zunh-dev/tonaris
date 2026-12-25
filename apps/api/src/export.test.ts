@@ -1,4 +1,4 @@
-// `GET /v1/export` (FR-08.1, FR-08.5, FR-08.6; TS-80): a session is required; the ZIP holds the four files, its JSON
+// `GET /v1/export` (FR-08.1, FR-08.5, FR-08.6; TS-80): a session is required; the ZIP holds the five files, its JSON
 // passes the schema with the collection in it, and its name is dated; five exports an hour, then `rate_limited`
 // with Retry-After. Exporting writes nothing.
 
@@ -47,7 +47,7 @@ async function seq() {
 }
 
 describe("GET /v1/export", () => {
-  test("streams a ZIP of the data, its schema, the Markdown and the README", async () => {
+  test("streams a ZIP of the data, its schema, the Markdown, viewer and README", async () => {
     const list = uuidv7();
     const album = uuidv7();
     await send({
@@ -81,6 +81,7 @@ describe("GET /v1/export", () => {
       "tonaris-export.json",
       "tonaris-export.schema.json",
       "collection.md",
+      "collection.html",
       "README.md",
     ]);
     const data = exportSchema.parse(JSON.parse(strFromU8(files["tonaris-export.json"]!)));

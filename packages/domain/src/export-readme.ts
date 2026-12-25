@@ -9,6 +9,10 @@ export function exportReadme(data: TonarisExport): string {
 
 This archive holds your whole Tonaris collection as it was on ${data.exportedAt.slice(0, 10)} at ${data.exportedAt.slice(11, 16)} UTC: every album you saved, including Unsorted and Trash, your folders and lists, your custom fields, and how you arrange your views. It's yours to keep, read and reuse anywhere. Tonaris doesn't import exports.
 
+## Browse offline
+
+Extract the ZIP and open **\`collection.html\`** in a browser. Browse folders and lists, choose Unsorted or Trash, or search for a title or artist. Open an album to see its details. The viewer works without a connection and shows links as text. It contains a copy of your data. Keep it as private as the rest of the archive.
+
 ## The files
 
 - **\`tonaris-export.json\`**: the complete data, for programs and AI tools. Everything below describes it.

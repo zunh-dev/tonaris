@@ -610,6 +610,7 @@ export {
 export { defaultsFrom, presentationOf, type Presentation, type ViewKind } from "./presentation";
 export { renderCollection } from "./export-markdown";
 export { exportReadme } from "./export-readme";
+export { renderViewer } from "./export-viewer";
 export { exportFileNames, exportFiles } from "./export-archive";
 export { ledgerEventSchema, ledgerJobKind, type LedgerEntry, type LedgerEvent } from "./ledger";
 export { redact, redactRecord, redactText } from "./telemetry";

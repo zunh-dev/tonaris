@@ -90,9 +90,8 @@ export function DataExport() {
         Download your data
       </h2>
       <p className="text-fg-secondary">
-        A ZIP with a JSON file (complete, for programs and AI tools), a Markdown file (readable
-        outline of your collection) and a README.{" "}
-        <LearnMore page="account/export" about="exports" />
+        The ZIP includes an offline viewer, a Markdown outline, JSON data with its schema and a
+        README. <LearnMore page="account/export" about="exports" />
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">

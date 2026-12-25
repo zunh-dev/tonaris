@@ -32,6 +32,34 @@ function tampered(
 }
 
 describe("validateArchive", () => {
+  test("saved headers and database key order do not change viewer validation", () => {
+    const archive = tampered((data) => {
+      const { layout, ...other } = data.accountDefaults;
+      data.accountDefaults = { ...other, layout };
+      for (const view of Object.values(data.personal.views)) {
+        Object.assign(view, {
+          headerQuiet: null,
+          headerPosition: null,
+          gatefold: null,
+          headerAlbumId: null,
+        });
+      }
+      data.albums = data.albums.map(({ title, ...rest }) => ({ ...rest, title }));
+    });
+    expect(validateArchive(archive)).toEqual([]);
+  });
+  test("a modified viewer fails even when the JSON is unchanged", () => {
+    expect(
+      validateArchive(
+        tampered(
+          () => {},
+          (files) => {
+            files["collection.html"] = "<html></html>";
+          },
+        ),
+      ),
+    ).toContain("collection.html does not match the export.");
+  });
   test("the seeded archive is valid", () => {
     expect(validateArchive(seededArchive())).toEqual([]);
   });

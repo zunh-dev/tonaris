@@ -1680,6 +1680,7 @@ Tonaris verifies the user's approval itself, so an agent's claim is never truste
   - `tonaris-export.json`
   - `tonaris-export.schema.json` (JSON Schema 2020-12)
   - `collection.md`
+  - `collection.html` (offline viewer, #663)
   - `README.md`
 - **Performance target:** TS-120 (≤ 3 s for 5,000 albums). At the 50,000-album limit an export took 1.17 s (TON-287). If exports grow larger, the same builder runs as a job with a short-lived signed download.
 - **Limits:** 5 exports per hour per account (TS-18).
@@ -1737,7 +1738,9 @@ Excluded by construction (FR-08.4): no account, sharing, reference, or credentia
 - **The JSON Schema** is `z.toJSONSchema` of the Zod schema, so they can't drift.
 - **The workload:** 5,005 albums export in about 150 ms (read 135 ms, build under 10 ms), as 3.9 MB of JSON. The output parses with the schema.
 
-**TS-82 Markdown rendering (Decided).**
+**TS-82 Readable exports (Decided).**
+
+- `collection.html` embeds the filtered export in a non-executable data block. Escape markup delimiters and insert user values only as text. A local content policy allows the bundled code and styles and blocks network requests. Validate the viewer against the same snapshot. The JSON format stays at 1.5.
 
 - `collection.md` renders the folder tree as headings, then lists as tables in the owner's arrangement: *#, Title, Artist, Year, Type, Links, custom fields*.
 - Unsorted and Trash are separate sections. Trash items show their deletion and expiry dates.
@@ -2149,7 +2152,7 @@ The "30 days" was the backup retention the creator first set (TON-97). Render's 
 | Security | TS-106 fixtures; dependency audit | Q-05 |
 
 *The export validator, as built in TON-90* (`tooling/src/export-validator/`, `bun run export:validate <archive.zip>`) checks an archive the way a program receiving it would:
-- **Files:** it holds exactly the four files.
+- **Files:** it holds exactly the five files.
 - **Schema:** the JSON passes the archive's own JSON Schema, with ajv's 2020-12 validator and formats. The schema has `additionalProperties: false` at every level, so no unnamed key passes. The schema must also be the format version's current one.
 - **References:** each album appears once, and every reference resolves: list entries, parents, fields and option labels, views and their order, Trash units' contents and former memberships.
 - **Trash is marked:** an item is `trashed` exactly when it is in a unit that lists it.

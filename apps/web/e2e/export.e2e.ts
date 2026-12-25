@@ -2,20 +2,71 @@
 // what's in the archive and what isn't, and the button downloads a dated ZIP, then offers it again; the
 // account-deletion dialog offers the same download first.
 
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 
-import { accounts } from "./support/accounts";
+import { unzipSync } from "fflate";
+
+import { uuidv7 } from "@tonaris/domain";
+
+import { accounts, apiUrl } from "./support/accounts";
 import { signIn } from "./support/sign-in";
 import { expect, test } from "./support/test";
-import { added, album, live, violations } from "./support/workspace";
+import { added, album, live, created, violations } from "./support/workspace";
+
+const create = (id: string, name: string, parentId: string | null) => ({
+  mutationId: uuidv7(),
+  name: "container.create",
+  args: {
+    id,
+    name,
+    parentId,
+    kind: parentId ? "list" : "folder",
+    description: null,
+    color: null,
+    icon: null,
+  },
+});
+const remove = (id: string) => ({
+  mutationId: uuidv7(),
+  name: "container.delete",
+  args: { id, unitId: uuidv7() },
+});
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-test("Settings → Data downloads the archive, then offers it again", async ({ page }) => {
+test("Settings → Data downloads the archive, then offers it again", async ({
+  page,
+  browser,
+}, testInfo) => {
   await signIn(page, accounts.exporter);
   await live(page);
-  await added(page, [album("Dopesmoker", { artistCredit: "Sleep", originalYear: 1999 })]);
+  const group = await created(page, "Drone");
+  const hostile =
+    '</script><img src="https://invalid.example/image"><script>document.title="changed"</script>';
+  await added(
+    page,
+    [album("Dopesmoker", { artistCredit: "Sleep", originalYear: 1999 }), album(hostile)],
+    group.id,
+  );
+  await added(page, [album("Unfiled")]);
 
+  // Deleting the child before its parent creates two independently dated Trash units.
+  const folder = uuidv7(),
+    child = uuidv7();
+  const result = await page.request.post(apiUrl + "/v1/batches", {
+    headers: { origin: new URL(page.url()).origin },
+    data: {
+      batchId: uuidv7(),
+      items: [
+        create(folder, "Old folder", null),
+        create(child, "Old list", folder),
+        remove(child),
+        remove(folder),
+      ],
+    },
+  });
+  expect(result.status()).toBe(200);
   await page.goto("/settings/data");
   const section = page.getByRole("region", { name: "Download your data" });
   await expect(section).toContainText("Every album, including Unsorted and Trash");
@@ -32,10 +83,45 @@ test("Settings → Data downloads the archive, then offers it again", async ({ p
     "tonaris-export.json",
     "tonaris-export.schema.json",
     "collection.md",
+    "collection.html",
     "README.md",
   ])
     expect(bytes.includes(name)).toBe(true);
 
+  const file = testInfo.outputPath("collection.html");
+  const viewer = unzipSync(bytes)["collection.html"];
+  if (!viewer) throw new Error("Missing viewer");
+  await writeFile(file, viewer);
+  const offline = await browser.newContext({
+    offline: true,
+    viewport: { width: 360, height: 720 },
+  });
+  try {
+    const copy = await offline.newPage();
+    const requests: string[] = [];
+    copy.on("request", (request) => {
+      if (!request.url().startsWith("file:")) requests.push(request.url());
+    });
+    await copy.goto(pathToFileURL(file).href);
+    await copy.getByRole("button", { name: "List · Drone" }).click();
+    await expect(copy.getByText(hostile)).toBeVisible();
+    await expect(copy.locator("img")).toHaveCount(0);
+    await copy.getByRole("searchbox").fill("sleep");
+    await copy.getByText("Dopesmoker").click();
+    await expect(copy.getByText("Release type")).toBeVisible();
+    await expect(copy.getByText(hostile)).toHaveCount(0);
+    await copy.getByRole("button", { name: "Unsorted" }).click();
+    await expect(copy.getByText("Unfiled")).toBeVisible();
+    await copy.getByRole("button", { name: "Trash", exact: true }).click();
+    await expect(copy.getByRole("button", { name: "List · Old list" })).toBeVisible();
+    await copy.getByRole("button", { name: "Folder · Old folder" }).click();
+    await expect(copy.getByText(/^Deleted .*Expires/)).toBeVisible();
+    await expect(copy.getByRole("button", { name: "List · Old list" })).toHaveCount(0);
+    await expect(copy).toHaveTitle("Collection · Tonaris");
+    expect(requests).toEqual([]);
+  } finally {
+    await offline.close();
+  }
   const again = section.getByRole("button", { name: "Download again" });
   await expect(again).toBeVisible();
   const repeated = page.waitForEvent("download");
