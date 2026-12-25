@@ -81,6 +81,9 @@ test("finds folders, lists and albums, grouped, ordered and located", async () =
     [{ artistCredit: "Björk", lists: [] }],
   );
 
+  const sharedOnly = searchResultsSchema.parse(await (await search("q=doom&scope=shared")).json());
+  expect(sharedOnly.lists).toEqual({ items: [], total: 0 });
+  expect(sharedOnly.albums.total).toBe(0);
   // The limit applies per group; the total stays.
   const limited = searchResultsSchema.parse(await (await search("q=doom&limit=1")).json());
   expect(limited.lists.total).toBe(2);
@@ -97,7 +100,14 @@ test("another account's content isn't searched", async () => {
 test("a session is required, and the query checked", async () => {
   const signedOut = await t.call("/v1/search?q=doom");
   expect(signedOut.status).toBe(401);
-  const queries = ["q=", "q=%20%20", "q=doom&limit=0", "q=doom&limit=101", ""];
+  const queries = [
+    "q=doom&scope=unknown",
+    "q=",
+    "q=%20%20",
+    "q=doom&limit=0",
+    "q=doom&limit=101",
+    "",
+  ];
   const statuses = await Promise.all(queries.map(async (query) => (await search(query)).status));
   expect(statuses).toEqual(queries.map(() => 422));
 });

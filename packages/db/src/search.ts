@@ -27,7 +27,7 @@ import {
 } from "@tonaris/domain";
 
 import { readableContainers } from "./access";
-import type { Database } from "./client";
+import { readSnapshot, type Database, type Executor } from "./client";
 import { albums, containers, memberships, users } from "./schema";
 
 /** `%`, `_` and `\` match literally in a LIKE pattern. */
@@ -48,12 +48,21 @@ const byKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export async function searchCollection(
   db: Database,
-  { ownerId, query, limit }: { ownerId: string; query: string; limit: number },
+  {
+    ownerId,
+    query,
+    limit,
+    scope,
+  }: { ownerId: string; query: string; limit: number; scope?: "shared" | undefined },
 ): Promise<SearchResults> {
   const key = latinKey(query);
   if (key === "") return nothing;
   const pattern = `%${searchParts(key).map(likeLiteral).join("%")}%`;
 
+  const sharedMatches = readSnapshot(db, (tx) =>
+    sharedResults(tx, { viewerId: ownerId, key, pattern, limit }),
+  );
+  if (scope === "shared") return { ...nothing, shared: await sharedMatches };
   const [places, matchedContainers, matchedAlbums, shared] = await Promise.all([
     db
       .select({
@@ -87,7 +96,7 @@ export async function searchCollection(
           ),
         ),
       ),
-    sharedResults(db, { viewerId: ownerId, key, pattern, limit }),
+    sharedMatches,
   ]);
   const tree = treeOf(places);
   const { byId } = tree;
@@ -99,7 +108,7 @@ export async function searchCollection(
     (row) => row.id,
   );
   const containerGroup = (kind: Place["kind"]) => {
-    const all = ranked.flatMap(({ id }) => {
+    const all = ranked.items.flatMap(({ id }) => {
       const place = byId.get(id);
       return place?.kind === kind ? [place] : [];
     });
@@ -118,12 +127,13 @@ export async function searchCollection(
     key,
     (row) => ({ title: searchText(row.title), artist: searchText(row.artistCredit) }),
     (row) => row.id,
+    limit,
   );
-  const shownIds = rankedAlbums.slice(0, limit).map(({ id }) => id);
+  const shownIds = rankedAlbums.items.map(({ id }) => id);
   return {
     folders: containerGroup("folder"),
     lists: containerGroup("list"),
-    albums: { total: rankedAlbums.length, items: await albumsOf(db, shownIds, tree) },
+    albums: { total: rankedAlbums.total, items: await albumsOf(db, shownIds, tree) },
     shared,
   };
 }
@@ -134,7 +144,7 @@ export async function searchCollection(
  * readable containers alone.
  */
 async function sharedResults(
-  db: Database,
+  db: Executor,
   {
     viewerId,
     key,
@@ -197,7 +207,7 @@ async function sharedResults(
     (row) => row.id,
   );
   const containerGroup = (kind: Place["kind"]) => {
-    const all = ranked.flatMap(({ id }) => {
+    const all = ranked.items.flatMap(({ id }) => {
       const place = places.get(id);
       return place?.kind === kind ? [place] : [];
     });
@@ -221,17 +231,18 @@ async function sharedResults(
     key,
     (row) => ({ title: searchText(row.title), artist: searchText(row.artistCredit) }),
     (row) => row.id,
+    limit,
   );
   const shown = await albumsOf(
     db,
-    rankedAlbums.slice(0, limit).map(({ id }) => id),
+    rankedAlbums.items.map(({ id }) => id),
     readTree,
   );
   return {
     folders: containerGroup("folder"),
     lists: containerGroup("list"),
     albums: {
-      total: rankedAlbums.length,
+      total: rankedAlbums.total,
       items: shown.map((album): SharedSearchAlbum =>
         Object.assign(album, {
           owner: ownerOf(album.lists[0]?.id ?? ""),
@@ -244,7 +255,7 @@ async function sharedResults(
 
 /** The albums `ids`, in that order, each with its active lists ordered by path. */
 async function albumsOf(
-  db: Database,
+  db: Executor,
   ids: readonly string[],
   tree: Tree<Place>,
 ): Promise<SearchAlbum[]> {

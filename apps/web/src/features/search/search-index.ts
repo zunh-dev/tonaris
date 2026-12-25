@@ -5,6 +5,7 @@
 // tested without a DOM; the shared parity fixture runs against it (TON-62).
 
 import {
+  defaultSearchLimit,
   latinKey,
   rankAlbums,
   rankNames,
@@ -69,35 +70,47 @@ export function buildSearchIndex({
   return { folders, lists, albums, tree, listsByAlbum };
 }
 
-export type SearchResults = {
-  folders: Container[];
-  lists: Container[];
-  albums: Album[];
+type Groups = { folders: Container[]; lists: Container[]; albums: Album[] };
+type SearchResults = Groups & { totals: Record<keyof Groups, number> };
+export const noResults: SearchResults = {
+  folders: [],
+  lists: [],
+  albums: [],
+  totals: { folders: 0, lists: 0, albums: 0 },
 };
 
-export const noResults: SearchResults = { folders: [], lists: [], albums: [] };
-
-const containersOf = (entries: readonly ContainerEntry[], query: string) =>
-  rankNames(
-    entries,
-    query,
-    (entry) => entry.text,
-    (entry) => entry.container.id,
-  ).map(({ container }) => container);
-
-/** Everything `query` matches, in DS-75's groups, each fully ordered; nothing for a blank query. */
-export function search(index: SearchIndex, query: string): SearchResults {
+/** Pass the expanded groups to keep only the visible page of the others (DS-75). */
+export function search(
+  index: SearchIndex,
+  query: string,
+  expanded?: ReadonlySet<string>,
+): SearchResults {
   const key = latinKey(query);
-  if (key === "") return noResults;
-  return {
-    folders: containersOf(index.folders, key),
-    lists: containersOf(index.lists, key),
-    albums: rankAlbums(
-      index.albums,
+  if (!key) return noResults;
+  const limit = (group: keyof Groups) =>
+    expanded && !expanded.has(group) ? defaultSearchLimit : Infinity;
+  const containers = (group: "folders" | "lists") =>
+    rankNames(
+      index[group],
       key,
-      (entry) => entry,
-      (entry) => entry.album.id,
-    ).map(({ album }) => album),
+      (e) => e.text,
+      (e) => e.container.id,
+      limit(group),
+    );
+  const folders = containers("folders"),
+    lists = containers("lists");
+  const albums = rankAlbums(
+    index.albums,
+    key,
+    (entry) => entry,
+    (entry) => entry.album.id,
+    limit("albums"),
+  );
+  return {
+    folders: folders.items.map((e) => e.container),
+    lists: lists.items.map((e) => e.container),
+    albums: albums.items.map((e) => e.album),
+    totals: { folders: folders.total, lists: lists.total, albums: albums.total },
   };
 }
 

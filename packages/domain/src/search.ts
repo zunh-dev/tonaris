@@ -10,51 +10,83 @@ import { searchTier, type SearchText, type SearchTier } from "./normalize";
 import { byBytes } from "./order";
 import { z } from "./zod";
 
-/** The entries whose name matches `queryKey`, a query's `latinKey`, best first. */
+type Match<T> = { entry: T; tier: SearchTier; key: string; artist: string; id: string };
+
+function compare<T>(a: Match<T>, b: Match<T>) {
+  return (
+    a.tier - b.tier || byBytes(a.key, b.key) || byBytes(a.artist, b.artist) || byBytes(a.id, b.id)
+  );
+}
+
+/** Count every match. For a short page, only keep records that can still appear
+ * on it. Expanded groups sort once instead of maintaining a large sorted array. */
+function ranking<T>(limit: number) {
+  const kept: Match<T>[] = [];
+  let total = 0;
+  const bounded = limit <= maxSearchLimit;
+  return {
+    add(match: Match<T>) {
+      total++;
+      if (!bounded) {
+        kept.push(match);
+        return;
+      }
+      if (limit === 0) return;
+      const last = kept.at(-1);
+      if (last && kept.length === limit && compare(match, last) >= 0) return;
+      let at = kept.length;
+      while (at > 0) {
+        const prev = kept[at - 1];
+        if (!prev || compare(match, prev) >= 0) break;
+        at--;
+      }
+      kept.splice(at, 0, match);
+      if (kept.length > limit) kept.pop();
+    },
+    page() {
+      if (!bounded) kept.sort(compare);
+      return { total, items: kept.slice(0, limit).map((match) => match.entry) };
+    },
+  };
+}
+
+/** The entries whose name matches a query's Latin key, best first. */
 export function rankNames<T>(
   entries: Iterable<T>,
   queryKey: string,
   textOf: (entry: T) => SearchText,
   idOf: (entry: T) => string,
-): T[] {
-  const matched: { entry: T; key: string; id: string; tier: SearchTier }[] = [];
+  limit = Infinity,
+) {
+  const matches = ranking<T>(limit);
   for (const entry of entries) {
     const text = textOf(entry);
     const tier = searchTier(queryKey, text);
-    if (tier !== undefined) matched.push({ entry, key: text.key, id: idOf(entry), tier });
+    if (tier !== undefined)
+      matches.add({ entry, key: text.key, artist: "", id: idOf(entry), tier });
   }
-  return matched
-    .toSorted((a, b) => a.tier - b.tier || byBytes(a.key, b.key) || byBytes(a.id, b.id))
-    .map(({ entry }) => entry);
+  return matches.page();
 }
 
-/** The albums whose title or artist matches `queryKey`, a query's `latinKey`, best first. */
+/** The albums whose title or artist matches a query's Latin key, best first. */
 export function rankAlbums<T>(
   entries: Iterable<T>,
   queryKey: string,
   textsOf: (entry: T) => { title: SearchText; artist: SearchText },
   idOf: (entry: T) => string,
-): T[] {
-  const matched: { entry: T; title: string; artist: string; id: string; tier: SearchTier }[] = [];
+  limit = Infinity,
+) {
+  const matches = ranking<T>(limit);
   for (const entry of entries) {
     const { title, artist } = textsOf(entry);
     const byTitle = searchTier(queryKey, title);
-    const byArtist = searchTier(queryKey, artist);
+    const byArtist = byTitle === 0 ? undefined : searchTier(queryKey, artist);
     const tier =
       byTitle === undefined || (byArtist !== undefined && byArtist < byTitle) ? byArtist : byTitle;
-    if (tier !== undefined) {
-      matched.push({ entry, title: title.key, artist: artist.key, id: idOf(entry), tier });
-    }
+    if (tier !== undefined)
+      matches.add({ entry, key: title.key, artist: artist.key, id: idOf(entry), tier });
   }
-  return matched
-    .toSorted(
-      (a, b) =>
-        a.tier - b.tier ||
-        byBytes(a.title, b.title) ||
-        byBytes(a.artist, b.artist) ||
-        byBytes(a.id, b.id),
-    )
-    .map(({ entry }) => entry);
+  return matches.page();
 }
 
 /** How many results a group gives unless asked for more (DS-75). */
