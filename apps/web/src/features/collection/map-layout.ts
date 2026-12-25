@@ -106,8 +106,7 @@ export type Frame = ReturnType<typeof frame>;
 type Box = { left: number; top: number; width: number; height: number };
 type Mark = Point & {
   branch: Branch;
-  start: Point;
-  path: string;
+  curve: ReturnType<typeof curve>;
   box?: Box;
   compact: boolean;
   background: boolean;
@@ -157,7 +156,18 @@ function curve(a: Point, b: Point, branch: Branch) {
   const length = Math.hypot(b.x - a.x, b.y - a.y) * 0.34;
   const from = branch.parent?.angle ?? branch.angle;
   const to = branch.angle;
-  return `M${a.x} ${a.y} C${a.x + Math.cos(from) * length} ${a.y + Math.sin(from) * length} ${b.x - Math.cos(to) * length} ${b.y - Math.sin(to) * length} ${b.x} ${b.y}`;
+  const x1 = a.x + Math.cos(from) * length;
+  const y1 = a.y + Math.sin(from) * length;
+  const x2 = b.x - Math.cos(to) * length;
+  const y2 = b.y - Math.sin(to) * length;
+  // A curve can bow into the viewport while both endpoints are outside.
+  return {
+    path: `M${a.x} ${a.y} C${x1} ${y1} ${x2} ${y2} ${b.x} ${b.y}`,
+    left: Math.min(a.x, b.x, x1, x2),
+    right: Math.max(a.x, b.x, x1, x2),
+    top: Math.min(a.y, b.y, y1, y2),
+    bottom: Math.max(a.y, b.y, y1, y2),
+  };
 }
 
 // Sample strokes and reserve space for names in map coordinates, once per scale. Panning
@@ -184,13 +194,12 @@ export function plot(
     const cell = grid(p.x, p.y);
     if (dots.has(cell)) continue;
     dots.add(cell);
-    const coarse = grid(branch.x * f.rx, branch.y * f.ry);
+    const coarse = branch.item.parentId + ":" + grid(branch.x * f.rx, branch.y * f.ry);
     const start = branch.parent ? point(branch.parent) : { x: 0, y: 0 };
     const mark: Mark = {
       ...p,
       branch,
-      start,
-      path: curve(start, p, branch),
+      curve: curve(start, p, branch),
       compact: false,
       background: !background.has(coarse),
     };
@@ -221,7 +230,7 @@ export function plot(
       }
     }
   }
-  return marks;
+  return { marks, zoom, frame: f };
 }
 
 function grid(x: number, y: number) {
@@ -230,33 +239,31 @@ function grid(x: number, y: number) {
 
 export type MapLink = { branch: Branch; box: Box; compact: boolean };
 
-export function project(layout: Mark[], view: Camera, f: Frame) {
+export function project(layout: ReturnType<typeof plot>, view: Point) {
+  const { frame: f, zoom } = layout;
   const origin = {
-    x: f.width / 2 - view.x * f.rx * view.zoom,
-    y: f.height / 2 - view.y * f.ry * view.zoom,
+    x: f.width / 2 - view.x * f.rx * zoom,
+    y: f.height / 2 - view.y * f.ry * zoom,
   };
-  const marks: Mark[] = [];
+  const marks: { branch: Branch; path: string; labeled: boolean; strength: number }[] = [];
   const links: MapLink[] = [];
-  for (const m of layout) {
+  for (const m of layout.marks) {
     const x = m.x + origin.x,
       y = m.y + origin.y;
-    const ax = m.start.x + origin.x,
-      ay = m.start.y + origin.y;
+    const { left: minX, right, top: minY, bottom, path } = m.curve;
     if (
-      Math.min(ax, x) > f.width ||
-      Math.max(ax, x) < 0 ||
-      Math.min(ay, y) > f.height ||
-      Math.max(ay, y) < 0
+      minX + origin.x > f.width ||
+      right + origin.x < 0 ||
+      minY + origin.y > f.height ||
+      bottom + origin.y < 0
     )
       continue;
-    // Keep an overview sample of distant rays. Without this a highly magnified folder
-    // can put ten thousand nearly coincident paths through the same screen edge.
-    if (
-      !m.background &&
-      (x < -f.width / 2 || x > 1.5 * f.width || y < -f.height / 2 || y > 1.5 * f.height)
-    )
-      continue;
-    marks.push(m);
+    // Keep an overview sample for each parent. Fade extra strokes as their tips travel
+    // far offscreen, so a dense fan never pops out as a group at a clipping boundary.
+    const distance = Math.max(Math.abs(x / f.width - 0.5), Math.abs(y / f.height - 0.5));
+    const strength = m.background ? 1 : Math.min(1, 2 - distance);
+    if (strength <= 0) continue;
+    marks.push({ branch: m.branch, path, labeled: !!m.box, strength });
     if (!m.box) continue;
     const { width, height } = m.box;
     const top = m.box.top + origin.y;

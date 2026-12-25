@@ -227,10 +227,7 @@ export function CollectionMap({ account }: { account: Account }) {
     () => plot(branches, zoom, target, bounds, phone, measure),
     [branches, zoom, target, bounds, phone, measure],
   );
-  const { marks, origin, links } = useMemo(
-    () => project(layout, camera, bounds),
-    [layout, camera, bounds],
-  );
+  const { marks, origin, links } = useMemo(() => project(layout, camera), [layout, camera]);
   const active = links.find((m) => m.branch.item.id === highlight)?.branch;
   const lit = active && family(active);
   const folders = useMemo(
@@ -320,7 +317,7 @@ export function CollectionMap({ account }: { account: Account }) {
                 ))}
               </g>
               <g transform={`translate(${origin.x} ${origin.y})`}>
-                {marks.map(({ branch: b, path, box }) => (
+                {marks.map(({ branch: b, path, labeled, strength }) => (
                   <g
                     key={b.item.id}
                     className={cn(
@@ -335,7 +332,7 @@ export function CollectionMap({ account }: { account: Account }) {
                       stroke="currentColor"
                       strokeLinecap="round"
                       strokeWidth={b.depth === 1 ? 1.7 : 1.2}
-                      opacity={lit?.has(b) ? 1 : box ? 0.68 : 0.22}
+                      opacity={strength * (lit?.has(b) ? 1 : labeled ? 0.68 : 0.22)}
                       style={{ animationDelay: Math.min(b.depth - 1, 3) * 95 + "ms" }}
                     />
                   </g>

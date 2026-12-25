@@ -35,7 +35,7 @@ test("the map follows sibling order, counts descendants and respects color overr
 
 function checkBoxes(branches: Branch[], width: number, height: number, phone: boolean) {
   const f = frame(width, height);
-  const { links } = project(plot(branches, 1, undefined, f, phone, measure), overview, f);
+  const { links } = project(plot(branches, 1, undefined, f, phone, measure), overview);
   const visible = links.map((m) => m.box);
   for (const [i, b] of visible.entries()) {
     expect(b.left).toBeGreaterThanOrEqual(0);
@@ -80,11 +80,7 @@ test("finding a hidden tip gives it a link even at the depth and width limits", 
     (tip) => tip.item.kind === "list" && !phone.some((m) => m.branch === tip),
   )!;
   const f = frame(360, 600);
-  const found = project(
-    plot(branches, 2, b.item.id, f, true, measure),
-    { x: b.x, y: b.y, zoom: 2, target: b.item.id },
-    f,
-  );
+  const found = project(plot(branches, 2, b.item.id, f, true, measure), b);
   expect(found.links[0]?.branch.item.id).toBe(b.item.id);
   expect(found.links[0]?.compact).toBe(false);
 });
@@ -98,26 +94,28 @@ test("a dense ring keeps the same paths and labels through a pan, including at t
   );
   const f = frame(980, 600);
   const layout = plot(branches, 1, undefined, f, false, measure);
-  const first = project(layout, overview, f);
+  const first = project(layout, overview);
   for (const distance of [1, 3, 6, 9, 15]) {
-    const moved = project(layout, { x: -distance / f.rx, y: -distance / f.ry, zoom: 1 }, f);
+    const moved = project(layout, { x: -distance / f.rx, y: -distance / f.ry });
     expect(moved.marks.map((m) => m.path)).toEqual(first.marks.map((m) => m.path));
     expect(moved.links.map((m) => m.branch.item.id)).toEqual(
       first.links.map((m) => m.branch.item.id),
     );
     expect(moved.origin.x).toBe(first.origin.x + distance);
   }
-  const clipped = project(layout, { ...overview, x: 0.6 }, f);
+  const clipped = project(layout, { x: 0.6, y: 0 });
   expect(clipped.marks.length).toBeGreaterThan(clipped.links.length);
   for (const { box } of clipped.links) {
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.left + box.width).toBeLessThanOrEqual(f.width);
   }
-  const close = project(
-    plot(branches, 128, undefined, f, false, measure),
-    { x: 0.46, y: 0, zoom: 128 },
-    f,
-  );
+  const enlarged = plot(branches, 2.25, undefined, f, false, measure);
+  const crossing = (dy: number) => project(enlarged, { x: 0.46, y: dy / (f.ry * 2.25) }).marks;
+  const prior = crossing(24);
+  const next = crossing(30);
+  expect(next.map((m) => m.path)).toEqual(prior.map((m) => m.path));
+  expect(next.every((m, i) => Math.abs(m.strength - prior[i]!.strength) < 0.02)).toBe(true);
+  const close = project(plot(branches, 128, undefined, f, false, measure), { x: 0.46, y: 0 });
   expect(close.marks.length).toBeLessThan(300);
   expect(close.links).toHaveLength(1);
 });
