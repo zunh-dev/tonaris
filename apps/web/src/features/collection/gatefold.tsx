@@ -107,7 +107,9 @@ export function Gatefold({
   onFocusAlbum?: (id: string | undefined) => void;
   onMove?: ((id: string, to: Direction) => boolean) | undefined;
 }) {
-  const [chosen, setChosen] = useState(current ?? albums[0]?.id);
+  // Albums and saved positions can arrive separately. Until someone chooses a
+  // cover, follow the first position through both updates (FR-04.3).
+  const [chosen, setChosen] = useState(current);
   const zoom = useRef<HTMLDialogElement>(null);
   const order = useServiceOrder();
   const scrub = useRef<number | null>(null);
@@ -118,10 +120,14 @@ export function Gatefold({
   const trigger = useRef<HTMLButtonElement>(null);
   const touch = useRef<number | null>(null);
   const stage = useRef<HTMLButtonElement>(null);
-  const position = Math.max(
-    0,
-    albums.findIndex((a) => a.id === (current ?? chosen)),
-  );
+  const selected = current ?? chosen;
+  const position =
+    selected === undefined
+      ? 0
+      : Math.max(
+          0,
+          albums.findIndex((a) => a.id === selected),
+        );
   const album = albums[position];
   const { strip, capacity } = useSleeves(!!album);
   const region = useRef<HTMLElement>(null);
@@ -249,7 +255,9 @@ export function Gatefold({
       className="gatefold"
       aria-label="Gatefold"
       onKeyDown={navigate}
-      onFocus={() => {
+      onFocus={(event) => {
+        // Looking through the index alone does not choose an album.
+        if (event.target === trigger.current || event.target.closest(".gatefold-index")) return;
         // Keep the focused album through a reorder from the command palette.
         setChosen(album.id);
         onFocusAlbum?.(album.id);
