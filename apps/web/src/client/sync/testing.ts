@@ -69,7 +69,7 @@ export function sessionFetch(server: TestServer, cookie: string) {
     const headers = new Headers(init.headers);
     headers.set("cookie", cookie);
     headers.set("origin", server.webOrigin);
-    const isStream = url.includes("/v1/sync/stream");
+    const isStream = url.includes("/v1/sync/full/stream");
     const isWrite = url.endsWith("/v1/mutations") || url.endsWith("/v1/batches");
     if (faults.offline || (isStream && faults.noStream)) throw new TypeError("Failed to fetch");
     if (isWrite && faults.failSends > 0) {
@@ -81,7 +81,7 @@ export function sessionFetch(server: TestServer, cookie: string) {
       writes.push(url.slice(url.lastIndexOf("/") + 1));
     }
     if (isStream) streamsOpened += 1;
-    if (url.endsWith("/v1/sync/bootstrap")) bootstraps += 1;
+    if (url.endsWith("/v1/sync/full/bootstrap")) bootstraps += 1;
     if (!isStream) {
       const response = await fetch(url, { ...init, headers });
       if (isWrite && faults.dropAnswers > 0) {

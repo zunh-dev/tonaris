@@ -20639,6 +20639,976 @@
                               null
                             ]
                           },
+                          "viewKey": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "root",
+                                  "unsorted"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            ],
+                            "description": "`root`, `unsorted`, or a folder's or list's ID."
+                          }
+                        },
+                        "required": [
+                          "sortMode",
+                          "sortDir",
+                          "grouped",
+                          "layout",
+                          "viewKey"
+                        ],
+                        "additionalProperties": false,
+                        "description": "A person's remembered choices for one view (FR-11.7)."
+                      },
+                      "description": "The person's remembered view choices."
+                    },
+                    "positions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "viewKey": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "root",
+                                  "unsorted"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              }
+                            ],
+                            "description": "`root`, `unsorted`, or a folder's or list's ID."
+                          },
+                          "itemId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "key": {
+                            "type": "string",
+                            "description": "A fractional-index key; keys compare bytewise."
+                          }
+                        },
+                        "required": [
+                          "viewKey",
+                          "itemId",
+                          "key"
+                        ],
+                        "additionalProperties": false,
+                        "description": "An item's place in a person's manual order (TS-16)."
+                      },
+                      "description": "The person's manual order: one key per arranged item (TS-16)."
+                    },
+                    "defaults": {
+                      "type": "object",
+                      "properties": {
+                        "listSortMode": {
+                          "type": "string",
+                          "enum": [
+                            "year",
+                            "name",
+                            "manual"
+                          ]
+                        },
+                        "listSortDir": {
+                          "type": "string",
+                          "enum": [
+                            "asc",
+                            "desc"
+                          ]
+                        },
+                        "folderSortMode": {
+                          "type": "string",
+                          "enum": [
+                            "name",
+                            "created",
+                            "manual"
+                          ]
+                        },
+                        "folderSortDir": {
+                          "type": "string",
+                          "enum": [
+                            "asc",
+                            "desc"
+                          ]
+                        },
+                        "grouped": {
+                          "type": "boolean"
+                        },
+                        "layout": {
+                          "type": "string",
+                          "enum": [
+                            "rows",
+                            "grid"
+                          ]
+                        },
+                        "folderLayout": {
+                          "type": "string",
+                          "enum": [
+                            "rows",
+                            "grid"
+                          ],
+                          "description": "Folders' and the root's layout: rows or cards (TON-174)."
+                        },
+                        "linkTarget": {
+                          "type": "string",
+                          "enum": [
+                            "web",
+                            "app"
+                          ],
+                          "description": "Where service links open: `web`, the canonical page, or `app`, the service's app (FR-06.6)."
+                        },
+                        "hiddenServices": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "spotify",
+                              "apple-music",
+                              "qobuz",
+                              "tidal",
+                              "youtube-music"
+                            ]
+                          },
+                          "description": "The streaming services the person turned off, in the services' order: their empty link fields stay out of sight, while saved links still show (TON-138). Empty until they choose."
+                        },
+                        "serviceOrder": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "spotify",
+                              "apple-music",
+                              "qobuz",
+                              "tidal",
+                              "youtube-music"
+                            ]
+                          },
+                          "description": "The streaming services in the person's order, the one they use most first: every list of an album's services follows it (TON-282). Empty until they choose; a service missing from it follows, in the services' order."
+                        }
+                      },
+                      "required": [
+                        "listSortMode",
+                        "listSortDir",
+                        "folderSortMode",
+                        "folderSortDir",
+                        "grouped",
+                        "layout",
+                        "folderLayout",
+                        "linkTarget",
+                        "hiddenServices",
+                        "serviceOrder"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The person's account defaults, DS-44's until they save their own, and where their links open."
+                    },
+                    "trashUnits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "folder",
+                              "list",
+                              "album"
+                            ]
+                          },
+                          "rootId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "description": "The folder, list or album deleted."
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "The root's name, or the album's title."
+                          },
+                          "parentId": {
+                            "description": "The folder the root was in, null for the root or an album: where recovery returns it if that folder is active (FR-01.15).",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "deletedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "folders": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Folders deleted with the root."
+                          },
+                          "lists": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Lists deleted with the root."
+                          },
+                          "members": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "folder",
+                                    "list"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "parentId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "kind",
+                                "name",
+                                "parentId"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "The folders and lists deleted with the root, for the Trash view to show read-only (DS-55); none for an album."
+                          },
+                          "artist": {
+                            "description": "An album's artist credit; null otherwise.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "rootId",
+                          "name",
+                          "parentId",
+                          "deletedAt",
+                          "expiresAt",
+                          "folders",
+                          "lists",
+                          "members",
+                          "artist"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Content deleted together, recovered and purged as one (FR-01.13)."
+                      },
+                      "description": "The owner's Trash, unit by unit (FR-01.12, FR-01.13)."
+                    },
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "containerId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "required": [
+                          "containerId"
+                        ],
+                        "additionalProperties": false,
+                        "description": "A shared folder or list in the person's Shared with me (FR-07.13)."
+                      },
+                      "description": "The person's Shared with me: the shared folders and lists they keep, newest first (FR-07.13). `GET /v1/shared` gives their names, owners and availability."
+                    }
+                  },
+                  "required": [
+                    "seq",
+                    "albums",
+                    "containers",
+                    "memberships",
+                    "links",
+                    "fields",
+                    "fieldValues",
+                    "views",
+                    "positions",
+                    "defaults",
+                    "trashUnits",
+                    "references"
+                  ],
+                  "additionalProperties": false,
+                  "description": "A snapshot of the account's data at `seq` (TS-24)."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem details (RFC 9457) with a TS-27 `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a TS-27 `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sync/stream": {
+      "get": {
+        "summary": "Stream the account's changes",
+        "description": "Server-sent events (TS-23): `change` events with `id` set to their `seq`, after `Last-Event-ID` (or `after` on a first connection), then one `live` event once that replay is done, then each change as it is saved. `reset` means the cursor can't be continued: bootstrap again. Comment lines keep the connection alive.",
+        "tags": [
+          "sync"
+        ],
+        "operationId": "streamChanges",
+        "responses": {
+          "200": {
+            "description": "`change`, `live` and `reset` events",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Change"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StreamReset"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StreamLive"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem details (RFC 9457) with a TS-27 `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Problem details (RFC 9457) with a TS-27 `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a TS-27 `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$",
+              "description": "The `seq` of the last change the client has."
+            }
+          },
+          {
+            "name": "last-event-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d+$",
+              "description": "The `seq` of the last change the client has."
+            }
+          }
+        ]
+      }
+    },
+    "/v1/sync/full/bootstrap": {
+      "get": {
+        "summary": "Get the account's data with Gatefold and headers",
+        "description": "The account's data and the `seq` it is current at (TS-24). Stream from that `seq` next.",
+        "tags": [
+          "sync"
+        ],
+        "operationId": "getFullBootstrap",
+        "responses": {
+          "200": {
+            "description": "A snapshot of the account's data at `seq` (TS-24).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "seq": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "albums": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "artistCredit": {
+                            "type": "string"
+                          },
+                          "releaseType": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "album",
+                              "ep",
+                              "single",
+                              "compilation",
+                              null
+                            ]
+                          },
+                          "isLive": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "originalYear": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1,
+                            "maximum": 9999
+                          },
+                          "recordingYearStart": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1,
+                            "maximum": 9999
+                          },
+                          "recordingYearEnd": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1,
+                            "maximum": 9999
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                          },
+                          "artworkUrl": {
+                            "description": "The artwork's https URL, from the Cover Art Archive or the person (FR-03.4). Clients show it through the API's image proxy, never directly (TS-103).",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 2048
+                          },
+                          "artworkSignature": {
+                            "description": "The image proxy's signature of `artworkUrl`, when it has one (TS-103).",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "artistCredit",
+                          "releaseType",
+                          "isLive",
+                          "originalYear",
+                          "recordingYearStart",
+                          "recordingYearEnd",
+                          "id",
+                          "artworkUrl"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "containers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "folder",
+                              "list"
+                            ]
+                          },
+                          "parentId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "description": "Plain text, null for none (FR-03.5). Not searched (FR-12.4).",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "color": {
+                            "description": "Its own color, null for none: without one it takes the nearest folder's above it (TON-175).",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "red",
+                              "orange",
+                              "amber",
+                              "green",
+                              "teal",
+                              "blue",
+                              "violet",
+                              "pink",
+                              null
+                            ]
+                          },
+                          "icon": {
+                            "description": "Its icon in place of the folder or list glyph, null for none. Not inherited (TON-306).",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "lyre",
+                              "violin",
+                              "piano",
+                              "acoustic-guitar",
+                              "guitar",
+                              "flying-v",
+                              "banjo",
+                              "harp",
+                              "saxophone",
+                              "trumpet",
+                              "accordion",
+                              "harmonica",
+                              "djembe",
+                              "drum",
+                              "maracas",
+                              "synth",
+                              "microphone",
+                              "tuning-fork",
+                              "metronome",
+                              "turntable",
+                              "record",
+                              "cassette",
+                              "tape-reel",
+                              "boombox",
+                              "jukebox",
+                              "gramophone",
+                              "radio",
+                              "headphones",
+                              "speaker",
+                              "amp",
+                              "pedal",
+                              "knob",
+                              "drum-pads",
+                              "waveform",
+                              "pick",
+                              "pulsar",
+                              "megaphone",
+                              "clapperboard",
+                              "film",
+                              "film-camera",
+                              "gamepad",
+                              "horns",
+                              "skull",
+                              "ghost",
+                              "alien",
+                              "robot",
+                              "astronaut",
+                              "smiley",
+                              "eye",
+                              "lips",
+                              "masks",
+                              "cat",
+                              "bat",
+                              "snake",
+                              "moth",
+                              "whale",
+                              "jellyfish",
+                              "snail",
+                              "pine",
+                              "mountain",
+                              "wave",
+                              "campfire",
+                              "palm",
+                              "cactus",
+                              "leaf",
+                              "wheat",
+                              "rose",
+                              "mushroom",
+                              "cloud",
+                              "sun",
+                              "moon",
+                              "sunset",
+                              "planet",
+                              "ufo",
+                              "road",
+                              "city",
+                              "house",
+                              "castle",
+                              "gothic-window",
+                              "yacht",
+                              "cowboy-hat",
+                              "cowboy-boot",
+                              "sneaker",
+                              "roller-skate",
+                              "skateboard",
+                              "scooter",
+                              "tie",
+                              "shades",
+                              "chain",
+                              "crown",
+                              "mirror-ball",
+                              "lava-lamp",
+                              "dice",
+                              "cocktail",
+                              "coffee",
+                              "cherries",
+                              "popsicle",
+                              "star",
+                              "heart",
+                              "broken-heart",
+                              "sparkles",
+                              "spiral",
+                              "lightning",
+                              "peace",
+                              "safety-pin",
+                              "quill",
+                              "bell",
+                              "candles",
+                              "coffin",
+                              "sword",
+                              "axe",
+                              "drinking-horn",
+                              "hourglass",
+                              "horseshoe",
+                              "crystal-ball",
+                              "prism",
+                              "umbrella",
+                              "bomb",
+                              "cog",
+                              "rocket",
+                              null
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "parentId",
+                          "name",
+                          "description",
+                          "color",
+                          "icon"
+                        ],
+                        "additionalProperties": false,
+                        "description": "A folder or list, with its description, color and icon (FR-01.1, FR-03.5)."
+                      }
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "listId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "albumId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "addedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "listId",
+                          "albumId",
+                          "addedAt"
+                        ],
+                        "additionalProperties": false,
+                        "description": "An album's entry in a list (FR-01.6)."
+                      }
+                    },
+                    "links": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "albumId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "service": {
+                            "type": "string",
+                            "enum": [
+                              "spotify",
+                              "apple-music",
+                              "qobuz",
+                              "tidal",
+                              "youtube-music"
+                            ]
+                          },
+                          "url": {
+                            "type": "string",
+                            "description": "The canonical URL (TS-40)."
+                          }
+                        },
+                        "required": [
+                          "albumId",
+                          "service",
+                          "url"
+                        ],
+                        "additionalProperties": false,
+                        "description": "An album's link to a streaming service (FR-06.2)."
+                      },
+                      "description": "The albums' links to the streaming services (FR-06.2)."
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "text",
+                              "number",
+                              "date",
+                              "yes_no",
+                              "single_choice",
+                              "multiple_choice"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "label": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "label"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "A choice field's options, in their order; empty for any other type."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "type",
+                          "options"
+                        ],
+                        "additionalProperties": false,
+                        "description": "An account-level custom field (FR-03.6)."
+                      },
+                      "description": "The account's custom fields, with their options (FR-03.6)."
+                    },
+                    "fieldValues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "albumId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "fieldId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Text; a decimal number as a string; a `YYYY-MM-DD` date; true or false; an option ID; or option IDs. Null is applied-empty (FR-03.7)."
+                          }
+                        },
+                        "required": [
+                          "albumId",
+                          "fieldId",
+                          "value"
+                        ],
+                        "additionalProperties": false,
+                        "description": "A custom field applied to an album, with its value (FR-03.7)."
+                      },
+                      "description": "The fields each album applies, with their values; null is applied-empty (FR-03.7)."
+                    },
+                    "views": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sortMode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "year",
+                              "name",
+                              "created",
+                              "manual",
+                              null
+                            ]
+                          },
+                          "sortDir": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "asc",
+                              "desc",
+                              null
+                            ]
+                          },
+                          "grouped": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "layout": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "rows",
+                              "grid",
+                              null
+                            ]
+                          },
                           "gatefold": {
                             "type": [
                               "boolean",
@@ -21032,14 +22002,14 @@
         }
       }
     },
-    "/v1/sync/stream": {
+    "/v1/sync/full/stream": {
       "get": {
-        "summary": "Stream the account's changes",
+        "summary": "Stream changes with Gatefold and headers",
         "description": "Server-sent events (TS-23): `change` events with `id` set to their `seq`, after `Last-Event-ID` (or `after` on a first connection), then one `live` event once that replay is done, then each change as it is saved. `reset` means the cursor can't be continued: bootstrap again. Comment lines keep the connection alive.",
         "tags": [
           "sync"
         ],
-        "operationId": "streamChanges",
+        "operationId": "streamFullChanges",
         "responses": {
           "200": {
             "description": "`change`, `live` and `reset` events",
@@ -21048,7 +22018,7 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/Change"
+                      "$ref": "#/components/schemas/FullChange"
                     },
                     {
                       "$ref": "#/components/schemas/StreamReset"
@@ -21202,6 +22172,1452 @@
         "description": "RFC 9457 problem details"
       },
       "Change": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "album"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "artistCredit": {
+                        "type": "string"
+                      },
+                      "releaseType": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "album",
+                              "ep",
+                              "single",
+                              "compilation"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "isLive": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "originalYear": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "recordingYearStart": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "recordingYearEnd": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+                      },
+                      "artworkUrl": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2048
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The artwork's https URL, from the Cover Art Archive or the person (FR-03.4). Clients show it through the API's image proxy, never directly (TS-103)."
+                      },
+                      "artworkSignature": {
+                        "description": "The image proxy's signature of `artworkUrl`, when it has one (TS-103).",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "artistCredit",
+                      "releaseType",
+                      "isLive",
+                      "originalYear",
+                      "recordingYearStart",
+                      "recordingYearEnd",
+                      "id",
+                      "artworkUrl"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "container"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "folder",
+                          "list"
+                        ]
+                      },
+                      "parentId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "description": "Plain text, null for none (FR-03.5). Not searched (FR-12.4).",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "color": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "red",
+                              "orange",
+                              "amber",
+                              "green",
+                              "teal",
+                              "blue",
+                              "violet",
+                              "pink"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its own color, null for none: without one it takes the nearest folder's above it (TON-175)."
+                      },
+                      "icon": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "lyre",
+                              "violin",
+                              "piano",
+                              "acoustic-guitar",
+                              "guitar",
+                              "flying-v",
+                              "banjo",
+                              "harp",
+                              "saxophone",
+                              "trumpet",
+                              "accordion",
+                              "harmonica",
+                              "djembe",
+                              "drum",
+                              "maracas",
+                              "synth",
+                              "microphone",
+                              "tuning-fork",
+                              "metronome",
+                              "turntable",
+                              "record",
+                              "cassette",
+                              "tape-reel",
+                              "boombox",
+                              "jukebox",
+                              "gramophone",
+                              "radio",
+                              "headphones",
+                              "speaker",
+                              "amp",
+                              "pedal",
+                              "knob",
+                              "drum-pads",
+                              "waveform",
+                              "pick",
+                              "pulsar",
+                              "megaphone",
+                              "clapperboard",
+                              "film",
+                              "film-camera",
+                              "gamepad",
+                              "horns",
+                              "skull",
+                              "ghost",
+                              "alien",
+                              "robot",
+                              "astronaut",
+                              "smiley",
+                              "eye",
+                              "lips",
+                              "masks",
+                              "cat",
+                              "bat",
+                              "snake",
+                              "moth",
+                              "whale",
+                              "jellyfish",
+                              "snail",
+                              "pine",
+                              "mountain",
+                              "wave",
+                              "campfire",
+                              "palm",
+                              "cactus",
+                              "leaf",
+                              "wheat",
+                              "rose",
+                              "mushroom",
+                              "cloud",
+                              "sun",
+                              "moon",
+                              "sunset",
+                              "planet",
+                              "ufo",
+                              "road",
+                              "city",
+                              "house",
+                              "castle",
+                              "gothic-window",
+                              "yacht",
+                              "cowboy-hat",
+                              "cowboy-boot",
+                              "sneaker",
+                              "roller-skate",
+                              "skateboard",
+                              "scooter",
+                              "tie",
+                              "shades",
+                              "chain",
+                              "crown",
+                              "mirror-ball",
+                              "lava-lamp",
+                              "dice",
+                              "cocktail",
+                              "coffee",
+                              "cherries",
+                              "popsicle",
+                              "star",
+                              "heart",
+                              "broken-heart",
+                              "sparkles",
+                              "spiral",
+                              "lightning",
+                              "peace",
+                              "safety-pin",
+                              "quill",
+                              "bell",
+                              "candles",
+                              "coffin",
+                              "sword",
+                              "axe",
+                              "drinking-horn",
+                              "hourglass",
+                              "horseshoe",
+                              "crystal-ball",
+                              "prism",
+                              "umbrella",
+                              "bomb",
+                              "cog",
+                              "rocket"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Its icon in place of the folder or list glyph, null for none. Not inherited (TON-306)."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "parentId",
+                      "name",
+                      "description",
+                      "color",
+                      "icon"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A folder or list, with its description, color and icon (FR-01.1, FR-03.5)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "membership"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "description": "The list's ID and the album's, joined by a colon."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "listId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "albumId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "addedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      }
+                    },
+                    "required": [
+                      "listId",
+                      "albumId",
+                      "addedAt"
+                    ],
+                    "additionalProperties": false,
+                    "description": "An album's entry in a list (FR-01.6)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "link"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(spotify|apple-music|qobuz|tidal|youtube-music)$",
+                "description": "The album's ID and the service, joined by a colon."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "albumId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "service": {
+                        "type": "string",
+                        "enum": [
+                          "spotify",
+                          "apple-music",
+                          "qobuz",
+                          "tidal",
+                          "youtube-music"
+                        ]
+                      },
+                      "url": {
+                        "type": "string",
+                        "description": "The canonical URL (TS-40)."
+                      }
+                    },
+                    "required": [
+                      "albumId",
+                      "service",
+                      "url"
+                    ],
+                    "additionalProperties": false,
+                    "description": "An album's link to a streaming service (FR-06.2)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "field"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "number",
+                          "date",
+                          "yes_no",
+                          "single_choice",
+                          "multiple_choice"
+                        ]
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "A choice field's options, in their order; empty for any other type."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "type",
+                      "options"
+                    ],
+                    "additionalProperties": false,
+                    "description": "An account-level custom field (FR-03.6)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "fieldValue"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "description": "The album's ID and the field's, joined by a colon."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "albumId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "fieldId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Text; a decimal number as a string; a `YYYY-MM-DD` date; true or false; an option ID; or option IDs. Null is applied-empty (FR-03.7)."
+                      }
+                    },
+                    "required": [
+                      "albumId",
+                      "fieldId",
+                      "value"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A custom field applied to an album, with its value (FR-03.7)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "view"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "root",
+                      "unsorted"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                ],
+                "description": "`root`, `unsorted`, or a folder's or list's ID."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "sortMode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "year",
+                              "name",
+                              "created",
+                              "manual"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sortDir": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "asc",
+                              "desc"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "grouped": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "layout": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "rows",
+                              "grid"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "viewKey": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "root",
+                              "unsorted"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        ],
+                        "description": "`root`, `unsorted`, or a folder's or list's ID."
+                      }
+                    },
+                    "required": [
+                      "sortMode",
+                      "sortDir",
+                      "grouped",
+                      "layout",
+                      "viewKey"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A person's remembered choices for one view (FR-11.7)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "position"
+              },
+              "id": {
+                "type": "string",
+                "description": "The view key and the item's ID, joined by a colon."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "viewKey": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "root",
+                              "unsorted"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        ],
+                        "description": "`root`, `unsorted`, or a folder's or list's ID."
+                      },
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "key": {
+                        "type": "string",
+                        "description": "A fractional-index key; keys compare bytewise."
+                      }
+                    },
+                    "required": [
+                      "viewKey",
+                      "itemId",
+                      "key"
+                    ],
+                    "additionalProperties": false,
+                    "description": "An item's place in a person's manual order (TS-16)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "trashUnit"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "description": "The unit's ID."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "folder",
+                          "list",
+                          "album"
+                        ]
+                      },
+                      "rootId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "description": "The folder, list or album deleted."
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The root's name, or the album's title."
+                      },
+                      "parentId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The folder the root was in, null for the root or an album: where recovery returns it if that folder is active (FR-01.15)."
+                      },
+                      "deletedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      "folders": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "Folders deleted with the root."
+                      },
+                      "lists": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991,
+                        "description": "Lists deleted with the root."
+                      },
+                      "members": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "folder",
+                                "list"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "parentId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "kind",
+                            "name",
+                            "parentId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "The folders and lists deleted with the root, for the Trash view to show read-only (DS-55); none for an album."
+                      },
+                      "artist": {
+                        "description": "An album's artist credit; null otherwise.",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "rootId",
+                      "name",
+                      "parentId",
+                      "deletedAt",
+                      "expiresAt",
+                      "folders",
+                      "lists",
+                      "members",
+                      "artist"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Content deleted together, recovered and purged as one (FR-01.13)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "reference"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "description": "The shared folder's or list's ID."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "containerId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "containerId"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A shared folder or list in the person's Shared with me (FR-07.13)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entity": {
+                "type": "string",
+                "const": "defaults"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "description": "The account's ID."
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "update",
+                  "delete"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "properties": {
+                  "listSortMode": {
+                    "type": "string",
+                    "enum": [
+                      "year",
+                      "name",
+                      "manual"
+                    ]
+                  },
+                  "listSortDir": {
+                    "type": "string",
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ]
+                  },
+                  "folderSortMode": {
+                    "type": "string",
+                    "enum": [
+                      "name",
+                      "created",
+                      "manual"
+                    ]
+                  },
+                  "folderSortDir": {
+                    "type": "string",
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ]
+                  },
+                  "grouped": {
+                    "type": "boolean"
+                  },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "rows",
+                      "grid"
+                    ]
+                  },
+                  "folderLayout": {
+                    "type": "string",
+                    "enum": [
+                      "rows",
+                      "grid"
+                    ],
+                    "description": "Folders' and the root's layout: rows or cards (TON-174)."
+                  },
+                  "linkTarget": {
+                    "type": "string",
+                    "enum": [
+                      "web",
+                      "app"
+                    ],
+                    "description": "Where service links open: `web`, the canonical page, or `app`, the service's app (FR-06.6)."
+                  },
+                  "hiddenServices": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "spotify",
+                        "apple-music",
+                        "qobuz",
+                        "tidal",
+                        "youtube-music"
+                      ]
+                    },
+                    "description": "The streaming services the person turned off, in the services' order: their empty link fields stay out of sight, while saved links still show (TON-138). Empty until they choose."
+                  },
+                  "serviceOrder": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "spotify",
+                        "apple-music",
+                        "qobuz",
+                        "tidal",
+                        "youtube-music"
+                      ]
+                    },
+                    "description": "The streaming services in the person's order, the one they use most first: every list of an album's services follows it (TON-282). Empty until they choose; a service missing from it follows, in the services' order."
+                  }
+                },
+                "required": [
+                  "listSortMode",
+                  "listSortDir",
+                  "folderSortMode",
+                  "folderSortDir",
+                  "grouped",
+                  "layout",
+                  "folderLayout",
+                  "linkTarget",
+                  "hiddenServices",
+                  "serviceOrder"
+                ],
+                "additionalProperties": false,
+                "description": "A person's account defaults for presentation (FR-11.7), where their service links open (FR-06.6), the services they don't use (TON-138), and the order they want them in (TON-282)."
+              },
+              "mutationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "entity",
+              "id",
+              "op",
+              "data",
+              "mutationId"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "A committed change on the account's stream (TS-23)."
+      },
+      "FullChange": {
         "oneOf": [
           {
             "type": "object",

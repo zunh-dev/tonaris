@@ -686,109 +686,112 @@ const uuidPattern = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * One committed change, as the stream sends it (TS-23). `seq` counts the account's changes without gaps, so a
  * client that sees a gap knows it missed one. `data` is the whole record after the change; null when deleted.
  */
-export const changeSchema = z
-  .discriminatedUnion("entity", [
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("album"),
-      id: z.uuid(),
-      op: z.enum(changeOps),
-      data: syncedAlbumSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("container"),
-      id: z.uuid(),
-      op: z.enum(changeOps),
-      data: containerSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("membership"),
-      id: z
-        .string()
-        .regex(new RegExp(`^${uuidPattern}:${uuidPattern}$`, "i"))
-        .meta({
-          description: "The list's ID and the album's, joined by a colon.",
-        }),
-      op: z.enum(changeOps),
-      data: membershipSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("link"),
-      id: z
-        .string()
-        .regex(new RegExp(`^${uuidPattern}:(${streamingServices.join("|")})$`, "i"))
-        .meta({ description: "The album's ID and the service, joined by a colon." }),
-      op: z.enum(changeOps),
-      data: serviceLinkSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("field"),
-      id: z.uuid(),
-      op: z.enum(changeOps),
-      data: customFieldSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("fieldValue"),
-      id: z
-        .string()
-        .regex(new RegExp(`^${uuidPattern}:${uuidPattern}$`, "i"))
-        .meta({ description: "The album's ID and the field's, joined by a colon." }),
-      op: z.enum(changeOps),
-      data: fieldValueSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("view"),
-      id: viewKeySchema,
-      op: z.enum(changeOps),
-      data: viewPrefsSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("position"),
-      id: z.string().meta({ description: "The view key and the item's ID, joined by a colon." }),
-      op: z.enum(changeOps),
-      data: positionSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("trashUnit"),
-      id: z.uuid().meta({ description: "The unit's ID." }),
-      op: z.enum(changeOps),
-      data: trashUnitSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("reference"),
-      id: z.uuid().meta({ description: "The shared folder's or list's ID." }),
-      op: z.enum(changeOps),
-      data: referenceSchema.nullable(),
-      mutationId: z.uuid().nullable(),
-    }),
-    z.object({
-      seq: z.int().positive(),
-      entity: z.literal("defaults"),
-      id: z.uuid().meta({ description: "The account's ID." }),
-      op: z.enum(changeOps),
-      data: accountDefaultsSchema,
-      mutationId: z.uuid().nullable(),
-    }),
-  ])
-  .meta({ description: "A committed change on the account's stream (TS-23)." });
+function changeSchemaFor<V extends z.ZodType, D extends z.ZodType>(view: V, defaults: D) {
+  return z
+    .discriminatedUnion("entity", [
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("album"),
+        id: z.uuid(),
+        op: z.enum(changeOps),
+        data: syncedAlbumSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("container"),
+        id: z.uuid(),
+        op: z.enum(changeOps),
+        data: containerSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("membership"),
+        id: z
+          .string()
+          .regex(new RegExp(`^${uuidPattern}:${uuidPattern}$`, "i"))
+          .meta({
+            description: "The list's ID and the album's, joined by a colon.",
+          }),
+        op: z.enum(changeOps),
+        data: membershipSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("link"),
+        id: z
+          .string()
+          .regex(new RegExp(`^${uuidPattern}:(${streamingServices.join("|")})$`, "i"))
+          .meta({ description: "The album's ID and the service, joined by a colon." }),
+        op: z.enum(changeOps),
+        data: serviceLinkSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("field"),
+        id: z.uuid(),
+        op: z.enum(changeOps),
+        data: customFieldSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("fieldValue"),
+        id: z
+          .string()
+          .regex(new RegExp(`^${uuidPattern}:${uuidPattern}$`, "i"))
+          .meta({ description: "The album's ID and the field's, joined by a colon." }),
+        op: z.enum(changeOps),
+        data: fieldValueSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("view"),
+        id: viewKeySchema,
+        op: z.enum(changeOps),
+        data: view.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("position"),
+        id: z.string().meta({ description: "The view key and the item's ID, joined by a colon." }),
+        op: z.enum(changeOps),
+        data: positionSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("trashUnit"),
+        id: z.uuid().meta({ description: "The unit's ID." }),
+        op: z.enum(changeOps),
+        data: trashUnitSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("reference"),
+        id: z.uuid().meta({ description: "The shared folder's or list's ID." }),
+        op: z.enum(changeOps),
+        data: referenceSchema.nullable(),
+        mutationId: z.uuid().nullable(),
+      }),
+      z.object({
+        seq: z.int().positive(),
+        entity: z.literal("defaults"),
+        id: z.uuid().meta({ description: "The account's ID." }),
+        op: z.enum(changeOps),
+        data: defaults,
+        mutationId: z.uuid().nullable(),
+      }),
+    ])
+    .meta({ description: "A committed change on the account's stream (TS-23)." });
+}
+export const changeSchema = changeSchemaFor(viewPrefsSchema, accountDefaultsSchema);
 export type Change = z.infer<typeof changeSchema>;
 
 /** The owner's collection at `seq` (TS-24): a client then streams from that cursor. */
@@ -826,6 +829,37 @@ export const bootstrapSchema = z
   })
   .meta({ description: "A snapshot of the account's data at `seq` (TS-24)." });
 export type Bootstrap = z.infer<typeof bootstrapSchema>;
+
+// The original TS-09 responses are closed objects. Older clients receive the same sequence of
+// changes, with the original presentation fields. The full routes carry personal artwork and Gatefold.
+const originalView = viewPrefsSchema
+  .omit({
+    gatefold: true,
+    headerAlbumId: true,
+    headerPosition: true,
+    headerQuiet: true,
+  })
+  .meta({ description: "A person's remembered choices for one view (FR-11.7)." });
+const originalDefaults = accountDefaultsSchema.omit({ gatefold: true }).meta({
+  description: accountDefaultsSchema.meta()?.description ?? "Account defaults",
+});
+export const originalChangeSchema = changeSchemaFor(originalView, originalDefaults);
+export const originalBootstrapSchema = bootstrapSchema
+  .extend({
+    views: z.array(originalView).meta({ description: "The person's remembered view choices." }),
+    defaults: originalDefaults.meta({
+      description:
+        "The person's account defaults, DS-44's until they save their own, and where their links open.",
+    }),
+  })
+  .meta({ description: "A snapshot of the account's data at `seq` (TS-24)." });
+
+export function originalChange(change: Change): Change {
+  if (change.entity === "view" && change.data)
+    return { ...change, data: originalView.parse(change.data) };
+  if (change.entity === "defaults") return { ...change, data: originalDefaults.parse(change.data) };
+  return change;
+}
 
 /** Why the stream sent `reset`: the client must bootstrap again before streaming (TS-23). */
 export const streamResetReasons = ["cursor_expired", "cursor_unknown"] as const;

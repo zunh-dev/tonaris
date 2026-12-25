@@ -123,6 +123,8 @@ describe("OpenAPI", () => {
       "/v1/mutations/{id}",
       "/v1/sync/bootstrap",
       "/v1/sync/stream",
+      "/v1/sync/full/bootstrap",
+      "/v1/sync/full/stream",
     ]);
     expect(document.paths["/v1/health"]).toMatchObject({
       get: { responses: { default: { content: { "application/problem+json": {} } } } },
@@ -151,6 +153,7 @@ describe("OpenAPI", () => {
     };
     const streams = {
       "/v1/sync/stream": [401, 422],
+      "/v1/sync/full/stream": [401, 422],
       "/v1/shared/{id}/stream": [401, 404, 422],
       "/v1/s/{token}/stream": [404, 422, 429],
     };

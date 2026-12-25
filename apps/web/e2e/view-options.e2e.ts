@@ -346,7 +346,7 @@ test("a Grid kept on the device becomes the view's saved layout", async ({ page 
   await expect(grid(page, "Doom")).toHaveAttribute("aria-rowcount", "1");
   expect(await page.evaluate((layouts) => localStorage.getItem(layouts), key)).toBeNull();
   await expect(async () => {
-    const response = await page.request.get(`${apiUrl}/v1/sync/bootstrap`);
+    const response = await page.request.get(`${apiUrl}/v1/sync/full/bootstrap`);
     const { views } = bootstrapSchema.parse(await response.json());
     expect(views).toEqual([
       {
