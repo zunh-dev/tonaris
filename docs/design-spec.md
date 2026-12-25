@@ -631,6 +631,8 @@ Shared containers in the user's own collection carry a sharing glyph: people, li
 
 **DS-32 Route map.** These are conceptual paths; final paths are decided in the tech spec. *(Section 2.2)*
 
+While a large owned collection opens (#655), show up to 32 read-only links from the requested view in a region named "Opening collection". Say "Opening the rest of your collection…". Keep the chosen phone tab and show no missing-record message until sync has caught up.
+
 | Path | Screen |
 | --- | --- |
 | `/` | Redirects to the last visited collection view, or `/c`; signed out, to `/welcome` (TON-155) |
