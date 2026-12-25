@@ -55,6 +55,12 @@ export function refusalOf(status: number, body: unknown): Outcome | undefined {
   return { status: "failed", code: problem.data.code, problem: problem.data };
 }
 
+/** Both the online forms and the outbox must settle only the write they sent. */
+export function answerFor(id: string, body: unknown): Outcome | undefined {
+  const result = mutationResponse.safeParse(body);
+  return result.success && result.data.mutationId === id ? result.data.outcome : undefined;
+}
+
 export function entrySender(
   apiUrl: string,
   fetch: Fetch,
@@ -78,11 +84,19 @@ export function entrySender(
       });
       if (response.ok) {
         const body: unknown = await response.json();
-        if (!batch) return { answered: [mutationResponse.parse(body).outcome] };
-        const outcomes = batchResponse.parse(body).items.map((item) => item.outcome);
-        if (outcomes.length !== mutations.length)
+        if (!batch) {
+          const outcome = answerFor(single.mutationId, body);
+          if (!outcome) throw new Error("Unrelated mutation response.");
+          return { answered: [outcome] };
+        }
+        const answer = batchResponse.parse(body);
+        if (
+          answer.batchId !== id ||
+          answer.items.length !== mutations.length ||
+          answer.items.some((item, index) => item.mutationId !== mutations[index]?.mutationId)
+        )
           throw new Error("The batch answer doesn't match.");
-        return { answered: outcomes };
+        return { answered: answer.items.map((item) => item.outcome) };
       }
       const failed = refusalOf(response.status, await response.json().catch(() => undefined));
       if (failed) return { answered: mutations.map(() => failed) };

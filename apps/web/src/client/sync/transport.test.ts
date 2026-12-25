@@ -62,7 +62,13 @@ describe("a failure code added to v1 (TS-09)", () => {
     ...failure("validation_failed", "Try a different title.").problem,
     code: "new_error",
   };
-  const item = { mutationId: uuidv7(), outcome: { status: "failed", code: problem.code, problem } };
+  const first = entry.items[0];
+  if (!first) throw new Error("Missing first item");
+  const second = { ...first, mutation: { ...first.mutation, mutationId: uuidv7() } };
+  const item = {
+    mutationId: first.mutation.mutationId,
+    outcome: { status: "failed", code: problem.code, problem },
+  };
   const fallback = {
     status: "failed",
     code: "internal_error",
@@ -74,10 +80,27 @@ describe("a failure code added to v1 (TS-09)", () => {
   });
   test("a batch keeps the other answers in order", async () => {
     const known = failure("unsupported_link", "Unsupported.");
-    const batch = { batchId: entry.id, items: [item, { mutationId: uuidv7(), outcome: known }] };
-    expect(await send(batch)({ ...entry, items: [...entry.items, ...entry.items] })).toEqual({
+    const batch = {
+      batchId: entry.id,
+      items: [item, { mutationId: second.mutation.mutationId, outcome: known }],
+    };
+    expect(await send(batch)({ ...entry, items: [first, second] })).toEqual({
       answered: [fallback, known],
     });
+  });
+  test("a response for another write, batch or item order stays unanswered", async () => {
+    const pair = { ...entry, items: [first, second] };
+    const other = { ...item, mutationId: second.mutation.mutationId };
+    expect(await send(other)(entry)).toHaveProperty("unanswered");
+    expect(await send({ batchId: uuidv7(), items: [item, other] })(pair)).toHaveProperty(
+      "unanswered",
+    );
+    expect(await send({ batchId: pair.id, items: [other, item] })(pair)).toHaveProperty(
+      "unanswered",
+    );
+    expect(await send({ batchId: pair.id, items: [item, item] })(pair)).toHaveProperty(
+      "unanswered",
+    );
   });
   test("malformed codes and incomplete problems are still unanswered", async () => {
     await Promise.all(
