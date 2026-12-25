@@ -14,7 +14,7 @@ A reviewer should understand the PR in under a minute: what changes for the pers
 
 ## 2. Check before pushing
 
-CI doesn't run the tests (they're too costly on the free plan), so the local run is the gate.
+CI runs the fast tests. Run the full suite locally before pushing.
 
 1. `bun run format` twice. oxfmt doesn't always finish in one pass.
 2. `bun run check`: format, lint, types, workspace and reference checks, specs, migrations, OpenAPI, unit and browser tests. It needs the local Postgres and Mailpit.

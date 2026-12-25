@@ -37,6 +37,8 @@ jobs:
         run: bun run lint
       - name: Typecheck (tsc per package)
         run: bun run typecheck
+      - name: Domain, sync, search and tree tests
+        run: bun run test:fast
       - name: Workspace rules
         run: bun run check:workspace
       - name: References, error codes and text limits (check:refs)

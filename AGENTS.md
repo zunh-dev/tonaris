@@ -22,7 +22,7 @@ When product behavior changes, update `docs/product-requirements.md` first (with
 
 ## Before pushing
 
-CI does not run the test suite on PRs, so run the local gate before pushing:
+CI runs the fast tests on PRs. Run the full local gate before pushing:
 
 1. `bun run format` twice (oxfmt can take two passes).
 2. `bun run check` (format, lint, typecheck, workspace, refs, specs, migrations, OpenAPI, unit and Playwright tests; needs local Postgres 18 and Mailpit).

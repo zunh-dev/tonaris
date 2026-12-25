@@ -34,6 +34,7 @@
     "seed:demo": "bun tooling/src/demo/seed.ts",
     "seed:workload": "bun tooling/src/workload/seed.ts",
     "test": "bun test",
+    "test:fast": "bun test --path-ignore-patterns=apps/web/src/client/sync/sync.test.ts ./packages/domain/src ./apps/web/src/client/sync ./apps/web/src/features/search ./apps/web/src/features/collection/tree.test.ts ./apps/api/src/sync/hub.test.ts",
     "test:e2e": "bun run --cwd apps/web test:e2e",
     "typecheck": "bun run --filter '*' typecheck",
     "ui:add": "bun run --cwd packages/ui ui:add"
