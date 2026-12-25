@@ -11,6 +11,7 @@ import { z } from "zod";
 import {
   batchItemSchema,
   changeSchema,
+  fullChangeSchema,
   originalChangeSchema,
   problemSchema,
   sharedInvalidateSchema,
@@ -138,7 +139,8 @@ export function openApiDocument(app: AnyElysia) {
         ...components?.schemas,
         Problem: jsonSchema(problemSchema),
         Change: jsonSchema(originalChangeSchema),
-        FullChange: jsonSchema(changeSchema),
+        FullChange: jsonSchema(fullChangeSchema),
+        DetailedChange: jsonSchema(changeSchema),
         StreamReset: jsonSchema(streamResetSchema),
         StreamLive: jsonSchema(streamLiveSchema),
         SharedInvalidate: jsonSchema(sharedInvalidateSchema),

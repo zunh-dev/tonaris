@@ -104,7 +104,7 @@ describe("artwork signatures (TS-103)", () => {
   test("the bootstrap and the stream send albums with their artwork signed", async () => {
     const record = album(cover);
     await saved(record);
-    const response = await t.call("/v1/sync/bootstrap", { headers: { cookie } });
+    const response = await t.call("/v1/sync/details/bootstrap", { headers: { cookie } });
     const [sent] = bootstrapSchema.parse(await response.json()).albums;
     expect(sent).toEqual({ ...record, description: null, artworkSignature: signer().sign(cover) });
 
@@ -116,7 +116,7 @@ describe("artwork signatures (TS-103)", () => {
     const plain = { ...record, id: uuidv7(), artworkUrl: null };
     await saved(plain);
     const again = bootstrapSchema.parse(
-      await (await t.call("/v1/sync/bootstrap", { headers: { cookie } })).json(),
+      await (await t.call("/v1/sync/details/bootstrap", { headers: { cookie } })).json(),
     );
     expect(again.albums.find((each) => each.id === plain.id)).toEqual({
       ...plain,

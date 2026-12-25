@@ -2,7 +2,7 @@
 // only. The header shows "View only · Shared by {name}" and View options, with no mode toggle, Share or delete. The
 // presentation is the person's own: their sort, grouping and layout for this view, from their account defaults until
 // they choose, and in manual order their own arrangement, moved with ⌥↑ and ⌥↓ (DS-49). It's saved to their account
-// and synced like their own views, never touching the owner's. Read from `GET /v1/shared/{id}`, again after each of
+// and synced like their own views, never touching the owner's. Read from `GET /v1/shared/{id}/details`, again after each of
 // the owner's saves (its stream), and "No longer available" once access ends. The content draws as on guest pages.
 
 import { api } from "@/api";
@@ -49,7 +49,7 @@ function useSharedSnapshot(rootId: string) {
   const loaded = useKeyedRead(`${rootId}#${revision}`, () =>
     api.v1
       .shared({ id: rootId })
-      .get()
+      .details.get()
       .then(({ data, error }): Loaded | undefined => {
         if (data) return { snapshot: data };
         // Access ended, or never was: say so. Anything else keeps what's shown, until the next read.

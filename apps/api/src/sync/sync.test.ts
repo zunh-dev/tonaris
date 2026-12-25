@@ -54,17 +54,22 @@ type StreamEvent = { id?: string; event?: string; data?: unknown };
  */
 async function connect(
   cookie: string,
-  cursor?: { lastEventId?: number; after?: number; full?: boolean },
+  cursor?: { lastEventId?: number; after?: number; full?: boolean; details?: boolean },
 ) {
   const controller = new AbortController();
   const query = cursor?.after === undefined ? "" : `?after=${cursor.after}`;
-  const response = await fetch(`${base}/v1/sync/${cursor?.full ? "full/" : ""}stream${query}`, {
-    headers: {
-      cookie,
-      ...(cursor?.lastEventId === undefined ? {} : { "last-event-id": String(cursor.lastEventId) }),
+  const response = await fetch(
+    `${base}/v1/sync/${cursor?.details ? "details/" : cursor?.full ? "full/" : ""}stream${query}`,
+    {
+      headers: {
+        cookie,
+        ...(cursor?.lastEventId === undefined
+          ? {}
+          : { "last-event-id": String(cursor.lastEventId) }),
+      },
+      signal: controller.signal,
     },
-    signal: controller.signal,
-  });
+  );
   const events: StreamEvent[] = [];
   const live: number[] = [];
   let liveAfter: number | undefined;
@@ -167,6 +172,41 @@ const retitle = (id: string, title: string, from: string): Mutation => ({
 });
 
 describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
+  for (const path of ["", "full/", "details/"]) {
+    test(
+      "only the details routes return descriptions, with identical cursors: /sync/" + path,
+      async () => {
+        const { cookie } = await t.signIn("anna@example.com");
+        const record = album();
+        await post(cookie, create(record));
+        await post(cookie, {
+          mutationId: uuidv7(),
+          name: "album.describe",
+          args: { id: record.id, description: "Play loud" },
+          base: { description: null },
+        });
+        const stream = await connect(cookie, {
+          after: 1,
+          full: path === "full/",
+          details: path === "details/",
+        });
+        try {
+          await stream.until(() => stream.live.length > 0);
+          const desired = path === "details/" ? { ...record, description: "Play loud" } : record;
+          const response = await t.call("/v1/sync/" + path + "bootstrap", { headers: { cookie } });
+          expect(response.status).toBe(200);
+          const snapshot = bootstrapSchema.parse(await response.json());
+          expect(snapshot.seq).toBe(2);
+          expect(snapshot.albums).toEqual([desired]);
+          expect(stream.seqs()).toEqual([2]);
+          expect(stream.events[0]?.data).toEqual(expect.objectContaining({ data: desired }));
+        } finally {
+          await stream.close();
+        }
+      },
+    );
+  }
+
   test("a client bootstraps, writes, and receives its change from the bootstrap cursor", async () => {
     const anna = await t.signIn("anna@example.com");
     const { gatefold: _gatefold, ...originalDefaults } = appAccountDefaults;
@@ -680,7 +720,7 @@ describe("list entries (FR-01.6–FR-01.8)", () => {
     const snapshot = await bootstrap(anna.cookie);
     expect(snapshot.seq).toBe(5);
     expect(snapshot.memberships).toEqual([]);
-    expect(snapshot.albums).toEqual([{ ...kindOfBlue, description: null }]);
+    expect(snapshot.albums).toEqual([kindOfBlue]);
   });
 
   test("each rejection has its code, changes nothing and sends nothing", async () => {
