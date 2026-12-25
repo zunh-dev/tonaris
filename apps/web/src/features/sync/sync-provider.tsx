@@ -16,6 +16,8 @@ import { nextPaint } from "@/client/sync/engine";
 import { indexedDbPersistence } from "@/client/sync/persistence";
 import { indexedDbStoredCopy } from "@/client/sync/stored-copy";
 import { browserTabs } from "@/client/sync/tabs";
+import { collapsedGroups, phoneRootTab } from "@/common/device";
+import { narrowQuery } from "@/common/media";
 import { apiUrl, testHooks } from "@/config";
 import { forgetAccount } from "@/features/account/session";
 import { openingFrom, type Opening } from "@/features/collection/opening";
@@ -70,10 +72,15 @@ export function SyncProvider({ account, children }: { account: Account; children
         if (
           snapshot.albums.length < 5000 ||
           document.hidden ||
-          router.state.location.searchStr.includes("show=shared")
+          (router.state.location.pathname === "/c" &&
+            window.matchMedia(narrowQuery).matches &&
+            (new URLSearchParams(router.state.location.searchStr).get("show") === "shared" ||
+              phoneRootTab.read(account.id) === "shared"))
         )
           return undefined;
-        const view = openingFrom(snapshot, router.state.location.pathname);
+        const view = openingFrom(snapshot, router.state.location.pathname, (key) =>
+          collapsedGroups.read(account.id, key),
+        );
         if (!view?.rows.length) return undefined;
         const opening = { accountId: account.id, view };
         flushSync(() => setPreview(opening));

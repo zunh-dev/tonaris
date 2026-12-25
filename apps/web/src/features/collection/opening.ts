@@ -1,7 +1,6 @@
 // A read-only view of the first snapshot while the client installs its stores.
 // Never put a slice in the collections, outbox, search index or saved copy.
 import {
-  chronology,
   entryOrder,
   presentationOf,
   sections,
@@ -12,7 +11,13 @@ import {
   type Album,
 } from "@tonaris/domain";
 
-type Row = { id: string; title: string; subtitle: string; kind: "folder" | "list" | "album" };
+type Row = {
+  album?: Album;
+  id: string;
+  title: string;
+  subtitle: string;
+  kind: "folder" | "list" | "album";
+};
 export type Opening = { path: string; title: string; rows: Row[] };
 const limit = 32;
 
@@ -21,11 +26,16 @@ function row(album: Album): Row {
     kind: "album",
     id: album.id,
     title: album.title,
-    subtitle: [album.artistCredit, chronology(album).year].join(" · "),
+    subtitle: album.artistCredit,
+    album,
   };
 }
 
-export function openingFrom(snapshot: Bootstrap, path: string): Opening | undefined {
+export function openingFrom(
+  snapshot: Bootstrap,
+  path: string,
+  collapsed?: (viewKey: string) => ReadonlySet<string>,
+): Opening | undefined {
   const { containers, albums, memberships, views, positions, defaults } = snapshot;
   const [prefix, id, tail] = path.split("/").slice(1);
   if (tail) return undefined;
@@ -64,7 +74,9 @@ export function openingFrom(snapshot: Bootstrap, path: string): Opening | undefi
     : entries.toSorted(entryOrder).flatMap((m) => byId.get(m.albumId) ?? []);
   const view = presentationOf("albums", prefs, defaults);
   const sorted = sortAlbums(fallback, { mode: view.sortMode, dir: view.sortDir }, keys);
+  const hidden = collapsed?.(key);
   const first = sections(sorted, view.grouped)
+    .filter((section) => !section.group || !hidden?.has(section.group))
     .flatMap((section) => section.albums.slice(0, limit))
     .slice(0, limit);
   return { path, title: group?.name ?? "Unsorted", rows: first.map(row) };

@@ -2,6 +2,7 @@ import { test, expect } from "bun:test";
 
 import { createSyncEngine } from "@/client/sync/engine";
 import { memoryStoredCopy } from "@/client/sync/stored-copy";
+import { memoryBrowser } from "@/client/sync/tabs";
 
 import { uuidv7, bootstrapSchema } from "@tonaris/domain";
 import trace from "@tonaris/domain/fixtures/sync.json";
@@ -127,4 +128,52 @@ test("a stopped engine cannot publish a snapshot while the preview is visible", 
   await closed.promise;
   expect(engine.seq).toBeUndefined();
   expect(resets).toBe(0);
+});
+
+test("a leader signing out while the preview is painted cancels the installation", async () => {
+  const browser = memoryBrowser();
+  const peer = browser.tab("a"),
+    tabs = browser.tab("a");
+  const pause = Promise.withResolvers<void>();
+  const shown = Promise.withResolvers<void>();
+  const closed = Promise.withResolvers<void>();
+  const stored = memoryStoredCopy();
+  const signedOut = Promise.withResolvers<void>();
+  let resets = 0;
+  const engine = createSyncEngine({
+    tabs,
+    stored,
+    apiUrl: "https://test.invalid",
+    fetch: () => Promise.resolve(Response.json(data)),
+    preview: () => {
+      shown.resolve();
+      return () => closed.resolve();
+    },
+    paint: () => pause.promise,
+  });
+  engine.register({
+    reset: () => {
+      resets++;
+    },
+    apply: () => {},
+  });
+  engine.onStatus((status) => {
+    if (status === "signed_out") signedOut.resolve();
+  });
+  try {
+    engine.start();
+    await shown.promise;
+    peer.post({ type: "status", status: "signed_out", seq: undefined });
+    await signedOut.promise;
+    pause.resolve();
+    await closed.promise;
+    expect(engine.seq).toBeUndefined();
+    expect(stored.seq).toBeUndefined();
+    expect(resets).toBe(0);
+  } finally {
+    pause.resolve();
+    engine.stop();
+    peer.close();
+    tabs.close();
+  }
 });

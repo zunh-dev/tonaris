@@ -190,6 +190,11 @@ export function createSyncEngine({
       if (message.type === "hello") tabs?.post({ type: "status", status, seq: cursor });
       return;
     }
+    if (message.type === "status" && message.status === "signed_out") {
+      running?.abort();
+      signedOut();
+      return;
+    }
     if (message.type !== "hello") heardAt = performance.now();
     if (message.type === "changes") applyRelayed(message.changes);
     else if (message.type === "reset") rebootstrap();
@@ -382,6 +387,7 @@ export function createSyncEngine({
         try {
           // oxlint-disable-next-line no-await-in-loop
           await load(signal);
+          if (signal.aborted) break;
           attempt = 0;
           const buffered = relayed;
           relayed = undefined;
