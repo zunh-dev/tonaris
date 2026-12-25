@@ -12,6 +12,7 @@ import {
   type Change,
 } from "@tonaris/domain";
 
+import { receive, storedChange } from "./received";
 import { memoryStoredCopy, withChanges } from "./stored-copy";
 
 const album = (title: string): Album => ({
@@ -114,4 +115,14 @@ describe("the in-memory copy (TON-288)", () => {
     expect(stored.seq).toBeUndefined();
     expect(await stored.load()).toBeUndefined();
   });
+});
+
+test("reopening a copy with future changes keeps the cursor and known rows (TS-09)", async () => {
+  const copy = memoryStoredCopy();
+  copy.replace(3, JSON.stringify(empty(3)));
+  const row = album("Sugar");
+  const mark = (seq: number) => receive({ ...albumChange(seq, row), entity: "another_entity" });
+  for (const change of [mark(4), albumChange(5, row), mark(6)])
+    copy.apply(storedChange.parse(change));
+  expect(await copy.load()).toEqual({ ...empty(6), albums: [row] });
 });
