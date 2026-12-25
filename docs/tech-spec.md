@@ -526,6 +526,8 @@ A single-owner serializer is deliberate. Per-account write volume is tiny, and s
 - Personal preferences use it too, since FR-09.4 covers them: `view.set` and `defaults.set` carry the prior value of each choice they change, with null for a choice not made yet (TON-35).
 - Uniqueness and capacity are checked under the write lock and fail with `name_conflict` or `capacity_exceeded`. Those are rejections (X-05), not conflicts.
 
+- **`album.describe {id, description}`** compares `base.description` under the same lock as other album edits (TS-21). An empty value clears it. Apply the same text limit and Markdown subset as folder descriptions (FR-03.5). The description is user text, independent of provider fields. Older snapshots, log rows and version 1 exports may omit it. Read an absent description as null. Include the text on saved album records, shared album details, new copies and in both export formats. Keep it out of search and profile favorites.
+
 **TS-22 Idempotency and unconfirmed outcomes (Decided; FR-13.3, FR-13.5, section 2.3 of the PRD).**
 
 - **Client outbox.** The client sends mutations sequentially from an outbox persisted locally (IndexedDB on the web), so a reload or crash still lets it reconcile. Sending sequentially preserves causality: create a list, then add to it. Built in TON-30 (`apps/web/src/client/sync/outbox.ts`):
@@ -1889,7 +1891,6 @@ There is no resizing in v1.
 
 *As built in TON-48:*
 - **Clients hold `artworkUrl`** on album records. It must be an https URL on the default port without credentials (`isArtworkUrl()`).
-- **`album.describe {id, description}`** compares `base.description` under the same lock as other album edits (TS-21). An empty value clears it. Apply the same text limit and Markdown subset as folder descriptions (FR-03.5). The description is user text, independent of provider fields. Older snapshots, log rows and version 1 exports may omit it. Read an absent description as null. Include the text on saved album records, shared album details, new copies and in both export formats. Keep it out of search and profile favorites.
 - **`album.setArtwork {id, artworkUrl}`,** with `base.artworkUrl`, sets or clears it (TS-21). It is a mutation of its own so that `album.create`, `album.update` and capture's details keep their request shapes (TS-09). The CI's oasdiff reads any change to an existing mutation's inline schema as a removal.
 - **The API signs it as it sends albums,** in the bootstrap and on the stream: `artworkSignature`, HMAC-SHA256 of the URL, base64url, cut to 128 bits.
   - The key is HMAC-SHA256 of `tonaris:image-proxy:v1` under `BETTER_AUTH_SECRET`, so a deploy needs no new secret. Rotating the auth secret changes every path.

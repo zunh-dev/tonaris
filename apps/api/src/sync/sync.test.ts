@@ -680,7 +680,7 @@ describe("list entries (FR-01.6–FR-01.8)", () => {
     const snapshot = await bootstrap(anna.cookie);
     expect(snapshot.seq).toBe(5);
     expect(snapshot.memberships).toEqual([]);
-    expect(snapshot.albums).toEqual([kindOfBlue]);
+    expect(snapshot.albums).toEqual([{ ...kindOfBlue, description: null }]);
   });
 
   test("each rejection has its code, changes nothing and sends nothing", async () => {

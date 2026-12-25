@@ -18,6 +18,10 @@ export function ReadDescription({ album }: { album: Album }) {
         className="shrink-0 self-center text-small max-md:min-h-11"
         aria-label={`Read description of ${album.title}`}
         aria-haspopup="dialog"
+        aria-expanded={open}
+        onKeyDown={(event) => {
+          if (open) event.stopPropagation();
+        }}
         onClick={() => setOpen(true)}
       >
         Description

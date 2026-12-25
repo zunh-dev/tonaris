@@ -196,6 +196,20 @@ test("a guest browses a shared folder, live, with the visit's own view", async (
     albums.filter({ hasText: "Nightfall" }).locator('[data-slot="release-label"]'),
   ).toHaveCount(0);
   expect(await violations(guest, "main")).toEqual([]);
+  await guest.getByRole("radio", { name: "Gatefold" }).click();
+  await guest.getByRole("button", { name: "Read description of Nightfall" }).click();
+  await expect(description).toBeVisible();
+  await guest.keyboard.press("j");
+  await expect(description).toBeVisible();
+  await description.evaluate((dialog) => {
+    const touch = (clientX: number) => new Touch({ identifier: 1, target: dialog, clientX });
+    dialog.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [touch(180)] }));
+    dialog.dispatchEvent(
+      new TouchEvent("touchend", { bubbles: true, changedTouches: [touch(50)] }),
+    );
+  });
+  await expect(description).toBeVisible();
+  await description.getByRole("button", { name: "Close" }).click();
   await guest.getByRole("radio", { name: "Rows" }).click();
   expect(refused).toEqual([]);
   await guest.reload();

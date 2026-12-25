@@ -12,6 +12,10 @@ Tonaris SHALL keep one optional description on each album, visible to everyone w
 - **WHEN** a viewer opens an album in a shared list
 - **THEN** they can read its description without controls to change it
 
+#### Scenario: The connection drops during an edit
+- **WHEN** a person has typed an unsaved description and the connection drops
+- **THEN** the panel keeps the draft until editing can resume
+
 #### Scenario: A stale edit arrives
 - **WHEN** a second editor saves against a description that changed
 - **THEN** the saved text remains and the second edit is reported as a conflict (FR-09.4)

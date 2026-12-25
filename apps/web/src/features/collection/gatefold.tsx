@@ -172,7 +172,13 @@ export function Gatefold({
     go(i);
   }
   function navigate(event: KeyboardEvent<HTMLElement>) {
-    if (zoom.current?.open) return;
+    // A description opens in a portal. Its keys belong to the dialog.
+    if (
+      zoom.current?.open ||
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    )
+      return;
     const move = directionOf(event);
     if (move && onMove && !indexOpen && activeId && !(event.target instanceof HTMLInputElement)) {
       event.preventDefault();
@@ -343,7 +349,10 @@ export function Gatefold({
       <div
         className="spotlight"
         onTouchStart={(event) => {
-          touch.current = event.touches[0]?.clientX ?? null;
+          touch.current =
+            event.target instanceof Node && event.currentTarget.contains(event.target)
+              ? (event.touches[0]?.clientX ?? null)
+              : null;
         }}
         onTouchEnd={(event) => {
           const x = event.changedTouches[0]?.clientX;

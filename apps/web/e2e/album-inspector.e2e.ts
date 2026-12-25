@@ -767,6 +767,13 @@ test("an album description follows every list and Unsorted, then clears", async 
   await description.fill("First **listen**");
   await description.press("Enter");
   await description.pressSequentially("At home");
+  await page.context().setOffline(true);
+  await expect(description).toHaveAttribute("readonly", "");
+  await description.blur();
+  await expect(description).toHaveValue("First **listen**\nAt home");
+  await page.context().setOffline(false);
+  await expect(description).toBeEditable();
+  await expect(description).toHaveValue("First **listen**\nAt home");
   await description.press("Control+Enter");
   await saved(page);
   await open("/l/" + epic.id);

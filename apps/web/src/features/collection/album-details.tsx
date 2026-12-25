@@ -20,6 +20,7 @@ import {
   artworkUrlRefusal,
   chronology,
   descriptionProblem,
+  descriptionValue,
   maxDescriptionLength,
   textLength,
   groupNames,
@@ -182,8 +183,8 @@ export function AlbumDetails({ album }: { album: Album }) {
         </Section>
       )}
 
-      {canEdit ? (
-        <DescriptionEditor album={album} />
+      {editing ? (
+        <DescriptionEditor album={album} offline={offline} />
       ) : album.description ? (
         <Section title="Description">
           <DescriptionMarkdown text={album.description} />
@@ -205,15 +206,18 @@ export function AlbumDetails({ album }: { album: Album }) {
   );
 }
 
-function DescriptionEditor({ album }: { album: Album }) {
+function DescriptionEditor({ album, offline }: { album: Album; offline: boolean }) {
   const client = useSyncClient();
   const base = useRef(album.description ?? null);
   const draft = useInlineDraft<HTMLTextAreaElement>({
     value: album.description ?? "",
     opensOn: "typing",
-    check: (text) => descriptionProblem(text.trim())?.problem.detail,
+    check: (text) =>
+      offline
+        ? "Wait for the connection to return before saving."
+        : descriptionProblem(descriptionValue(text) ?? "")?.problem.detail,
     save: (text) => {
-      const description = text.trim() || null;
+      const description = descriptionValue(text);
       if (!client || description === base.current || description === (album.description ?? null))
         return;
       sent(
@@ -235,6 +239,8 @@ function DescriptionEditor({ album }: { album: Album }) {
           <Textarea
             {...control}
             {...draft.props}
+            readOnly={offline}
+            onBlur={offline ? undefined : draft.props.onBlur}
             rows={3}
             className="max-h-64 min-h-20 resize-y"
             placeholder="Add a description"
@@ -252,7 +258,8 @@ function DescriptionEditor({ album }: { album: Album }) {
       <div className="flex items-center justify-between gap-2 text-small text-fg-tertiary">
         <span>Simple Markdown</span>
         <span className="tabular-nums">
-          {textLength(draft.text.trim())} / {maxDescriptionLength.toLocaleString("en")}
+          {textLength(descriptionValue(draft.text) ?? "")} /{" "}
+          {maxDescriptionLength.toLocaleString("en")}
         </span>
       </div>
     </Section>

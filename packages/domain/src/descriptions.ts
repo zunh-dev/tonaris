@@ -17,11 +17,15 @@ export function descriptionProblem(text: string): Failure | undefined {
   ]);
 }
 
+/** Blank descriptions clear the value (FR-03.5). */
+export function descriptionValue(text: string | null) {
+  return text?.trim() || null;
+}
+
 /** One limit, clearing rule and field-level comparison for all descriptions (FR-03.5, TS-21). */
 export function descriptionEdit(input: string | null, current: string | null, base: string | null) {
-  const text = input?.trim() ?? "";
-  const problem = descriptionProblem(text);
+  const value = descriptionValue(input);
+  const problem = descriptionProblem(value ?? "");
   if (problem) return problem;
-  const value = text || null;
   return current === base ? { value } : conflict("description", current, value, base);
 }
