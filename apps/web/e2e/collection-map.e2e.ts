@@ -1,4 +1,4 @@
-import type { Container } from "@tonaris/domain";
+import { bootstrapSchema, type Container } from "@tonaris/domain";
 
 import { accounts } from "./support/accounts";
 import { signIn } from "./support/sign-in";
@@ -70,4 +70,50 @@ test("collection map follows the live tree, finds a list and restores its view o
   await expect(map.getByRole("button", { name: "Zoom out" })).toBeEnabled();
   await home.click();
   await expect(page).toHaveURL("/c");
+});
+
+test("panning a dense collection map keeps the same connections and never replays their entrance", async ({
+  page,
+}) => {
+  const roots = Array.from({ length: 12 }, (_, i) => folder("Genre " + i));
+  const inside = Array.from({ length: 281 }, (_, i) =>
+    folder("Folder " + i, roots[i % roots.length]!.id),
+  );
+  const rows = Array.from({ length: 1691 }, (_, i) => ({
+    ...list("List " + i),
+    parentId: inside[i % inside.length]!.id,
+  }));
+  await page.route("**/v1/sync/details/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const snapshot = bootstrapSchema.parse(await response.json());
+    await route.fulfill({
+      response,
+      json: { ...snapshot, containers: roots.concat(inside, rows) },
+    });
+  });
+  await page.setViewportSize({ width: 1608, height: 1044 });
+  await signIn(page, accounts.mapPan);
+  await page.getByRole("link", { name: "Collection map" }).click();
+  const map = page.getByRole("main");
+  await expect(map.getByText("293 folders · 1691 lists")).toBeVisible();
+  const home = map.getByRole("link", { name: "Collection", exact: true });
+  await home.hover();
+  const lines = map.locator(".map-branch path");
+  await expect(lines.first()).toBeAttached();
+  await map.evaluate(async (el) =>
+    Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+  );
+  const before = (await home.boundingBox())!;
+  const paths = await map.evaluateHandle((el) =>
+    Array.from(el.querySelectorAll(".map-branch path")),
+  );
+  await page.mouse.down();
+  await page.mouse.move(before.x + 47, before.y + 47, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(async () => (await home.boundingBox())!.x).toBeGreaterThan(before.x + 12);
+  expect(await paths.evaluate((nodes) => nodes.filter((n) => !n.isConnected).length)).toBe(0);
+  await map.getByRole("button", { name: "Zoom in" }).click();
+  await map.getByRole("button", { name: "Fit map" }).click();
+  await expect(lines.first()).toHaveCSS("animation-name", "none");
+  await expect(map.locator(".map-link").first()).toHaveCSS("animation-name", "none");
 });
