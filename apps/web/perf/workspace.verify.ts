@@ -1,0 +1,242 @@
+// Real collection views on the seeded account (#653, Q-01, TS-120). The isolated
+// sync benchmark in q01.perf.ts stays separate so we can compare the two.
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { expect, type Page, test } from "@playwright/test";
+
+import { bootstrapSchema, sortAlbums, type Album, type Bootstrap } from "@tonaris/domain";
+
+import { signIn } from "../e2e/support/sign-in";
+import { live, saved } from "../e2e/support/workspace";
+import { verifyApiPort } from "../playwright.verify.config";
+import { profiles, throttled } from "./reference";
+
+function pickList(snapshot: Bootstrap) {
+  const owned = new Map(snapshot.albums.map((album) => [album.id, album]));
+  const groups = new Map<string, Album[]>();
+  for (const { listId, albumId } of snapshot.memberships) {
+    const album = owned.get(albumId);
+    if (!album) continue;
+    const list = groups.get(listId);
+    if (list) list.push(album);
+    else groups.set(listId, [album]);
+  }
+  for (const [id, albums] of [...groups].toSorted((a, b) => b[1].length - a[1].length)) {
+    if (albums.length < 100 || albums.length > 500) continue;
+    const list = snapshot.containers.find((row) => row.id === id);
+    if (!list) continue;
+    const year = sortAlbums(albums, { mode: "year", dir: "asc" })[0];
+    const name = sortAlbums(albums, { mode: "name", dir: "asc" })[0];
+    if (!year || !name || year.title === name.title) continue;
+    return { list, size: albums.length, year, name };
+  }
+  throw new Error(
+    "Seed the workload with a list of 100 to 500 albums and two distinct sort orders.",
+  );
+}
+
+type Workload = ReturnType<typeof pickList>;
+const cell = '[role="grid"] [role="gridcell"]';
+const title = '[data-slot="card-title"]';
+const artist = '[data-slot="card-artist"]';
+const panel = 'aside[aria-label="Album"] h2';
+const spotlight = ".spotlight h2";
+
+/** Start inside Chromium, excluding Playwright's own click preparation. Require
+ * the expected first result both before and after the next paint opportunity. */
+async function measure(
+  page: Page,
+  target: string,
+  expected: string,
+  action: () => Promise<void>,
+  trigger: "click" | "edit" = "click",
+) {
+  await page.evaluate(
+    ({ selector, text, event }) => {
+      const matches = () => {
+        const el = document.querySelector(selector);
+        return (
+          el instanceof HTMLElement &&
+          el.getBoundingClientRect().height > 0 &&
+          el.textContent?.includes(text)
+        );
+      };
+      if (matches()) throw new Error("The requested result is already visible: " + text);
+      const elapsed = new Promise<number>((resolve, reject) => {
+        const start = (input: Event) => {
+          const timer = setTimeout(() => {
+            observer.disconnect();
+            reject(new Error("Did not paint " + selector + " with " + text));
+          }, 15000);
+          function check() {
+            if (!matches()) return;
+            requestAnimationFrame(() =>
+              setTimeout(() => {
+                if (!matches()) return;
+                observer.disconnect();
+                clearTimeout(timer);
+                resolve(performance.now() - input.timeStamp);
+              }, 0),
+            );
+          }
+          const observer = new MutationObserver(check);
+          observer.observe(document.body, {
+            subtree: true,
+            childList: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ["style", "class"],
+          });
+        };
+        document.addEventListener(event, start, { once: true, capture: true });
+      });
+      Object.assign(window, { workspaceElapsed: elapsed });
+    },
+    { selector: target, text: expected, event: trigger },
+  );
+  await action();
+  const elapsed: number = await page.evaluate(() => Reflect.get(window, "workspaceElapsed"));
+  expect(elapsed).toBeGreaterThan(0);
+  return Math.round(elapsed);
+}
+
+async function options(page: Page) {
+  await page.getByRole("button", { name: /^(Display|View options)$/ }).click();
+  const popup = page.getByRole("dialog", { name: "View options" });
+  await expect(popup).toBeVisible();
+  return (name: string) => popup.getByRole("radio", { name, exact: true }).click();
+}
+async function dismiss(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "View options" })).toHaveCount(0);
+  await saved(page);
+}
+
+async function workspace(page: Page, { list, year, name }: Workload) {
+  const samples = {
+    open: [] as number[],
+    sort: [] as number[],
+    grid: [] as number[],
+    panel: [] as number[],
+    edit: [] as number[],
+    gatefold: [] as number[],
+  };
+  const parent = list.parentId ? "/f/" + list.parentId : "/c";
+  await page.goto(parent);
+  await live(page);
+  const link = page.locator('main a[href="/l/' + list.id + '"]').first();
+  const grid = page.getByRole("grid", { name: list.name, exact: true });
+  const aside = page.getByRole("complementary", { name: "Album" });
+  async function visit() {
+    await expect(link).toBeVisible();
+    samples.open.push(await measure(page, cell, year.title, () => link.click()));
+    await expect(grid.getByRole("gridcell").first()).toContainText(year.title);
+    const choose = await options(page);
+    samples.sort.push(await measure(page, cell, name.title, () => choose("Name")));
+    samples.sort.push(await measure(page, cell, year.title, () => choose("Year")));
+    samples.grid.push(await measure(page, title, year.title, () => choose("Grid")));
+    await dismiss(page);
+    samples.panel.push(
+      await measure(page, panel, year.title, () => grid.locator(title).first().click()),
+    );
+    await expect(page).toHaveURL(new RegExp("album=" + year.id));
+    await expect(aside).toContainText(year.artistCredit);
+    // A phone has no editing controls. Time the same optimistic write on
+    // both profiles via the test client, as the isolated benchmark does.
+    const credit = async (value: string) => {
+      samples.edit.push(
+        await measure(
+          page,
+          artist,
+          value,
+          () =>
+            page.evaluate(
+              ({ id, value: creditText }) => {
+                const client = window.tonarisSync;
+                if (!client) throw new Error("Missing test client");
+                document.dispatchEvent(new Event("edit"));
+                client.albums.update(id, (row) => {
+                  row.artistCredit = creditText;
+                });
+              },
+              { id: year.id, value },
+            ),
+          "edit",
+        ),
+      );
+      await expect(aside).toContainText(value);
+      await saved(page);
+    };
+    try {
+      await credit("Workspace timing");
+    } finally {
+      const changed = await page.evaluate(
+        (id) => window.tonarisSync?.albums.get(id)?.artistCredit === "Workspace timing",
+        year.id,
+      );
+      if (changed) await credit(year.artistCredit);
+    }
+    await aside.getByRole("button", { name: "Close album" }).click();
+    await expect(aside).toHaveCount(0);
+    const layout = await options(page);
+    samples.gatefold.push(await measure(page, spotlight, year.title, () => layout("Gatefold")));
+    await layout("Rows");
+    await dismiss(page);
+    await expect(grid.getByRole("gridcell").first()).toContainText(year.title);
+    // Opening and closing the panel also add history entries.
+    for (let i = 0; i < 4 && new URL(page.url()).pathname !== parent; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- traverse the SPA history in order
+      await page.goBack();
+    }
+    await expect(page).toHaveURL(new RegExp(parent + "$"));
+  }
+  for (let n = 0; n < 20; n++) {
+    // oxlint-disable-next-line no-await-in-loop -- each visit starts in the parent folder
+    await visit();
+  }
+  return Object.fromEntries(
+    Object.entries(samples).map(([key, values]) => [
+      key,
+      {
+        first: values[0],
+        samples: values,
+        p95: values.toSorted((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1],
+      },
+    ]),
+  );
+}
+
+test("open, sort and edit a list in the production workspace", async ({ browser }) => {
+  const signedIn = await browser.newPage();
+  await signIn(signedIn, "workload@tonaris.test");
+  const folder = path.join(import.meta.dirname, "..", "playwright", ".perf");
+  await mkdir(folder, { recursive: true });
+  const state = path.join(folder, "workspace-session.json");
+  await signedIn.context().storageState({ path: state });
+  const response = await signedIn.request.get(
+    "http://localhost:" + verifyApiPort + "/v1/sync/bootstrap",
+  );
+  expect(response.ok()).toBe(true);
+  const snapshot = bootstrapSchema.parse(await response.json());
+  const workload = pickList(snapshot);
+  await signedIn.context().close();
+  const summary: Record<string, unknown> = {
+    albums: snapshot.albums.length,
+    listSize: workload.size,
+  };
+  for (const [name, profile] of Object.entries(profiles)) {
+    // oxlint-disable-next-line no-await-in-loop -- keep the profiles independent
+    const page = await throttled(browser, profile, state);
+    try {
+      // oxlint-disable-next-line no-await-in-loop
+      summary[name] = await workspace(page, workload);
+    } finally {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.context().close();
+    }
+  }
+  const json = JSON.stringify(summary, null, 2);
+  await writeFile(path.join(folder, "workspace-" + snapshot.albums.length + ".json"), json + "\n");
+  console.log(json);
+});
