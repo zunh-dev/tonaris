@@ -5,8 +5,13 @@
 // else — a network error, a timeout, a 5xx, a 408 or 429, or a capture still running (`409 in_progress`) — leaves
 // the outcomes unknown, and the outbox sends the same envelopes again (TS-22).
 
+import { z } from "zod";
+
 import {
   batchResultSchema,
+  errorCodeSchema,
+  failedOutcomeSchema,
+  outcomeSchema,
   mutationResultSchema,
   problemSchema,
   type Outcome,
@@ -16,6 +21,20 @@ import { dependenciesOf } from "./dependencies";
 import type { Fetch } from "./engine";
 import type { Sent } from "./outbox";
 import type { OutboxEntry } from "./persistence";
+
+// A failure added in v1 is still a final answer (TS-09). Keep the server's status
+// and detail for the person, and use the generic failure for local handling.
+const code = z
+  .string()
+  .trim()
+  .min(1)
+  .transform((value) => errorCodeSchema.safeParse(value).data ?? "internal_error");
+const problemResponse = problemSchema.extend({ code });
+const failureResponse = failedOutcomeSchema.extend({ code, problem: problemResponse });
+const mutationResponse = mutationResultSchema.extend({
+  outcome: z.union([outcomeSchema, failureResponse]),
+});
+const batchResponse = batchResultSchema.extend({ items: z.array(mutationResponse) });
 
 /** Statuses that say nothing about whether the writes ran. */
 const unknownOutcome = new Set([408, 429]);
@@ -31,7 +50,7 @@ export const requestTimeoutMs = 10_000;
  */
 export function refusalOf(status: number, body: unknown): Outcome | undefined {
   if (status < 400 || status >= 500 || unknownOutcome.has(status)) return undefined;
-  const problem = problemSchema.safeParse(body);
+  const problem = problemResponse.safeParse(body);
   if (!problem.success || problem.data.code === "in_progress") return undefined;
   return { status: "failed", code: problem.data.code, problem: problem.data };
 }
@@ -59,8 +78,8 @@ export function entrySender(
       });
       if (response.ok) {
         const body: unknown = await response.json();
-        if (!batch) return { answered: [mutationResultSchema.parse(body).outcome] };
-        const outcomes = batchResultSchema.parse(body).items.map((item) => item.outcome);
+        if (!batch) return { answered: [mutationResponse.parse(body).outcome] };
+        const outcomes = batchResponse.parse(body).items.map((item) => item.outcome);
         if (outcomes.length !== mutations.length)
           throw new Error("The batch answer doesn't match.");
         return { answered: outcomes };

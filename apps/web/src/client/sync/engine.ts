@@ -16,9 +16,10 @@
 // event: a client that started from its copy is current from then on. A follower is live once the leader is and it
 // has reached the leader's `seq`; one behind it missed changes relayed before it listened, and bootstraps again.
 
-import { bootstrapSchema, changeSchema, type Bootstrap, type Change } from "@tonaris/domain";
+import { bootstrapSchema, type Bootstrap, type Change } from "@tonaris/domain";
 
 import { readEventStream } from "./event-stream";
+import { receive, type ReceivedChange } from "./received";
 import { sleep } from "./sleep";
 import type { StoredCopy } from "./stored-copy";
 import type { TabCoordinator, TabMessage } from "./tabs";
@@ -96,7 +97,7 @@ export function createSyncEngine({
   /** Whether this tab streams for the others; always, without tabs. */
   let leading = false;
   /** While a follower bootstraps, the relayed changes that arrive meanwhile; undefined otherwise. */
-  let relayed: Change[] | undefined;
+  let relayed: ReceivedChange[] | undefined;
   /** Wakes a waiting follower: it must bootstrap again, or it now leads. */
   let poke: (() => void) | undefined;
   /** Cuts the current backoff short, as when the browser is back online. */
@@ -145,10 +146,11 @@ export function createSyncEngine({
   };
 
   /** Applies a batch of changes, in `seq` order, to every store and the browser's copy. */
-  const apply = (changes: readonly Change[]) => {
+  const apply = (changes: readonly ReceivedChange[]) => {
     const last = changes.at(-1);
     if (!last) return;
-    for (const consumer of consumers) consumer.apply(changes);
+    const rows = changes.filter((change): change is Change => "entity" in change);
+    if (rows.length) for (const consumer of consumers) consumer.apply(rows);
     advance(last.seq);
     for (const change of changes) stored?.apply(change);
   };
@@ -166,7 +168,7 @@ export function createSyncEngine({
   };
 
   /** Changes the leader relayed, applied in `seq` order: those this tab doesn't have yet, if they continue its cursor. */
-  function applyRelayed(changes: readonly Change[]): void {
+  function applyRelayed(changes: readonly ReceivedChange[]): void {
     if (cursor === undefined) {
       // One at a time: a catch-up can hold more changes than a call takes arguments.
       if (relayed) for (const change of changes) relayed.push(change);
@@ -249,7 +251,7 @@ export function createSyncEngine({
       silence = setTimeout(() => connection.abort(new StreamClosed("silent")), silenceMs);
     };
     /** Changes received and not yet applied, in `seq` order, continuing the cursor. */
-    let held: Change[] = [];
+    let held: ReceivedChange[] = [];
     /** Whether this connection's replay is done. */
     let live = false;
     const flush = () => {
@@ -298,7 +300,7 @@ export function createSyncEngine({
           continue;
         }
         if (event.event !== "change") continue;
-        const change = changeSchema.parse(JSON.parse(event.data));
+        const change = receive(JSON.parse(event.data));
         const at = held.at(-1)?.seq ?? cursor ?? 0;
         if (change.seq <= at) continue;
         // The server sends the log in order; a gap means this connection can't be trusted.

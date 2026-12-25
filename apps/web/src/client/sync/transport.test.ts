@@ -53,3 +53,42 @@ describe("entrySender (TS-22)", () => {
     });
   });
 });
+
+const send = (body: unknown, status = 200) =>
+  entrySender("http://api", () => Promise.resolve(Response.json(body, { status })));
+
+describe("a failure code added to v1 (TS-09)", () => {
+  const problem = {
+    ...failure("validation_failed", "Try a different title.").problem,
+    code: "new_error",
+  };
+  const item = { mutationId: uuidv7(), outcome: { status: "failed", code: problem.code, problem } };
+  const fallback = {
+    status: "failed",
+    code: "internal_error",
+    problem: { ...problem, code: "internal_error" },
+  } as const;
+  test("a refusal and an individual answer keep the problem and finish the write", async () => {
+    expect(await send(problem, 422)(entry)).toEqual({ answered: [fallback] });
+    expect(await send(item)(entry)).toEqual({ answered: [fallback] });
+  });
+  test("a batch keeps the other answers in order", async () => {
+    const known = failure("unsupported_link", "Unsupported.");
+    const batch = { batchId: entry.id, items: [item, { mutationId: uuidv7(), outcome: known }] };
+    expect(await send(batch)({ ...entry, items: [...entry.items, ...entry.items] })).toEqual({
+      answered: [fallback, known],
+    });
+  });
+  test("malformed codes and incomplete problems are still unanswered", async () => {
+    await Promise.all(
+      [{ ...problem, code: 7 }, { ...problem, code: "" }, { code: "new_error" }].map(
+        async (body) => {
+          expect(await send(body, 422)(entry)).toHaveProperty("unanswered");
+          expect(
+            await send({ ...item, outcome: { ...item.outcome, problem: body } })(entry),
+          ).toHaveProperty("unanswered");
+        },
+      ),
+    );
+  });
+});

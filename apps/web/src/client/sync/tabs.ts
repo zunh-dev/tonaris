@@ -5,15 +5,14 @@
 // releases that leader's lock, and its lead ends (TON-137). `memoryBrowser()` stands in for the browser in Bun,
 // which has neither Web Locks nor a shared channel.
 
-import type { Change } from "@tonaris/domain";
-
 import type { ConnectionStatus } from "./engine";
+import type { ReceivedChange } from "./received";
 import { copyVersion } from "./stored-copy";
 
 /** What tabs tell each other. `hello` asks the leader to repeat its status, for a tab that just opened. */
 export type TabMessage =
   /** Changes the leader applied together, in `seq` order (TON-337). */
-  | { type: "changes"; changes: Change[] }
+  | { type: "changes"; changes: ReceivedChange[] }
   /** The leader's status, and the `seq` it has reached: a tab behind it once it is live missed changes (TON-288). */
   | { type: "status"; status: ConnectionStatus; seq?: number }
   | { type: "reset" }
