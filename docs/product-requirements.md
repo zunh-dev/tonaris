@@ -125,7 +125,7 @@ The substantial first-version scope is accepted. Work is delivered in increments
 | Automatic listening-history tracking | Custom fields may hold manually or agent-entered listening information (FR-03.20). |
 | Importing or restoring exports, and merging backups | **Not planned.** Export exists so users own their data (FR-08). |
 | Exporting other owners' shared content (viewer exports) | Not planned. |
-| Full metadata edit history | Current values only (FR-03.2). |
+| Full metadata edit history | Current values with limited undo (FR-03.2, FR-09.6). |
 | User-configurable custom-field constraints | Basic type validation only (FR-03.10). |
 | Preferred-service setting | Service choice is explicit each time (FR-06.5). |
 | Search within guest shares; typo-tolerant search | Global search requires sign-in (FR-12.1). |
@@ -337,7 +337,7 @@ This is enforced for manual entry, capture, MCP, and edits.
 
 **FR-03.1 Editable metadata.** All supported album metadata is editable: title, artist credit, chronology fields, release classification, service links (FR-06.3), and artwork URL. Edits enforce FR-02.6 and field validation. Folder and list names and descriptions are editable too.
 
-**FR-03.2 Current values only.** A manual correction replaces the saved value. Tonaris keeps current metadata and saved source links. It does not keep previous provider values, a comparison view, or a full edit history. Temporary input kept for conflict or failure review (FR-09.4, FR-13.2) is still required. Distinct chronology fields are never collapsed, and edits never remove links or change album identity automatically.
+**FR-03.2 Current values only.** A manual correction replaces the saved value. Tonaris keeps current metadata and saved source links. Only recent edits support undo (FR-09.6). There is no permanent archive of provider values. Temporary input kept for conflict or failure review (FR-09.4, FR-13.2) is still required. Distinct chronology fields are never collapsed, and edits never remove links or change album identity automatically.
 
 **FR-03.3 Enrichment fills gaps only.** Automatic enrichment, whether on capture, on retry, or from a newly matched link from another service, fills missing values only. It preserves populated values, imported or manual, including when another service supplies a conflicting classification. Users can explicitly replace any value.
 
@@ -658,6 +658,10 @@ The distinctions between *unknown*, *unused*, and *applied-empty* are preserved.
 Resolution is a deliberate choice based on current state, under the usual permissions, scope, validation, and confirmations. There is no silent last-write-wins and no blind retry. Independent, non-overlapping changes proceed (FR-13.4). The policy covers collection content and personal preferences. Detection mechanisms are defined in the tech spec, and the review interaction in the design spec.
 
 **FR-09.5 Synchronization target.** Changes reach another session of the same account within 1 s, and a viewer or guest within 2.5 s (p95; Q-01, approved 21 October 2026). An editor's change reaches the owner's sessions as the owner's own would, and the share's other viewers and editors within the viewer target (FR-07.19).
+
+**FR-09.6 Collection history.** An owner can inspect the last 30 days of changes to owned albums, folders, lists and their memberships, grouped by batch. They can look back 24 hours at folder and list paths and list sizes, including empty lists. Omit permanently removed items and flag gaps. History starts when Tonaris begins recording it.
+
+Owners can select individual changes in a batch to undo. Support album details and descriptions, container names, descriptions, icons and colors, private moves and private list membership. Show what will change, why an action is unavailable and what happened to each selection. Preserve later edits and current permissions. Never restore deleted content, change who has access or bypass a confirmation through undo. A successful undo is itself a saved change. *(FR-07, FR-13, FR-14)*
 
 ### FR-10 — AI agent access through MCP
 
@@ -1010,7 +1014,7 @@ The first version's results, with the evidence for each check and what waits for
 | AC-07 | Save without a list | Capture, manual entry, and MCP can omit a list. New unlisted albums appear in Unsorted, reused records keep memberships, and a matched trashed record reactivates with only the requested memberships. | FR-02.2, FR-14.4 |
 | AC-08 | Complete required information | Manual entry shows all fields and requires title, artist credit, and applicable year. The same minimum applies to capture, MCP, and edits. Incomplete input is preserved, never saved invalid or invented. | FR-02.4, FR-02.6 |
 | AC-09 | Identify and match albums | A link to any edition identifies the album, with its canonical title and original year. Confident matches reuse records, and uncertain matches wait unchanged while independent items proceed. | FR-02.9–FR-02.10, FR-02.12 |
-| AC-10 | Correct and enrich metadata | Edits update every appearance and shared view. Enrichment fills only missing values. No previous-value history is kept, and chronology fields stay distinct. | FR-03.1–FR-03.4 |
+| AC-10 | Correct and enrich metadata | Edits update every appearance and shared view. Enrichment fills only missing values. Only recent edits support undo, and chronology fields stay distinct. | FR-03.1–FR-03.4 |
 | AC-11 | Use optional fields | Fields apply per album and are validated by type. Applied-empty stays distinct from unused, zero, and No. Removing a field from an album clears its value; reapplying starts empty. | FR-03.7–FR-03.8, FR-03.10 |
 | AC-12 | Manage definitions and options | Field-name and option-label uniqueness is case-insensitive. Renames keep selections. Removing a used option and deleting a field are confirmed across active and trashed albums. Recovery never recreates them. | FR-03.9, FR-03.11, FR-03.14–FR-03.18 |
 | AC-13 | Change field types | Changes are allowed only with no usage, including applied-empty. Options are kept between choice types and visibly discarded otherwise, with no automatic restoration. Used fields are rejected without touching data. | FR-03.12–FR-03.13 |
@@ -1155,6 +1159,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#664).** Added a view of yesterday's organization and selective undo for recent changes (FR-09.6).
 
 **25 December 2026 (#663).** Added an offline collection viewer to the download (FR-08.2).
 

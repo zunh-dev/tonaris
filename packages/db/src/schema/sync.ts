@@ -1,7 +1,10 @@
 // Write serialization, the change stream and idempotency records (TS-11, TS-20–TS-23).
 // Account columns reference `user` with NO ACTION, like owner columns (TS-74).
 
+import { sql } from "drizzle-orm";
 import { bigint, index, jsonb, text, unique, uuid } from "drizzle-orm/pg-core";
+
+import type { HistoryRecord } from "@tonaris/domain";
 
 import { users } from "./auth";
 import { instant, table, timestamps } from "./columns";
@@ -37,9 +40,15 @@ export const changeLog = table(
     op: text().notNull(),
     data: jsonb(),
     mutationId: uuid(),
+    batchId: uuid(),
+    history: jsonb().$type<HistoryRecord>(),
     ...timestamps,
   },
-  (t) => [unique().on(t.accountId, t.seq), index().on(t.createdAt)],
+  (t) => [
+    unique().on(t.accountId, t.seq),
+    index("change_log_history_lookup").on(t.accountId, t.entity, sql`lower(${t.entityId})`, t.seq),
+    index().on(t.createdAt),
+  ],
 );
 
 /** Idempotency records keyed by the client's `mutationId`. Retention 30 days (TS-22). */

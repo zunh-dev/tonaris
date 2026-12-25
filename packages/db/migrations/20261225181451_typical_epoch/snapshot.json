@@ -1,0 +1,147 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "549ad109-14bb-4eaa-b618-5d50f08b2827",
+  "prevIds": [
+    "8dd558df-8f46-446c-97bd-c89e14113b3f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "change_log",
+        "batch_id"
+      ],
+      "writes": [
+        "s|col|public.change_log.batch_id",
+        "n|col|public.change_log.batch_id",
+        "e|col|public.change_log.batch_id"
+      ],
+      "reads": [
+        "n|tbl|public.change_log",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "change_log",
+        "history"
+      ],
+      "writes": [
+        "s|col|public.change_log.history",
+        "n|col|public.change_log.history",
+        "e|col|public.change_log.history"
+      ],
+      "reads": [
+        "n|tbl|public.change_log",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "change_log",
+        "change_log_history_lookup"
+      ],
+      "writes": [
+        "s|idx|public.change_log_history_lookup",
+        "n|idx|public.change_log_history_lookup",
+        "e|idx|public.change_log_history_lookup",
+        "n|rel|public.change_log_history_lookup"
+      ],
+      "reads": [
+        "n|tbl|public.change_log",
+        "n|sch|public",
+        "n|col|public.change_log.account_id",
+        "n|col|public.change_log.entity",
+        "n|col|public.change_log.seq"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "change_log",
+        "name": "batch_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "change_log",
+        "name": "history",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "change_log",
+        "name": "change_log_history_lookup",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "account_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "entity",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lower(\"entity_id\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "seq",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

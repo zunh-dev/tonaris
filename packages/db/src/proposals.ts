@@ -176,7 +176,7 @@ export async function reviewProposal(
                 replayed: false,
                 result: { mutationId: mutation.mutationId, outcome: error },
               };
-            const done = await executeMutation(tx, principal, mutation);
+            const done = await executeMutation(tx, principal, mutation, undefined, { batchId: id });
             executed.push(done);
             return done;
           },

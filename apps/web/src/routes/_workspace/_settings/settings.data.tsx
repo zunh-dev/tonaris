@@ -2,7 +2,7 @@
 
 import { DataExport } from "@/features/export/data-export";
 import { UsageMeter } from "@/features/settings/usage";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_workspace/_settings/settings/data")({
   staticData: { title: "Data" },
@@ -20,6 +20,17 @@ function Data() {
         <UsageMeter />
       </section>
       <DataExport />
+      <section aria-labelledby="history" className="flex flex-col gap-3">
+        <h2 id="history" className="text-title text-fg-primary">
+          Recent changes
+        </h2>
+        <p className="text-fg-secondary">
+          See how your collection looked yesterday or undo selected changes from the last 30 days.
+        </p>
+        <Link to="/history" className="w-fit text-fg-primary underline">
+          Collection history
+        </Link>
+      </section>
     </div>
   );
 }

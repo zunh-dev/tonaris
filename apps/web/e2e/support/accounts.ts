@@ -293,6 +293,7 @@ export const accounts = {
   // Deleting an account (account-deletion.e2e.ts), one per test.
   deleter: at("deleter"),
   exporter: at("exporter"),
+  history: at("history"),
   exportBeforeDeleting: at("export-first"),
   hostile: at("hostile"),
   phone: at("phone"),
