@@ -403,10 +403,13 @@ test("Gatefold follows the first position as data arrives until the person choos
   const gate = page.getByRole("region", { name: "Gatefold" });
   const heading = gate.getByRole("heading", { level: 2 });
   await expect(heading).toHaveText("Nightfall");
+  await gate.getByRole("button", { name: "Index" }).click();
+  await gate.getByRole("searchbox").press("Escape");
   await added(page, [album("Epicus", { originalYear: 1986 })], doom.id);
   await expect(heading).toHaveText("Epicus");
   await gate.locator(".spotlight-art").press("ArrowRight");
   await expect(heading).toHaveText("Nightfall");
   await added(page, [album("Early sessions", { originalYear: 1985 })], doom.id);
+  await expect(gate.locator(".sleeves button").nth(2)).toHaveAttribute("aria-current", "true");
   await expect(heading).toHaveText("Nightfall");
 });

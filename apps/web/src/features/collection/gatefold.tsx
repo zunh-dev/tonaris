@@ -255,7 +255,9 @@ export function Gatefold({
       className="gatefold"
       aria-label="Gatefold"
       onKeyDown={navigate}
-      onFocus={() => {
+      onFocus={(event) => {
+        // Looking through the index alone does not choose an album.
+        if (event.target === trigger.current || event.target.closest(".gatefold-index")) return;
         // Keep the focused album through a reorder from the command palette.
         setChosen(album.id);
         onFocusAlbum?.(album.id);
