@@ -28,13 +28,14 @@ import type { SaveState } from "./save-states";
 import { memoryStoredCopy } from "./stored-copy";
 import { memoryBrowser } from "./tabs";
 import { sessionFetch, startApiServer, testClient, until, type TestServer } from "./testing";
+import { saveHeader, setViewChoice } from "./views";
 import { MutationRejected } from "./writer";
 
 let server: TestServer;
 const open: SyncClient[] = [];
 
 beforeAll(async () => {
-  server = await startApiServer(55);
+  server = await startApiServer(57);
 }, 30_000);
 
 afterAll(async () => {
@@ -1138,6 +1139,53 @@ const preferenceWrites = (of: ReturnType<typeof testClient>, from: number) =>
     .map(({ name, args, base }) => ({ name, args, base }));
 
 describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
+  test("saving a crop preserves another tab's cover and detects a competing crop", async () => {
+    const web = await openClient(55);
+    const phone = await openClient(55, 1);
+    await Promise.all([web.views.preload(), phone.views.preload()]);
+    const key = "unsorted";
+    const initial = { headerAlbumId: uuidv7(), headerPosition: 50, headerQuiet: null };
+    const cover = uuidv7();
+    await setViewChoice(web.views, key, initial).when("settled");
+    await until(() => phone.views.get(key)?.headerPosition === 50);
+    await setViewChoice(phone.views, key, { headerAlbumId: cover }).when("settled");
+    await until(() => web.views.get(key)?.headerAlbumId === cover);
+    saveHeader(web.views, key, initial, { ...initial, headerPosition: 70 });
+    await until(() => phone.views.get(key)?.headerPosition === 70);
+    expect(phone.views.get(key)?.headerAlbumId).toBe(cover);
+
+    saveHeader(phone.views, key, initial, { ...initial, headerPosition: 30 });
+    await until(() => phone.states.conflicts().length === 1);
+    expect(phone.states.conflicts()[0]?.outcome).toMatchObject({
+      status: "conflict",
+      conflicts: [{ field: "headerPosition", current: 70, attempted: 30, base: 50 }],
+    });
+    expect(web.views.get(key)?.headerPosition).toBe(70);
+  });
+
+  test("choosing Rows conflicts with a simultaneous switch from Grid to Gatefold", async () => {
+    const web = await openClient(56);
+    const phone = await openClient(56, 1);
+    await Promise.all([web.views.preload(), phone.views.preload()]);
+    const key = "unsorted";
+    await setViewChoice(web.views, key, { layout: "grid" }).when("settled");
+    await until(() => phone.views.get(key)?.layout === "grid");
+    phone.network.faults.noStream = true;
+    phone.network.cutStreams();
+    await setViewChoice(web.views, key, { gatefold: true }).when("settled");
+    const rows = setViewChoice(phone.views, key, { layout: "rows" });
+    await expect(rows.when("settled")).rejects.toBeInstanceOf(MutationRejected);
+    expect(phone.states.conflicts()[0]?.outcome).toMatchObject({
+      status: "conflict",
+      conflicts: [{ field: "gatefold", current: true, attempted: null, base: null }],
+    });
+    phone.network.faults.noStream = false;
+    await until(() => phone.views.get(key)?.gatefold === true);
+    await setViewChoice(phone.views, key, { layout: "grid" }).when("settled");
+    await until(() => web.views.get(key)?.gatefold === null);
+    expect(web.views.get(key)?.layout).toBe("grid");
+  });
+
   test("a view's choices are sent from their prior values, and reach the other session live", async () => {
     const web = await openClient(26, 0);
     const phone = await openClient(26, 1);
@@ -1206,7 +1254,11 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
         args: { viewKey: "unsorted", sortMode: null, sortDir: null, grouped: null },
         base: { sortMode: "name", sortDir: "asc", grouped: true },
       },
-      { name: "defaults.set", args: { layout: "grid" }, base: { layout: "rows" } },
+      {
+        name: "defaults.set",
+        args: { layout: "grid", gatefold: false },
+        base: { layout: "rows", gatefold: false },
+      },
     ]);
     // A view's choices have their own save state, never the list's.
     expect(web.states.open()).toEqual([]);

@@ -21,7 +21,7 @@ import { ownerLabel, unavailableLink, type Container, type SharedSnapshot } from
 import { Wordmark } from "@tonaris/ui/components/logo";
 import { SegmentedControl } from "@tonaris/ui/components/segmented-control";
 
-import { Gatefold } from "../collection/gatefold";
+import { Gatefold, GatefoldGroups } from "../collection/gatefold";
 import { useGuestView, type GuestView } from "./guest-view";
 import { LinkBanner } from "./link-banner";
 import {
@@ -238,7 +238,10 @@ function ListContents({
         </p>
       </div>
       {view.layout === "gatefold" && ordered.length > 0 ? (
-        <Gatefold key={list.id} albums={ordered} links={linksOf} />
+        <>
+          <GatefoldGroups sections={parts} />
+          <Gatefold key={list.id} albums={ordered} links={linksOf} />
+        </>
       ) : (
         <AlbumSections
           list={list}

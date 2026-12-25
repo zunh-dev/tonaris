@@ -78,7 +78,8 @@ export function useSelectionState(
   const extend = useCallback(
     (from: string, to: string) =>
       update((now) => {
-        const anchor = now.anchor ?? from;
+        // A collapsed group or a remote removal can hide the last selected album.
+        const anchor = now.anchor && order.includes(now.anchor) ? now.anchor : from;
         const start = order.indexOf(anchor);
         const end = order.indexOf(to);
         if (start === -1 || end === -1) return now;

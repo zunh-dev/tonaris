@@ -297,7 +297,7 @@ function useDeviceLayoutsSaved({ current, tree, views }: CollectionData): void {
     for (const viewKey of takeDeviceGridViews(accountId)) {
       const isList = viewKey === "unsorted" || tree.byId.get(viewKey)?.kind === "list";
       const own = views.get(viewKey);
-      if (!isList || (own?.layout ?? null) !== null) continue;
+      if (!isList || own?.layout != null || own?.gatefold != null) continue;
       sent(setViewChoice(client.views, viewKey, { layout: "grid" }));
     }
   }, [client, current, accountId, tree, views]);

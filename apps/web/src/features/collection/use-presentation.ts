@@ -69,10 +69,7 @@ export function usePresentation(
           next.sortDir = change.sortDir ?? presentation.sortDir;
         }
         if (change.grouped !== undefined) next.grouped = change.grouped;
-        if (change.layout !== undefined) {
-          next.layout = change.layout;
-          if (kind === "albums") next.gatefold = null;
-        }
+        if (change.layout !== undefined) next.layout = change.layout;
         if (change.gatefold !== undefined) next.gatefold = change.gatefold;
         sent(setViewChoice(client.views, viewKey, next));
       },

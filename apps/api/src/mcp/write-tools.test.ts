@@ -299,10 +299,14 @@ describe("organizing (FR-10.4)", () => {
     await write(mcp, "set_order", { view: list, itemIds: [third], place: { after: albums[0] } });
     expect(await titlesIn(mcp, list)).toEqual(["Second", "First", "Third"]);
 
+    const gatefold = await write(mcp, "set_view_preferences", { view: list, gatefold: true });
+    expect(statuses(gatefold)).toEqual(["confirmed"]);
     const shown = await write(mcp, "set_view_preferences", { view: list, layout: "grid" });
     expect(statuses(shown)).toEqual(["confirmed"]);
-    const [saved] = await t.db.select({ layout: viewPrefs.layout }).from(viewPrefs);
-    expect(saved?.layout).toBe("grid");
+    const [saved] = await t.db
+      .select({ layout: viewPrefs.layout, gatefold: viewPrefs.gatefold })
+      .from(viewPrefs);
+    expect(saved).toEqual({ layout: "grid", gatefold: null });
   });
 });
 

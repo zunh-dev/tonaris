@@ -17,7 +17,7 @@ import {
   AlertDialogTitle,
 } from "@tonaris/ui/components/alert-dialog";
 
-import { describeWrite, fieldLabel, fieldValue } from "./describe";
+import { conflictRows, describeWrite, fieldLabel, fieldValue } from "./describe";
 import { namesOf, useSaveActions } from "./save-actions";
 import { useSyncClient } from "./sync-provider";
 
@@ -75,7 +75,7 @@ export function ConflictView({
                 </tr>
               </thead>
               <tbody>
-                {outcome.conflicts.map((conflict) => (
+                {conflictRows(state.mutation, outcome.conflicts).map((conflict) => (
                   <tr key={conflict.field} className="border-t border-subtle align-top">
                     <th scope="row" className="py-1.5 pr-2 font-medium text-fg-secondary">
                       {fieldLabel(conflict.field, names)}

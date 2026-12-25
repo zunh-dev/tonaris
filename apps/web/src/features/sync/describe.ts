@@ -17,6 +17,7 @@ import {
   viewPrefsFields,
   type Container,
   type ContainerKind,
+  type FieldConflict,
   type Mutation,
   type Outcome,
   type OutcomeStatus,
@@ -551,6 +552,28 @@ export function fieldLabel(field: string, names?: Names): string {
 
 /** Release types in words, as their groups are named (DS-43). */
 const releaseTypeNames: Partial<Record<string, string>> = groupNames;
+
+/** A Grid/Rows choice and the Gatefold flag describe a single layout (FR-09.4).
+ * A field absent from the conflicts still matches the base, even if the user changed it. */
+export function conflictRows(mutation: Mutation, conflicts: readonly FieldConflict[]) {
+  if (mutation.name !== "view.set" && mutation.name !== "defaults.set") return conflicts;
+  const { args, base } = mutation;
+  if (args.gatefold === undefined || args.layout === undefined) return conflicts;
+  const layout = conflicts.find((c) => c.field === "layout");
+  const gate = conflicts.find((c) => c.field === "gatefold");
+  if (!layout && !gate) return conflicts;
+  const currentGate = gate ? gate.current : base.gatefold;
+  // Both are Gatefold but the underlying Grid/Rows choice changed.
+  if (currentGate === true && args.gatefold) return conflicts;
+  return [
+    ...conflicts.filter((c) => c.field !== "layout" && c.field !== "gatefold"),
+    {
+      field: "layout",
+      current: currentGate === true ? "Gatefold" : layout ? layout.current : base.layout,
+      attempted: args.gatefold ? "Gatefold" : args.layout,
+    },
+  ];
+}
 
 /** The words for view options' values (DS-49). */
 const presentationValues: Record<string, string> = {

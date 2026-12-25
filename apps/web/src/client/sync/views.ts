@@ -9,7 +9,9 @@ import {
   sameServices,
   servicesInOrder,
   unsetView,
+  viewChoices,
   viewDefaultsFields,
+  viewPrefsFieldsSchema,
   viewPrefsFields,
   type AccountDefaults,
   type Mutation,
@@ -19,7 +21,7 @@ import {
 
 import type { SyncEngine } from "./engine";
 import { snapshotCollection } from "./snapshot";
-import type { Writer } from "./writer";
+import { sent, type Writer } from "./writer";
 import { diffFields, envelope, pick } from "./writes";
 
 /** Where the save states keep a view's choices: never a folder's or list's own key. */
@@ -28,13 +30,41 @@ const viewStateKey = ({ key }: { key: string }) => `view:${key}`;
 /** The defaults' one row, and its save-state key. */
 export const defaultsKey = "defaults";
 
+const headerSchema = viewPrefsFieldsSchema.pick({
+  headerAlbumId: true,
+  headerPosition: true,
+  headerQuiet: true,
+});
+export type HeaderChoice = Pick<ViewPrefsFields, keyof typeof headerSchema.shape>;
+
+// The visible layout is stored in two fields for legacy clients. Compare both when
+// writing either, just as a sort compares both its mode and direction (FR-09.4).
+function pairLayout<T extends Pick<ViewPrefsFields, "layout" | "gatefold">>(
+  before: T,
+  { args, base }: { args: Partial<T>; base: Partial<T> },
+) {
+  if (args.layout === undefined && args.gatefold === undefined) return;
+  for (const key of ["layout", "gatefold"] as const) {
+    if (args[key] === undefined) Object.assign(args, { [key]: before[key] });
+    Object.assign(base, { [key]: before[key] });
+  }
+}
+
 /**
  * The `view.set` that takes a view's choices from `before` to `next`, or none if they are the same. The sort is one
  * choice, so its mode and direction go together even when only one changed.
  */
-function viewWrite(before: ViewPrefs, next: Partial<ViewPrefsFields>): Mutation[] {
-  const changed = diffFields(viewPrefsFields, { ...unsetView(before.viewKey), ...before }, next);
+function viewWrite(
+  before: ViewPrefs,
+  next: Partial<ViewPrefsFields>,
+  metadata?: unknown,
+): Mutation[] {
+  // A header may have been open for a while. Keep the edit's original base for conflict review.
+  const prior = metadata ? headerSchema.parse(metadata) : undefined;
+  const current = { ...unsetView(before.viewKey), ...before, ...prior };
+  const changed = diffFields(viewPrefsFields, current, next);
   if (!changed) return [];
+  pairLayout(current, changed);
   const { args, base } = changed;
   if ((args.sortMode === undefined) !== (args.sortDir === undefined)) {
     // Null clears a choice, so the half left out keeps its value.
@@ -57,13 +87,14 @@ export function createViewCollection({ engine, writer }: { engine: SyncEngine; w
       onInsert: ({ transaction }) =>
         writer.persistEach(
           transaction,
-          ({ key, modified }) => viewWrite(unsetView(key), pick(modified, viewPrefsFields)),
+          ({ key, modified, metadata }) =>
+            viewWrite(unsetView(key), pick(modified, viewPrefsFields), metadata),
           viewStateKey,
         ),
       onUpdate: ({ transaction }) =>
         writer.persistEach(
           transaction,
-          ({ original, changes }) => viewWrite(original, changes),
+          ({ original, changes, metadata }) => viewWrite(original, changes, metadata),
           viewStateKey,
         ),
       // Forgetting a view clears each choice back to the defaults.
@@ -84,13 +115,27 @@ export function createViewCollection({ engine, writer }: { engine: SyncEngine; w
 export function setViewChoice(
   views: ReturnType<typeof createViewCollection>,
   viewKey: string,
-  choices: Partial<ViewPrefsFields>,
+  fields: Partial<ViewPrefsFields>,
+  headerBase?: HeaderChoice,
 ) {
+  const choices = viewChoices(fields);
+  const options = { metadata: headerBase };
   return views.has(viewKey)
-    ? views.update(viewKey, (draft) => {
+    ? views.update(viewKey, options, (draft) => {
         Object.assign(draft, choices);
       })
-    : views.insert({ ...unsetView(viewKey), ...choices });
+    : views.insert({ ...unsetView(viewKey), ...choices }, options);
+}
+
+/** Save only intentional header edits. Other devices may have changed the remaining fields. */
+export function saveHeader(
+  views: ReturnType<typeof createViewCollection>,
+  viewKey: string,
+  initial: HeaderChoice,
+  draft: HeaderChoice,
+) {
+  const edited = diffFields(headerSchema.keyof().options, initial, draft);
+  if (edited) sent(setViewChoice(views, viewKey, edited.args, edited.base));
 }
 
 /**
@@ -104,8 +149,12 @@ export function defaultsWrites(
   next: Partial<AccountDefaults>,
 ): Mutation[] {
   const writes: Mutation[] = [];
-  const presentation = diffFields(viewDefaultsFields, { gatefold: false, ...before }, next);
-  if (presentation) writes.push(envelope("defaults.set", presentation.args, presentation.base));
+  const current = { gatefold: false, ...before };
+  const presentation = diffFields(viewDefaultsFields, current, next);
+  if (presentation) {
+    pairLayout(current, presentation);
+    writes.push(envelope("defaults.set", presentation.args, presentation.base));
+  }
   if (next.linkTarget !== undefined && next.linkTarget !== before.linkTarget) {
     writes.push(
       envelope(

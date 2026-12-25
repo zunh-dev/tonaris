@@ -398,6 +398,7 @@ export {
   viewDefaultsSchema,
   viewKeySchema,
   viewLayouts,
+  viewChoices,
   viewPrefsFields,
   viewPrefsFieldsSchema,
   viewPrefsSchema,

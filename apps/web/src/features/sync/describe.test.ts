@@ -11,7 +11,14 @@ import {
   type Mutation,
 } from "@tonaris/domain";
 
-import { describeWrite, fieldLabel, fieldValue, reasonOf, type Names } from "./describe";
+import {
+  conflictRows,
+  describeWrite,
+  fieldLabel,
+  fieldValue,
+  reasonOf,
+  type Names,
+} from "./describe";
 
 const blue: Album = {
   id: uuidv7(),
@@ -344,6 +351,19 @@ describe("view options (DS-49, DS-94)", () => {
       what: "where your links open",
       subject: "Where your links open",
     });
+  });
+
+  test("a layout conflict names the choice Apply mine will make", () => {
+    const rows = conflictRows(
+      {
+        name: "view.set",
+        mutationId: uuidv7(),
+        args: { viewKey: "unsorted", layout: "rows", gatefold: null },
+        base: { layout: "grid", gatefold: null },
+      },
+      [{ field: "gatefold", base: null, current: true, attempted: null }],
+    );
+    expect(rows).toEqual([{ field: "layout", current: "Gatefold", attempted: "rows" }]);
   });
 
   test("their fields and values read as the View options do", () => {

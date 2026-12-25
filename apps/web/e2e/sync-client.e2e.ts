@@ -209,6 +209,22 @@ test("two tabs share one stream, and a write in either is saved in both", async 
   const streams = countStreams(context);
   await signIn(page, accounts.syncTabs);
   await live(page);
+  // A tab on the old stream can neither relay a partial view nor block the full stream.
+  const me = await page.request.get(`${apiUrl}/v1/me`);
+  const { id: accountId } = accountSchema.parse(await me.json());
+  const isolated = await page.evaluate((account) => {
+    const legacy = new BroadcastChannel(`tonaris-sync:${account}`);
+    legacy.addEventListener("message", () => {
+      document.body.dataset.legacyRelay = "received";
+    });
+    window.addEventListener("pagehide", () => legacy.close(), { once: true });
+    return navigator.locks.request(
+      `tonaris-leader:${account}`,
+      { ifAvailable: true },
+      (lock) => !!lock,
+    );
+  }, accountId);
+  expect(isolated).toBe(true);
   const second = await context.newPage();
   await second.goto("/c");
   await live(second);
@@ -222,6 +238,8 @@ test("two tabs share one stream, and a write in either is saved in both", async 
     .poll(() => page.evaluate((id) => window.tonarisSync?.albums.has(id), args.id))
     .toBe(true);
   expect(streams()).toBe(1);
+  // Neither the second tab's hello nor the leader's changes reached the old channel.
+  expect(await page.locator("body").getAttribute("data-legacy-relay")).toBeNull();
 });
 
 test("when the streaming tab closes, the other takes the stream over and misses nothing", async ({

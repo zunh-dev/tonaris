@@ -180,6 +180,21 @@
   outline-offset: 2px;
 }
 /* Gatefold Spotlight stage and album selector. */
+.gatefold-groups {
+  min-width: 0;
+  display: flex;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  background: var(--bg-app);
+  padding: 6px 12px;
+  color: var(--fg-secondary);
+}
+.gatefold-groups button[aria-expanded="true"] {
+  background: var(--bg-selected);
+  color: var(--fg-primary);
+}
 .gatefold {
   isolation: isolate;
   container-type: inline-size;
@@ -199,6 +214,7 @@
   flex-wrap: wrap;
 }
 .gatefold-index {
+  margin: 0;
   position: absolute;
   inset: 44px auto auto 18px;
   background: var(--bg-raised);
@@ -534,11 +550,17 @@ main > .gatefold .spotlight-art {
 }
 
 .sleeve-date {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--fg-tertiary);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .sleeves button[aria-current="true"] .sleeve-date {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--fg-primary);
   font-weight: 600;
 }
@@ -547,9 +569,24 @@ main > .gatefold .spotlight-art {
     visibility: hidden;
   }
 }
-@media (pointer: coarse) {
+@media (max-width: 767px), (pointer: coarse) {
+  .sleeves {
+    gap: 2px;
+    --sleeve-size: 44px;
+  }
+  .sleeves button {
+    min-width: 44px;
+  }
+  .layout-buttons button {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .gatefold-groups button,
+  .gatefold input[type="range"],
   .spotlight-actions :is(a, button),
   .gatefold-tools button {
+    min-width: 44px;
     min-height: 44px;
   }
 }
@@ -585,11 +622,6 @@ main > .gatefold .spotlight-art {
   .gatefold {
     padding: 0 12px 20px;
   }
-  .layout-buttons button {
-    height: 38px;
-    min-width: 40px;
-    justify-content: center;
-  }
 }
 @container (max-width:560px) {
   .layout-buttons button span {
@@ -600,10 +632,6 @@ main > .gatefold .spotlight-art {
   }
   .spotlight-copy h2 {
     font-size: 30px;
-  }
-  .spotlight-stage .advance {
-    width: 40px;
-    height: 40px;
   }
   .sleeves {
     gap: 2px;

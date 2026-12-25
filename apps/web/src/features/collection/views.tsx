@@ -56,7 +56,7 @@ import { useCollectionData } from "./data";
 import { useDeleteContainer } from "./delete-containers";
 import { useDescriptionPanel } from "./description-panel";
 import { useDropHandler } from "./drag";
-import { Gatefold } from "./gatefold";
+import { Gatefold, GatefoldGroups } from "./gatefold";
 import { useCollapsedGroups } from "./groups";
 import { useInspector } from "./inspector-state";
 import { ModeSwitch } from "./mode-switch";
@@ -190,15 +190,18 @@ function AlbumsBody({
   const props = { sections, label, viewKey, collapsed, onToggle: toggle, moves, lead };
   // Selecting is Editing mode's, on a computer (TON-231).
   const narrow = useNarrowScreen();
-  const order = useMemo(
-    () => sections.flatMap((section) => section.albums.map((album) => album.id)),
-    [sections],
+  const orderedAlbums = useMemo(
+    () =>
+      sections.flatMap(({ group, albums: items }) =>
+        presentation.gatefold && group && collapsed.has(group) ? [] : items,
+      ),
+    [sections, presentation.gatefold, collapsed],
   );
+  const order = useMemo(() => orderedAlbums.map((album) => album.id), [orderedAlbums]);
   const selection = useSelectionState(order, editing && !narrow, viewKey);
   const { setSelection, setFocusedAlbum } = useCollectionUi();
   const inspector = useInspector();
   const { linksByAlbum } = useCollectionData();
-  const orderedAlbums = useMemo(() => sections.flatMap((section) => section.albums), [sections]);
   useEffect(() => setSelection(selection), [setSelection, selection]);
   const { tree } = useCollectionData();
   const viewId = useViewContainerId();
@@ -208,6 +211,22 @@ function AlbumsBody({
     <SelectionProvider value={selection}>
       {presentation.gatefold ? (
         <>
+          <GatefoldGroups
+            sections={sections}
+            collapsed={collapsed}
+            onToggle={(group) => {
+              const open = inspector.albumId;
+              if (
+                open &&
+                !collapsed.has(group) &&
+                sections
+                  .find((part) => part.group === group)
+                  ?.albums.some((album) => album.id === open)
+              )
+                inspector.close();
+              toggle(group);
+            }}
+          />
           <Gatefold
             key={viewKey}
             albums={orderedAlbums}
@@ -216,6 +235,7 @@ function AlbumsBody({
             current={inspector.albumId}
             onOpen={(id) => inspector.open(id, { replace: !!inspector.albumId })}
             onFocusAlbum={setFocusedAlbum}
+            onMove={narrow ? undefined : moves.move}
             editing={editing}
           />
           {lead}

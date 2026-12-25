@@ -59,6 +59,19 @@ export type ViewPrefsFields = z.infer<typeof viewPrefsFieldsSchema>;
 export type ViewPrefsField = keyof ViewPrefsFields;
 export const viewPrefsFields: readonly ViewPrefsField[] = viewPrefsFieldsSchema.keyof().options;
 
+/** A direct Grid or Rows choice leaves Gatefold. An explicit pair can also set its fallback. */
+export function viewChoices(
+  fields: Partial<ViewPrefsFields>,
+  current?: ViewPrefsFields,
+): Partial<ViewPrefsFields> {
+  if (current && fields.gatefold !== undefined && fields.layout === undefined) {
+    return { ...fields, layout: current.layout };
+  }
+  return fields.layout !== undefined && fields.gatefold === undefined
+    ? { ...fields, gatefold: null }
+    : fields;
+}
+
 export const viewPrefsSchema = viewPrefsFieldsSchema
   .extend({ viewKey: viewKeySchema })
   .meta({ description: "A person's remembered choices for one view (FR-11.7)." });

@@ -56,8 +56,9 @@ export function inLayer(target: unknown): boolean {
   return (
     typeof Element !== "undefined" &&
     target instanceof Element &&
-    target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]') !==
-      null
+    target.closest(
+      'dialog, [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+    ) !== null
   );
 }
 

@@ -32,7 +32,11 @@ const sent = (
 describe("defaultsWrites", () => {
   test("view options and the link setting are separate writes", () => {
     expect(sent({ layout: "grid", linkTarget: "app" })).toEqual([
-      { name: "defaults.set", args: { layout: "grid" }, base: { layout: "rows" } },
+      {
+        name: "defaults.set",
+        args: { layout: "grid", gatefold: false },
+        base: { layout: "rows", gatefold: false },
+      },
       {
         name: "defaults.setLinkTarget",
         args: { linkTarget: "app" },
