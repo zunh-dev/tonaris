@@ -17,6 +17,7 @@ import {
 
 import type { ConnectionStatus, Fetch, SyncConsumer, SyncEngine } from "./engine";
 import { followStream, resumeStreams } from "./follow-stream";
+import { sleep } from "./sleep";
 
 /** What each read says of the share besides its content: the person's role on it, and its owner's name. */
 export type ShareRead = { role: ShareRole; ownerName: string | null };
@@ -141,16 +142,7 @@ export function createShareEngine({
     const cap = Math.min(backoff.maxMs, backoff.minMs * 2 ** attempt);
     attempt += 1;
     nap = new AbortController();
-    const done = AbortSignal.any([signal, nap.signal]);
-    await new Promise<void>((resolve) => {
-      const wait = setTimeout(finish, Math.random() * cap);
-      done.addEventListener("abort", finish, { once: true });
-      function finish() {
-        clearTimeout(wait);
-        done.removeEventListener("abort", finish);
-        resolve();
-      }
-    });
+    await sleep(Math.random() * cap, AbortSignal.any([signal, nap.signal]));
     nap = undefined;
   }
 

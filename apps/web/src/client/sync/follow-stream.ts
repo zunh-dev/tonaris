@@ -9,6 +9,7 @@
 
 import type { Fetch } from "./engine";
 import { readEventStream, type ServerSentEvent } from "./event-stream";
+import { sleep } from "./sleep";
 
 export type StreamState = "connecting" | "open" | "retrying";
 
@@ -152,16 +153,7 @@ function open(
     const cap = Math.min(backoff.maxMs, backoff.minMs * 2 ** attempt);
     attempt += 1;
     nap = new AbortController();
-    const done = AbortSignal.any([life.signal, nap.signal]);
-    await new Promise<void>((resolve) => {
-      const wait = setTimeout(finish, Math.random() * cap);
-      done.addEventListener("abort", finish, { once: true });
-      function finish() {
-        clearTimeout(wait);
-        done.removeEventListener("abort", finish);
-        resolve();
-      }
-    });
+    await sleep(Math.random() * cap, AbortSignal.any([life.signal, nap.signal]));
     nap = undefined;
   }
 
