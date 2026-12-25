@@ -22,6 +22,9 @@ import {
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// Leave enough width beside the List panel for the optional services column (DS-21).
+const wideRows = { width: 1660, height: 800 };
+
 const spotify = "https://open.spotify.com/album/1KQ1Pf4ikoK1jBbOtOHvOv";
 const tidal = "https://tidal.com/album/77654321";
 const apple = "https://music.apple.com/us/album/1440783617";
@@ -56,6 +59,7 @@ const rowOf = (page: Page, gridName: string, text: string) =>
 test("on desktop, the chooser lists only the album's services, each opening its page", async ({
   page,
 }) => {
+  await page.setViewportSize(wideRows);
   await signIn(page, accounts.openDesktop);
   await live(page);
   const bleach = album("Bleach", { artistCredit: "Nirvana", originalYear: 1989 });
@@ -156,6 +160,7 @@ test("with links set to open in the apps, the chooser and the inspector open the
 test("a list's cards and rows name the album's services, each opening it and not the album", async ({
   page,
 }) => {
+  await page.setViewportSize(wideRows);
   await signIn(page, accounts.openList);
   await live(page);
   const bleach = album("Bleach", { artistCredit: "Nirvana", originalYear: 1989 });
@@ -260,7 +265,7 @@ test("a card shows the links that fit whole, and +N opens the chooser with every
 test("services dragged into the person's order in Settings lead every list of an album's links", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize(wideRows);
   await signIn(page, accounts.openOrder);
   await live(page);
   const bleach = album("Bleach", { artistCredit: "Nirvana", originalYear: 1989 });

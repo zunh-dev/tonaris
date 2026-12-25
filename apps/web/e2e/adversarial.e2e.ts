@@ -45,7 +45,9 @@ test("hostile text shows as text everywhere it appears, and never runs", async (
   await added(page, albums, list.id);
 
   await page.goto(`/l/${list.id}`);
-  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name, exact: true, level: 1 })).toBeVisible();
+  const summary = page.getByRole("complementary", { name: "List", exact: true });
+  await expect(summary.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page.getByText(description, { exact: true })).toBeVisible();
   for (const title of titles)
     // oxlint-disable-next-line no-await-in-loop -- one row at a time

@@ -175,7 +175,17 @@ test("the panel slides in and out, fades under reduced motion, and shows at once
   await page.goto(`/l/${doom.id}`);
   await live(page);
 
-  // In from the right, and out again over the view, which has its width back at once.
+  // Switching the subject of the fixed column does not slide either panel.
+  await rowOf(page, "Doom", "Nightfall").getByRole("gridcell").first().click();
+  await expect(inspector(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  const listPanel = page.getByRole("complementary", { name: "List", exact: true });
+  await expect(listPanel).toBeVisible();
+  expect(await slides()).toEqual([]);
+
+  // Below the breakpoint the floating inspector still slides in and out.
+  await page.setViewportSize({ width: 1099, height: 900 });
+  await expect(listPanel).toHaveCount(0);
   await rowOf(page, "Doom", "Nightfall").getByRole("gridcell").first().click();
   await expect(inspector(page)).toBeVisible();
   await page.keyboard.press("Escape");

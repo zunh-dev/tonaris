@@ -53,6 +53,7 @@ export function AlbumInspector({
 }) {
   const { close, open } = useInspector();
   const dock = useListDock();
+  const { editing } = useMode();
   const index = dock?.albums.findIndex((a) => a.id === albumId) ?? -1;
   function step(delta: number) {
     const next = dock?.albums[index + delta];
@@ -93,7 +94,7 @@ export function AlbumInspector({
         <>
           {dock && album && index >= 0 && (
             <>
-              <SetListHeader listId={dock.list.id} album={album} />
+              {editing && <SetListHeader listId={dock.list.id} album={album} />}
               <Button
                 variant="ghost"
                 size="icon"

@@ -32,7 +32,7 @@ For TS-09, TS-16 and TS-24, keep the existing two layout values. The web client 
 
 As built in #632, the web app checks both `layout` and `gatefold` when saving a layout choice. Grid and Rows turn Gatefold off in both the web app and MCP. The header editor submits only fields the person changed, with their values when editing started (FR-09.4).
 
-For #637 (FR-04.4, TS-16), the shell reserves the inspector width for an editable list in wide Edit mode. Use the active collection's synced albums, membership and links for the panel. Keep the last album in memory and the chart disclosure on this device. Resolve jumps in the current arrangement. Use existing sync commands for edits. The panel adds no API fields.
+For #637 and #645 (FR-04.4, TS-16), the shell reserves the inspector width for an editable list from 1100 px in both modes. Only Edit mounts the list editors and review controls. Use the active collection's synced albums, membership and links for the panel. Keep the last album in memory and the chart disclosure on this device. Resolve jumps in the current arrangement. Use existing sync commands for edits. The panel adds no API fields.
 
 ## 1. Stack review
 

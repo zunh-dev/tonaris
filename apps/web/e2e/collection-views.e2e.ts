@@ -35,7 +35,8 @@ const rows = (page: Page, name: string) =>
 test("a list's albums show as rows in chronological order, or as cards kept per view", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  // Leave room for all six row columns beside the List panel.
+  await page.setViewportSize({ width: 1660, height: 800 });
   await signIn(page, accounts.viewsList);
   await live(page);
   const doom = await created(page, "Doom");
@@ -169,7 +170,7 @@ test("a list's albums show as rows in chronological order, or as cards kept per 
   );
 });
 
-test("cards keep their size and top edge when the inspector opens beside them", async ({
+test("opening a grid album in View keeps every card in the same row and column", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
@@ -185,21 +186,34 @@ test("cards keep their size and top edge when the inspector opens beside them", 
   await chooseLayout(page, "Grid");
 
   const cards = grid(page, "Doom");
-  const first = cards.getByRole("gridcell", { name: /^Doom 1/ });
-  const bounds = async () => first.boundingBox();
-  const columns = await cards.getAttribute("aria-colcount");
+  const cells = cards.getByRole("gridcell");
+  const panel = page.getByRole("complementary", { name: "List", exact: true });
+  const details = page.getByRole("complementary", { name: "Album", exact: true });
+  await expect(panel).toBeVisible();
+  await expect(cells).toHaveCount(albums.length);
+  await page.evaluate(() => document.fonts.ready);
+  const bounds = () =>
+    cells.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+  const columns = Number(await cards.getAttribute("aria-colcount"));
+  expect(columns).toBeGreaterThan(1);
   const before = await bounds();
-  expect(before?.width).toBeGreaterThan(160);
+  expect(before[0]?.width).toBeGreaterThan(160);
 
-  await first.click();
-  await expect(page.getByRole("complementary", { name: "Album" })).toBeVisible();
-  await expect(cards).not.toHaveAttribute("aria-colcount", columns ?? "");
+  // The rightmost card used to jump to the next row under the pointer.
+  await cells.nth(columns - 1).click();
+  await expect(details).toBeVisible();
+  await expect(cards).toHaveAttribute("aria-colcount", String(columns));
   await expect.poll(bounds).toEqual(before);
-
+  await details.getByRole("button", { name: "Next album" }).click();
+  await expect(details).toContainText(`Doom ${columns + 1}`);
+  await expect.poll(bounds).toEqual(before);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("complementary", { name: "Album" })).toHaveCount(0);
-  await expect(cards).toHaveAttribute("aria-colcount", columns ?? "");
+  await expect(panel).toBeVisible();
+  await expect(details).toHaveCount(0);
   await expect.poll(bounds).toEqual(before);
+  await expect(panel.getByRole("button", { name: /Last opened/ })).toContainText(
+    `Doom ${columns + 1}`,
+  );
 });
 
 /** The background of a card's raised surface, its `::before` (TON-167). */

@@ -1020,7 +1020,7 @@
   "anchor": "what-editing-mode-adds",
   "keywords": "",
   "keys": "Enter option alt up arrow down",
-  "text": "Checkboxes, to select several albums at once. Dragging, by a row's handle or by a card: albums onto lists, and anything into your own order under Manual. Album titles, artists and years you change in place: double-click one, or press Enter on it. In the album panel: fields you can change, Add to list, Add field, and Delete from collection…. A List panel on wide screens. Folders and narrower lists keep their editing buttons at the top. Some things work the same in both modes: opening folders, lists and albums, the View options, and rearranging with ⌥ ↑ and ⌥ ↓."
+  "text": "Checkboxes, to select several albums at once. Dragging, by a row's handle or by a card: albums onto lists, and anything into your own order under Manual. Album titles, artists and years you change in place: double-click one, or press Enter on it. In the album panel: fields you can change, Add to list, Add field, and Delete from collection…. Fields for the name and description in the List panel. Folders and narrower lists keep their editing buttons at the top. Some things work the same in both modes: opening folders, lists and albums, the View options, and rearranging with ⌥ ↑ and ⌥ ↓."
  },
  {
   "id": "organize/viewing-and-editing#work-in-the-list-panel",
@@ -1031,7 +1031,7 @@
   "anchor": "work-in-the-list-panel",
   "keywords": "",
   "keys": "",
-  "text": "On a wide screen, switch a list to Edit. Change its name or description at the top of the panel. Leaving the field saves it. You can also choose the header or share the list. If any albums need artwork or service links, choose Review. Pick a category and paste a URL beside an album, or choose Find for artwork. Choose List to go back. The panel counts all albums and shows how many are live. Choose the counts to show or hide the decade chart. Each album counts once, by the first year of recording if you entered one, otherwise by its original release year. Choose a decade to jump to its first album in the current order."
+  "text": "On a wide screen, List stays on the right in both modes. Open an album to see its details in the same space. Close it to return to the list summary. Switch to Edit to change the name or description at the top of the panel. Leaving the field saves it. You can also choose the header or share the list. If any albums need artwork or service links, choose Review. Pick a category and paste a URL beside an album, or choose Find for artwork. Choose List to go back. The panel counts all albums and shows how many are live. Choose the counts to show or hide the decade chart. Each album counts once, by the first year of recording if you entered one, otherwise by its original release year. Choose a decade to jump to its first album in the current order."
  },
  {
   "id": "organize/viewing-and-editing#starting-a-change-switches-for-you",
@@ -1174,7 +1174,7 @@
   "anchor": "",
   "keywords": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. album details album info side panel details pane properties open album album page edit album close album resize panel",
   "keys": "",
-  "text": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. When you edit a list on a wide screen, opening an album replaces the List panel. Use the arrows to move between albums. Choose Use as list header to put the cover at the top of the list. Closing the album brings back List, where Last opened takes you back to the album. In Gatefold, choose the large cover to open the album panel. In Edit mode you can paste an artwork URL or choose Find beside the cover. The panel keeps the color of the list header as you move between albums. The album panel shows everything about one album. It opens beside the list, so you can keep looking through it. On a narrow window, it opens over the list instead. The panel shows the album you chose, and follows as you move to another."
+  "text": "Choose an album to open it in a panel on the right, with its cover, links, your own fields, its lists and its details. On a wide screen, opening an album in View or Edit replaces the List panel without moving the albums. Use the arrows to move between albums. Closing the album brings back List, where Last opened takes you back to the album. In Edit, choose Use as list header to put the album cover at the top of the list. In Gatefold, choose the large cover to open the album panel. In Edit mode you can paste an artwork URL or choose Find beside the cover. The panel keeps the color of the list header as you move between albums. The album panel shows everything about one album. It opens beside the list, so you can keep looking through it. On a narrow window, it opens over the list instead. The panel shows the album you chose, and follows as you move to another."
  },
  {
   "id": "browse/album-panel#open-and-close-it",

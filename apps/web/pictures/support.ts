@@ -89,8 +89,10 @@ export async function visit(page: Page, route: string): Promise<void> {
 /** Waits for fonts, images and the page's fades (DS-17) to finish. */
 export async function settled(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
-  // Loaded or failed: a cover that fails shows its letter tile, as in the app.
-  await page.waitForFunction(() => [...document.images].every((image) => image.complete));
+  // The hidden List panel keeps its drafts. Its lazy images may never load while Album is open.
+  await page.waitForFunction(() =>
+    [...document.images].every((image) => image.complete || !image.getClientRects().length),
+  );
   // Fades and slides finish; a spinner's endless loop never does, so it doesn't count.
   await page.waitForFunction(() =>
     document
@@ -136,7 +138,7 @@ function coverImages(browser: Browser): Promise<Map<string, Buffer>> {
     const images = new Map<string, Buffer>();
     await Promise.all(
       Object.values(landingCovers).map(async (key) => {
-        const file = path.join(import.meta.dirname, "../public/art", key + ".webp");
+        const file = path.join(import.meta.dirname, "../public/art/sleeves", key + ".webp");
         images.set(key, await readFile(file));
       }),
     );

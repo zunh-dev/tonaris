@@ -181,6 +181,9 @@ export function Gatefold({
       showIndex(false);
       return;
     }
+    // WebKit can navigate back on Backspace when a search result has focus.
+    if (indexOpen && event.key === "Backspace" && event.target instanceof HTMLButtonElement)
+      event.preventDefault();
     if (indexOpen || event.target instanceof HTMLInputElement) return;
     switch (event.key) {
       case "ArrowLeft":
@@ -347,26 +350,6 @@ export function Gatefold({
             type="button"
             className="spotlight-art"
             aria-label={onOpen ? `Open ${album.title}` : `Enlarge ${album.title}`}
-            onPointerMove={(event) => {
-              if (
-                event.pointerType !== "mouse" ||
-                matchMedia("(prefers-reduced-motion: reduce)").matches
-              )
-                return;
-              const node = event.currentTarget;
-              const box = node.getBoundingClientRect();
-              const x = (event.clientX - box.x) / box.width,
-                y = (event.clientY - box.y) / box.height;
-              node.style.setProperty(
-                "--tilt",
-                `perspective(1100px) rotateY(${(x - 0.5) * 6}deg) rotateX(${(0.5 - y) * 6}deg)`,
-              );
-              node.style.setProperty("--glint", `${x * 100}% ${y * 100}%`);
-            }}
-            onPointerLeave={(event) => {
-              event.currentTarget.style.removeProperty("--tilt");
-              event.currentTarget.style.removeProperty("--glint");
-            }}
             onClick={() => {
               if (onOpen) {
                 setChosen(album.id);

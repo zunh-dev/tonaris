@@ -60,7 +60,8 @@ const pair = () => [
 test("albums sort by their chronological year or name, and group by release type", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  // Keep the services column visible beside List while grouping by type.
+  await page.setViewportSize({ width: 1660, height: 800 });
   await signIn(page, accounts.orderViews);
   await live(page);
   const sabbath = await created(page, "Sabbath");
