@@ -162,7 +162,16 @@ test("albums sort by their chronological year or name, and group by release type
   await page.reload();
   await live(page);
   await expect(liveGroup).toHaveAttribute("aria-expanded", "false");
-  await liveGroup.press("Enter");
+  await page.getByRole("button", { name: "Gatefold", exact: true }).click();
+  const gate = page.getByRole("region", { name: "Gatefold" });
+  await expect(gate.locator(".sleeves button")).toHaveCount(4);
+  const group = page
+    .getByRole("group", { name: "Release groups" })
+    .getByRole("button", { name: /Live/ });
+  await expect(group).toHaveAttribute("aria-expanded", "false");
+  await group.click();
+  await expect(gate.locator(".sleeves button")).toHaveCount(6);
+  await page.getByRole("button", { name: "Rows", exact: true }).click();
   await expect(liveGroup).toHaveAttribute("aria-expanded", "true");
 
   // Manual order before arranging is the order albums were added, the same grouped and combined (FR-05.8).
@@ -186,6 +195,16 @@ test("albums sort by their chronological year or name, and group by release type
     "TThe Best Of",
     "DDie Young",
   ]);
+  await page.keyboard.press("Escape");
+  await expect(viewOptions(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Gatefold", exact: true }).click();
+  await gate.locator(".spotlight-art").press("Alt+ArrowDown");
+  await expect(gate.getByRole("heading", { name: "Heaven and Hell" })).toBeVisible();
+  await expect(gate.locator(".sleeves button").nth(1)).toHaveAttribute("aria-current", "true");
+  await saved(page);
+  await page.reload();
+  await live(page);
+  await expect(gate.getByRole("heading", { name: "Live at the Rainbow" })).toBeVisible();
 });
 
 test("choices are remembered per view and synced, and defaults apply where none was made", async ({

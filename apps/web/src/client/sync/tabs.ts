@@ -8,6 +8,7 @@
 import type { Change } from "@tonaris/domain";
 
 import type { ConnectionStatus } from "./engine";
+import { copyVersion } from "./stored-copy";
 
 /** What tabs tell each other. `hello` asks the leader to repeat its status, for a tab that just opened. */
 export type TabMessage =
@@ -51,7 +52,10 @@ const holdUntil = (release: AbortSignal) =>
 export function browserTabs(accountId: string): TabCoordinator {
   const id = crypto.randomUUID();
   const life = new AbortController();
-  const channel = new BroadcastChannel(`tonaris-sync:${accountId}`);
+  // A tab from an older deploy can relay fewer fields at the same cursor. Only share a
+  // stream between compatible copies. Tab IDs stay unversioned for outbox adoption.
+  const stream = `${accountId}:${copyVersion}`;
+  const channel = new BroadcastChannel(`tonaris-sync:${stream}`);
   const listeners = new Set<(message: TabMessage) => void>();
   channel.addEventListener("message", (event: MessageEvent<TabMessage>) => {
     for (const listener of listeners) listener(event.data);
@@ -67,7 +71,7 @@ export function browserTabs(accountId: string): TabCoordinator {
       return new Promise((resolve) => {
         navigator.locks
           // A steal is granted at once, and takes no signal.
-          .request(`tonaris-leader:${accountId}`, steal ? { steal } : { signal: release }, () => {
+          .request(`tonaris-leader:${stream}`, steal ? { steal } : { signal: release }, () => {
             resolve(lost.signal);
             return holdUntil(AbortSignal.any([release, lost.signal]));
           })

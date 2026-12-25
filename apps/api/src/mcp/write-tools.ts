@@ -35,15 +35,14 @@ import {
   planMoves,
   releaseTypes,
   shareTokenSchema,
-  sortDirections,
-  sortModes,
   streamingServices,
-  viewLayouts,
   type AlbumFields,
   type Audience,
   type ImpactQuery,
   type McpPrincipal,
+  viewChoices,
   viewPrefsFields,
+  viewPrefsFieldsSchema,
 } from "@tonaris/domain";
 
 import {
@@ -520,17 +519,10 @@ export function registerWriteTools(
     {
       title: "Set how a view shows",
       description:
-        "Sets the user's choices for one view: its sort (mode and direction together), grouping by release type, layout (rows or grid), and Gatefold for albums. Null forgets a choice, back to the account default. Folder views sort by name, created or manual, and take a layout but no grouping; lists and Unsorted sort by year, name or manual.",
+        "Sets the user's choices for one view: its sort (mode and direction together), grouping by release type, layout (rows or grid), and Gatefold for albums. Choosing rows or grid turns Gatefold off unless explicitly enabled. Null forgets a choice, back to the account default. Folder views sort by name, created or manual, and take a layout but no grouping; lists and Unsorted sort by year, name or manual.",
       inputSchema: z.object({
         view: viewInput,
-        sortMode: z.enum(sortModes).nullable().optional(),
-        sortDir: z.enum(sortDirections).nullable().optional(),
-        grouped: z.boolean().nullable().optional(),
-        gatefold: z.boolean().nullable().optional(),
-        headerAlbumId: z.uuid().nullable().optional(),
-        headerPosition: z.number().int().min(0).max(100).nullable().optional(),
-        headerQuiet: z.boolean().nullable().optional(),
-        layout: z.enum(viewLayouts).nullable().optional(),
+        ...viewPrefsFieldsSchema.partial().shape,
         idempotencyKey,
       }),
       outputSchema: output({ view: z.string() }),
@@ -538,8 +530,9 @@ export function registerWriteTools(
     },
     async ({ view, idempotencyKey: key, ...choices }) => {
       const current = await viewPrefsBase(db, { personId: userId, viewKey: view });
-      const changed = viewPrefsFields.filter((field) => choices[field] !== undefined);
-      const chosen = Object.fromEntries(changed.map((field) => [field, choices[field]]));
+      const next = viewChoices(choices, current);
+      const changed = viewPrefsFields.filter((field) => next[field] !== undefined);
+      const chosen = Object.fromEntries(changed.map((field) => [field, next[field]]));
       const base = Object.fromEntries(changed.map((field) => [field, current[field]]));
       return run("set_view_preferences", { view, idempotencyKey: key, ...choices }, () =>
         each([{ name: "view.set", args: { viewKey: view, ...chosen }, base }], [{ view }]),

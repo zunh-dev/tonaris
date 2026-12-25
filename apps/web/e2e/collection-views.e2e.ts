@@ -14,6 +14,7 @@ import {
   album,
   chooseLayout,
   created,
+  saved,
   insert,
   list,
   live,
@@ -86,6 +87,23 @@ test("a list's albums show as rows in chronological order, or as cards kept per 
   await gate.getByRole("searchbox").fill("Tales");
   await gate.getByRole("searchbox").press("Enter");
   await expect(gate.getByRole("heading", { name: "Tales of Creation" })).toBeVisible();
+  await expect(gate.getByRole("searchbox")).toHaveCount(0);
+  await expect(gate.locator(".spotlight-art")).toBeFocused();
+  // Search the year that Spotlight displays, then remove the chosen album, not the previous one.
+  await gate.getByRole("button", { name: "Index" }).click();
+  await gate.getByRole("searchbox").fill("1988");
+  await gate.locator(".gatefold-index button").filter({ hasText: "Live in Stockholm" }).click();
+  await expect(gate.getByRole("heading", { name: "Live in Stockholm" })).toBeVisible();
+  await page.keyboard.press("Backspace");
+  const strip = gate.locator(".sleeves");
+  await expect(strip.getByRole("button", { name: /Live in Stockholm/ })).toHaveCount(0);
+  await expect(strip.getByRole("button", { name: /Tales of Creation/ })).toBeVisible();
+  await page
+    .getByRole("region", { name: "Notifications" })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(strip.getByRole("button", { name: /Live in Stockholm/ })).toBeVisible();
+  await saved(page);
   await live(page);
   await page.reload();
   await expect(gate).toBeVisible();
@@ -715,4 +733,26 @@ test("5,000 albums stay virtualized in both layouts", async ({ page }) => {
   await expect(gate.getByRole("heading", { name: "Album 5000" })).toBeVisible();
   await expect(gate.locator(".sleeves button")).toHaveCount(21);
   await expect(gate.getByRole("slider")).toHaveValue("5000");
+  await gate.locator(".sleeves button").first().press("Home");
+  await page.keyboard.press("ArrowRight");
+  await expect(gate.getByRole("slider")).toHaveValue("2");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() =>
+      page.locator(".sleeves button, .advance, .layout-buttons button").evaluateAll(
+        (buttons) =>
+          buttons.length > 5 &&
+          buttons.every((button) => {
+            const { width, height } = button.getBoundingClientRect();
+            return width >= 44 && height >= 44;
+          }),
+      ),
+    )
+    .toBe(true);
+  await expect(gate.getByRole("slider")).toHaveAttribute("max", "5000");
+  await expect
+    .poll(() =>
+      gate.locator(".sleeves").evaluate((strip) => strip.scrollWidth <= strip.clientWidth),
+    )
+    .toBe(true);
 });

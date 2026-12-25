@@ -1063,8 +1063,8 @@
   "heading": "Album views",
   "anchor": "album-views",
   "keywords": "",
-  "keys": "V",
-  "text": "Choose Grid, Rows or Gatefold above a list. Press V for sorting, grouping and account defaults. To rearrange albums by hand, use Grid or Rows with Manual sort."
+  "keys": "V option alt up arrow down",
+  "text": "Choose Grid, Rows or Gatefold above a list. Press V for sorting, grouping and account defaults. With Manual sort, drag albums in Grid or Rows. In Gatefold, focus the cover and use ⌥ ↑ or ⌥ ↓ to move the album."
  },
  {
   "id": "browse/covers-or-rows",
@@ -1481,8 +1481,8 @@
   "heading": "In Gatefold",
   "anchor": "in-gatefold",
   "keywords": "",
-  "keys": "",
-  "text": "With focus on the cover or a navigation button, press Left or Right to move through albums. Home and End take you to the first and last. Press / to search the index, then Enter to jump to the first match."
+  "keys": "option alt up arrow down",
+  "text": "With focus on the cover or a navigation button, press Left or Right to move through albums. Home and End take you to the first and last. Press / to search the index, then Enter to focus the first match. In Manual order, ⌥ ↑ and ⌥ ↓ move the album. Hold Shift too to move it to the start or end of its group."
  },
  {
   "id": "fields/custom-fields",

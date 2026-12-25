@@ -1,10 +1,9 @@
-import { setViewChoice } from "@/client/sync/views";
-import { sent } from "@/client/sync/writer";
+import { saveHeader, type HeaderChoice } from "@/client/sync/views";
 import { useSyncClient } from "@/features/sync/sync-provider";
 import { GalleryHorizontalEnd, Image, LayoutGrid, Rows3 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { entryOrder, searchKey, type Album, type ViewPrefsFields } from "@tonaris/domain";
+import { entryOrder, searchKey, type Album } from "@tonaris/domain";
 import { Button } from "@tonaris/ui/components/button";
 
 import { Artwork, artworkSrc } from "./artwork";
@@ -15,7 +14,6 @@ import { usePresentation } from "./use-presentation";
 
 const coverPageSize = 60;
 
-type HeaderChoice = Pick<ViewPrefsFields, "headerAlbumId" | "headerPosition" | "headerQuiet">;
 export type PanoramaAlbum = Pick<
   Album,
   "id" | "title" | "artistCredit" | "originalYear" | "artworkUrl"
@@ -103,7 +101,11 @@ export function Panorama({
   albums?: readonly PanoramaAlbum[];
 }) {
   const client = useSyncClient();
-  const [draft, setDraft] = useState<HeaderChoice>();
+  const [edit, setEdit] = useState<{ initial: HeaderChoice; draft: HeaderChoice }>();
+  const draft = edit?.draft;
+  function setDraft(next?: HeaderChoice) {
+    setEdit(next ? { initial: edit?.initial ?? next, draft: next } : undefined);
+  }
   const { albums, cover, covers, src, choice } = usePanorama(
     viewKey,
     canEditHeader ? draft : undefined,
@@ -206,7 +208,7 @@ export function Panorama({
             <Button
               variant="primary"
               onClick={() => {
-                if (client) sent(setViewChoice(client.views, viewKey, draft));
+                if (client && edit) saveHeader(client.views, viewKey, edit.initial, draft);
                 setDraft(undefined);
               }}
             >

@@ -15,7 +15,7 @@ import { coversIn } from "@/features/collection/container-covers";
 import { effectiveColor } from "@/features/collection/container-palette";
 import { useCollectionData } from "@/features/collection/data";
 import { DescriptionText } from "@/features/collection/description-text";
-import { Gatefold } from "@/features/collection/gatefold";
+import { Gatefold, GatefoldGroups } from "@/features/collection/gatefold";
 import { sections as sectionsOf, sortAlbums, sortContainers } from "@/features/collection/order";
 import { Panorama } from "@/features/collection/panorama";
 import { shareHref, shareLocation } from "@/features/collection/place";
@@ -259,6 +259,7 @@ function ListBody({
   snapshot: SharedSnapshot;
   meta: ReactNode;
 }) {
+  const narrow = useNarrowScreen();
   const albums = useMemo(() => albumsIn(snapshot, list.id), [snapshot, list.id]);
   const linksOf = useMemo(() => linksByAlbum(snapshot), [snapshot]);
   const { presentation, sections, manual, moves } = useAlbumArrangement(albums, list.id);
@@ -266,7 +267,13 @@ function ListBody({
   if (presentation.gatefold && ordered.length > 0)
     return (
       <>
-        <Gatefold key={list.id} albums={ordered} links={linksOf} />
+        <GatefoldGroups sections={sections} />
+        <Gatefold
+          key={list.id}
+          albums={ordered}
+          links={linksOf}
+          onMove={narrow ? undefined : moves.move}
+        />
         {meta && <div className="flex flex-col gap-5 px-6 py-5">{meta}</div>}
       </>
     );
