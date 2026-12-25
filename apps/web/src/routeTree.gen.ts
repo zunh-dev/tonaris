@@ -20,6 +20,7 @@ import { Route as WorkspaceAdminRouteImport } from './routes/_workspace/_admin'
 import { Route as WorkspaceSettingsRouteImport } from './routes/_workspace/_settings'
 import { Route as WorkspaceCRouteImport } from './routes/_workspace/c'
 import { Route as WorkspaceHistoryRouteImport } from './routes/_workspace/history'
+import { Route as WorkspaceMapRouteImport } from './routes/_workspace/map'
 import { Route as WorkspaceTrashRouteImport } from './routes/_workspace/trash'
 import { Route as WorkspaceUnsortedRouteImport } from './routes/_workspace/unsorted'
 import { Route as ApprovalsIdRouteImport } from './routes/approvals.$id'
@@ -104,6 +105,11 @@ const WorkspaceCRoute = WorkspaceCRouteImport.update({
 const WorkspaceHistoryRoute = WorkspaceHistoryRouteImport.update({
   id: '/history',
   path: '/history',
+  getParentRoute: () => WorkspaceRoute,
+} as any)
+const WorkspaceMapRoute = WorkspaceMapRouteImport.update({
+  id: '/map',
+  path: '/map',
   getParentRoute: () => WorkspaceRoute,
 } as any)
 const WorkspaceTrashRoute = WorkspaceTrashRouteImport.update({
@@ -292,6 +298,7 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/c': typeof WorkspaceCRoute
   '/history': typeof WorkspaceHistoryRoute
+  '/map': typeof WorkspaceMapRoute
   '/trash': typeof WorkspaceTrashRoute
   '/unsorted': typeof WorkspaceUnsortedRoute
   '/approvals/$id': typeof ApprovalsIdRoute
@@ -334,6 +341,7 @@ export interface FileRoutesByTo {
   '/': typeof WorkspaceIndexRoute
   '/c': typeof WorkspaceCRoute
   '/history': typeof WorkspaceHistoryRoute
+  '/map': typeof WorkspaceMapRoute
   '/trash': typeof WorkspaceTrashRoute
   '/unsorted': typeof WorkspaceUnsortedRoute
   '/approvals/$id': typeof ApprovalsIdRoute
@@ -380,6 +388,7 @@ export interface FileRoutesById {
   '/_workspace/_settings': typeof WorkspaceSettingsRouteWithChildren
   '/_workspace/c': typeof WorkspaceCRoute
   '/_workspace/history': typeof WorkspaceHistoryRoute
+  '/_workspace/map': typeof WorkspaceMapRoute
   '/_workspace/trash': typeof WorkspaceTrashRoute
   '/_workspace/unsorted': typeof WorkspaceUnsortedRoute
   '/approvals/$id': typeof ApprovalsIdRoute
@@ -426,6 +435,7 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/c'
     | '/history'
+    | '/map'
     | '/trash'
     | '/unsorted'
     | '/approvals/$id'
@@ -468,6 +478,7 @@ export interface FileRouteTypes {
     | '/'
     | '/c'
     | '/history'
+    | '/map'
     | '/trash'
     | '/unsorted'
     | '/approvals/$id'
@@ -513,6 +524,7 @@ export interface FileRouteTypes {
     | '/_workspace/_settings'
     | '/_workspace/c'
     | '/_workspace/history'
+    | '/_workspace/map'
     | '/_workspace/trash'
     | '/_workspace/unsorted'
     | '/approvals/$id'
@@ -646,6 +658,13 @@ declare module '@tanstack/react-router' {
       path: '/history'
       fullPath: '/history'
       preLoaderRoute: typeof WorkspaceHistoryRouteImport
+      parentRoute: typeof WorkspaceRoute
+    }
+    '/_workspace/map': {
+      id: '/_workspace/map'
+      path: '/map'
+      fullPath: '/map'
+      preLoaderRoute: typeof WorkspaceMapRouteImport
       parentRoute: typeof WorkspaceRoute
     }
     '/_workspace/trash': {
@@ -927,6 +946,7 @@ interface WorkspaceRouteChildren {
   WorkspaceSettingsRoute: typeof WorkspaceSettingsRouteWithChildren
   WorkspaceCRoute: typeof WorkspaceCRoute
   WorkspaceHistoryRoute: typeof WorkspaceHistoryRoute
+  WorkspaceMapRoute: typeof WorkspaceMapRoute
   WorkspaceTrashRoute: typeof WorkspaceTrashRoute
   WorkspaceUnsortedRoute: typeof WorkspaceUnsortedRoute
   WorkspaceIndexRoute: typeof WorkspaceIndexRoute
@@ -946,6 +966,7 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceSettingsRoute: WorkspaceSettingsRouteWithChildren,
   WorkspaceCRoute: WorkspaceCRoute,
   WorkspaceHistoryRoute: WorkspaceHistoryRoute,
+  WorkspaceMapRoute: WorkspaceMapRoute,
   WorkspaceTrashRoute: WorkspaceTrashRoute,
   WorkspaceUnsortedRoute: WorkspaceUnsortedRoute,
   WorkspaceIndexRoute: WorkspaceIndexRoute,

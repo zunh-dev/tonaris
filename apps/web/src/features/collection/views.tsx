@@ -25,6 +25,7 @@ import {
   FolderPlus,
   Inbox,
   ListPlus,
+  Orbit,
   Pencil,
   Plus,
   Share2,
@@ -511,6 +512,10 @@ function PhoneRootLinks() {
     "flex min-h-12 items-center gap-2.5 rounded-md px-2 text-fg-primary outline-none hover:bg-hover focus-ring-flush";
   return (
     <nav aria-label="More" className="shrink-0 border-t border-subtle px-4 py-2">
+      <Link to="/map" className={row}>
+        <Orbit strokeWidth={1.5} aria-hidden className="size-4 text-fg-secondary" />
+        Collection map
+      </Link>
       <Link to="/unsorted" className={row}>
         <Inbox strokeWidth={1.5} aria-hidden className="size-4 text-fg-secondary" />
         <span className="flex-1">Unsorted</span>

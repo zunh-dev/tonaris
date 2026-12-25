@@ -578,6 +578,10 @@ Typed confirmation is reserved for account deletion (DS-97).
 
 *As built in TON-124* (from the creator's manual testing, 31 October 2026): **the inspector is resizable,** as the sidebar is. Its left edge is a window splitter, "Resize album panel": drag it, or focus it and use ← (wider) and → (narrower), 16 px a step, and Home and End. The width runs from 320 to 560 px, 380 by default, and is kept per device. It applies beside the view and over it alike. The sidebar and the inspector share the splitter component.
 
+**Collection map (FR-04.5, as built in #685).** Open **Collection map** beside Collection in the sidebar or under Mine on a phone. Center the person's avatar in a ring of top-level folders and lists. Draw curved paths to nested folders and lists. Use folder pills, record markers for lists and branch colors that respect the person's choices. Let branches appear from the center, then stay still. Skip animation with reduced motion.
+
+Hover or focus to trace the path and read its name and counts. Activate a folder or list to open it. The avatar opens Collection. Back restores the map view. Drag to pan, scroll or pinch to zoom, or use **Zoom out**, **Zoom in** and **Fit map**. Reveal more names as space allows. **Find on map** locates folders and lists by name, including hidden labels. Page through matches with **Previous results** and **Next results**. Show "No folders or lists found." for an empty search result. Show "Drag to pan · Scroll to zoom" on desktop and "Drag to pan · Pinch to zoom" on phones. When the collection has no folders or lists, show "Use + beside Collection to make your first folder or list." on desktop or "Make a folder or list on a computer to see it here." on phones.
+
 **DS-31 Sidebar contents, top to bottom.** *(FR-01.9, FR-01.12, FR-07.6, FR-07.13, FR-11.6, FR-12.2)*
 
 1. **Account menu:** display name or email, Settings, Admin (creator only; since TON-74), keyboard shortcuts, Sign out.

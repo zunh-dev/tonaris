@@ -571,3 +571,19 @@ test("a list opened from far down a folder opens at its top, and Back returns to
   await expect(page.getByRole("heading", { level: 1, name: "Shelf" })).toBeVisible();
   await expect.poll(offset).toBe(down);
 });
+
+test("a phone opens the collection map and follows a branch by touch", async ({ page }) => {
+  await signIn(page, accounts.phoneMap);
+  await live(page);
+  const { doom } = await seeded(page);
+  await page.getByRole("link", { name: "Collection map" }).tap();
+  const map = page.getByRole("main");
+  await expect(map.getByRole("link", { name: "Metal, folder" })).toBeVisible();
+  await map.getByRole("button", { name: "Zoom in" }).tap();
+  await expect(map.getByRole("button", { name: "Zoom out" })).toBeEnabled();
+  await map.getByRole("button", { name: "Fit map" }).tap();
+  await map.getByRole("searchbox").fill("Doom");
+  await map.getByRole("button", { name: "Metal / Doom" }).tap();
+  await map.getByRole("link", { name: "Metal / Doom, list" }).tap();
+  await expect(page).toHaveURL("/l/" + doom.id);
+});

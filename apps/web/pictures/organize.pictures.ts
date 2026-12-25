@@ -145,3 +145,11 @@ test("custom fields in the album panel", async ({ browser }) => {
   await expect(fields.getByRole("button", { name: /Add field/ })).toBeVisible();
   await shot(page, "fields-album-panel", { of: fields, pad: 16 });
 });
+
+test("the collection map", async ({ browser }) => {
+  const page = await open(browser, "owner");
+  await page.setViewportSize({ width: 1180, height: 670 });
+  await visit(page, "/map");
+  await expect(page.getByRole("link", { name: /^Moods, folder/ })).toBeVisible();
+  await shot(page, "organize-map", { of: page.getByRole("main"), pad: 0 });
+});
