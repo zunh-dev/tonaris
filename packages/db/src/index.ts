@@ -190,3 +190,5 @@ export {
 
 // TON-147: the API's helpers.
 export { findMember } from "./email-recoveries";
+
+export { proposeChanges, reviewProposal } from "./proposals";

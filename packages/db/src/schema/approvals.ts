@@ -4,7 +4,13 @@
 
 import { check, index, integer, jsonb, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 
-import { approvalOperations, approvalStatuses, type ApprovalScope } from "@tonaris/domain";
+import {
+  approvalOperations,
+  approvalStatuses,
+  type ProposalChanges,
+  type Proposal,
+  type ApprovalScope,
+} from "@tonaris/domain";
 
 import { users } from "./auth";
 import { instant, oneOf, table, timestamps } from "./columns";
@@ -62,4 +68,19 @@ export const mcpOperations = table(
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.grantId, t.key] }), index().on(t.createdAt)],
+);
+
+export const proposals = table(
+  "proposals",
+  {
+    id: uuid().primaryKey(),
+    grantId: uuid()
+      .notNull()
+      .references(() => oauthConsents.id, { onDelete: "cascade" }),
+    changes: jsonb().$type<ProposalChanges>().notNull(),
+    view: jsonb().$type<Proposal>().notNull(),
+    expiresAt: instant().notNull(),
+    ...timestamps,
+  },
+  (t) => [index().on(t.grantId), index().on(t.expiresAt)],
 );

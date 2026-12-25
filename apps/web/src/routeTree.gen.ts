@@ -29,6 +29,7 @@ import { Route as HelpSearchRouteImport } from './routes/help.search'
 import { Route as JoinTokenRouteImport } from './routes/join.$token'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
+import { Route as ProposalsIdRouteImport } from './routes/proposals.$id'
 import { Route as RecoverTokenRouteImport } from './routes/recover.$token'
 import { Route as STokenRouteImport } from './routes/s.$token'
 import { Route as SignInIndexRouteImport } from './routes/sign-in.index'
@@ -147,6 +148,11 @@ const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
 const OauthConsentRoute = OauthConsentRouteImport.update({
   id: '/oauth/consent',
   path: '/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProposalsIdRoute = ProposalsIdRouteImport.update({
+  id: '/proposals/$id',
+  path: '/proposals/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RecoverTokenRoute = RecoverTokenRouteImport.update({
@@ -288,6 +294,7 @@ export interface FileRoutesByFullPath {
   '/join/$token': typeof JoinTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
+  '/proposals/$id': typeof ProposalsIdRoute
   '/recover/$token': typeof RecoverTokenRoute
   '/s/$token': typeof STokenRoute
   '/sign-in/verify': typeof SignInVerifyRoute
@@ -328,6 +335,7 @@ export interface FileRoutesByTo {
   '/join/$token': typeof JoinTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
+  '/proposals/$id': typeof ProposalsIdRoute
   '/recover/$token': typeof RecoverTokenRoute
   '/s/$token': typeof STokenRoute
   '/sign-in/verify': typeof SignInVerifyRoute
@@ -372,6 +380,7 @@ export interface FileRoutesById {
   '/join/$token': typeof JoinTokenRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/consent': typeof OauthConsentRoute
+  '/proposals/$id': typeof ProposalsIdRoute
   '/recover/$token': typeof RecoverTokenRoute
   '/s/$token': typeof STokenRoute
   '/sign-in/verify': typeof SignInVerifyRoute
@@ -416,6 +425,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/oauth/authorize'
     | '/oauth/consent'
+    | '/proposals/$id'
     | '/recover/$token'
     | '/s/$token'
     | '/sign-in/verify'
@@ -456,6 +466,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/oauth/authorize'
     | '/oauth/consent'
+    | '/proposals/$id'
     | '/recover/$token'
     | '/s/$token'
     | '/sign-in/verify'
@@ -499,6 +510,7 @@ export interface FileRouteTypes {
     | '/join/$token'
     | '/oauth/authorize'
     | '/oauth/consent'
+    | '/proposals/$id'
     | '/recover/$token'
     | '/s/$token'
     | '/sign-in/verify'
@@ -539,6 +551,7 @@ export interface RootRouteChildren {
   JoinTokenRoute: typeof JoinTokenRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthConsentRoute: typeof OauthConsentRoute
+  ProposalsIdRoute: typeof ProposalsIdRoute
   RecoverTokenRoute: typeof RecoverTokenRoute
   STokenRoute: typeof STokenRoute
   HelpIndexRoute: typeof HelpIndexRoute
@@ -684,6 +697,13 @@ declare module '@tanstack/react-router' {
       path: '/oauth/consent'
       fullPath: '/oauth/consent'
       preLoaderRoute: typeof OauthConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/proposals/$id': {
+      id: '/proposals/$id'
+      path: '/proposals/$id'
+      fullPath: '/proposals/$id'
+      preLoaderRoute: typeof ProposalsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/recover/$token': {
@@ -950,6 +970,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinTokenRoute: JoinTokenRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthConsentRoute: OauthConsentRoute,
+  ProposalsIdRoute: ProposalsIdRoute,
   RecoverTokenRoute: RecoverTokenRoute,
   STokenRoute: STokenRoute,
   HelpIndexRoute: HelpIndexRoute,

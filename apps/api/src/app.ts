@@ -40,6 +40,7 @@ import { meRoutes } from "./routes/v1/me";
 import { memberAdminRoutes } from "./routes/v1/members";
 import { operationsRoutes } from "./routes/v1/operations";
 import { passkeyRoutes } from "./routes/v1/passkeys";
+import { proposalRoutes } from "./routes/v1/proposals";
 import { searchRoutes } from "./routes/v1/search";
 import { sharedRoutes } from "./routes/v1/shared";
 import { sharingRoutes } from "./routes/v1/sharing";
@@ -108,6 +109,7 @@ function v1(
     .use(connectionRoutes(session, { db }))
     .use(passkeyRoutes(session, { db }))
     .use(approvalRoutes(session, { db }))
+    .use(proposalRoutes(session, { db, mutations }))
     .use(fieldRoutes(session, { db }))
     .use(searchRoutes(session, { db }))
     .use(coverRoutes(session, { covers, artwork }))

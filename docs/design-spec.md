@@ -1872,6 +1872,8 @@ The tech spec defines the timing that separates *reconnecting* from *offline*.
 
 *(FR-10.1, FR-10.3)*
 
+**DS-87a Review proposed changes** (`/proposals/:id`, FR-10.10). On desktop and mobile, show the connected app, expiry and a numbered list of edits. Show actual values as text, prerequisite numbers and one checkbox per edit. Start with none selected. Explain that people with access can see changes. Disable Apply selected until all prerequisites are checked. Discard ends review. Keep results beside each edit, including skipped items, and show a clear message if the link expires or access ends.
+
 **DS-87 Approval page** (`/approvals/:id`). The signed-in owner only; a different account sees "This request belongs to another account". *(FR-10.6, FR-02.9, FR-07.14, X-07)*
 
 - **Header:** "Approve request from {connection name}".

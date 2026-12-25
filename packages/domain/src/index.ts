@@ -659,3 +659,5 @@ export {
   moveStaysInShare,
   shareTopSentence,
 } from "./command-kit";
+
+export * from "./proposals";

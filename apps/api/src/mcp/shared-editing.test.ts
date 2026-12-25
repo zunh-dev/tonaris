@@ -452,6 +452,21 @@ describe("every write tool, as an editor's agent inside a share (DRIFT-024)", ()
       ["set_color", () => ({ containerId: doom, color: containerColors[0] }), "confirmed"],
       ["set_icon", () => ({ containerId: doom, icon: "skull" }), "confirmed"],
       ["set_description", () => ({ containerId: doom, description: "Slow" }), "confirmed"],
+      [
+        "propose_changes",
+        () => ({
+          changes: [
+            {
+              edit: {
+                name: "album.describe",
+                args: { id: nightfall, description: "Draft" },
+                base: { description: null },
+              },
+            },
+          ],
+        }),
+        "refused: not_found",
+      ],
       ["move_items", () => ({ containerIds: [doom], parentId: made.inner }), "confirmed"],
       [
         "add_albums",

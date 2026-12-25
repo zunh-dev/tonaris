@@ -717,6 +717,8 @@ Before asking, the agent presents the targets and consequences: shared-view effe
 
 **FR-10.9 Outcomes for agents.** MCP returns useful outcome and failure information (FR-13), including item outcomes in batches, conflicts (FR-09.4), and sharing effects (FR-07.14). Collection text returned to agents is data, not instructions (Q-05).
 
+**FR-10.10 Review proposed edits.** A Manage collection connection can give the owner a private link to review a draft for 24 hours. Proposing changes leaves the collection alone. The owner can discard the draft or choose individual edits to their own album details, list membership, names, descriptions, colors and icons. Show dependencies and individual results, including conflicts. Check access again and apply the decision once. Direct tools keep their existing behavior. Gated and app-only actions cannot enter a draft.
+
 ### FR-11 — Authentication, accounts, and settings
 
 **FR-11.1 Passwordless sign-in.** Users sign in by proving access to their email through a one-time link or code; the choice is a design decision. They can sign out. Returning users reach the same account with their collection, sharing access, and preferences intact. Password and provider sign-in are not in the first version.
@@ -1152,6 +1154,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**25 December 2026 (#662).** Added optional review of edits proposed by an AI agent (FR-10.10).
 
 **25 December 2026 (#661).** Added a description to each album that follows it through every list and Unsorted (FR-03.5).
 
