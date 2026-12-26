@@ -19,29 +19,42 @@ const fade: KeyframeAnimationOptions = {
   easing: "cubic-bezier(0.2, 0, 0, 1)",
 };
 
+/** Let artwork join the page fade. Clear the marker before a quick switch can reuse the same element. */
+function fadeIn(child: Element) {
+  child.setAttribute("data-page-fading", "");
+  const animation = child.animate({ opacity: [0, 1] }, fade);
+  const clear = () => child.removeAttribute("data-page-fading");
+  animation.onfinish = clear;
+  return () => {
+    animation.onfinish = null;
+    animation.cancel();
+    clear();
+  };
+}
+
 /** Fades `main`'s page in on each switch. */
 export function usePageFade(main: RefObject<HTMLElement | null>): void {
   const router = useRouter();
   useEffect(() => {
     let traversal = false;
-    let running: Animation[] = [];
+    let running: (() => void)[] = [];
     const stopHistory = router.history.subscribe(({ action }) => {
       traversal = action.type === "BACK" || action.type === "FORWARD" || action.type === "GO";
     });
     const stopRendered = router.subscribe("onRendered", ({ pathChanged }) => {
       if (!pathChanged) return;
-      for (const each of running) each.cancel();
+      for (const cancel of running) cancel();
       running = [];
       const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       if (traversal || reduced || !main.current) return;
       running = [...main.current.children]
         .filter((child) => !child.matches("[data-page-chrome]"))
-        .map((child) => child.animate({ opacity: [0, 1] }, fade));
+        .map(fadeIn);
     });
     return () => {
       stopHistory();
       stopRendered();
-      for (const each of running) each.cancel();
+      for (const cancel of running) cancel();
     };
   }, [router, main]);
 }

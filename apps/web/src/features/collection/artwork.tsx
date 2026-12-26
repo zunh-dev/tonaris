@@ -1,8 +1,7 @@
-// Album artwork (DS-23): a fixed square that never shifts the layout. The fallback tile (artwork-tile.ts) shows the
-// title's first letter on its hue whenever there is no artwork, while it loads, and if it fails, never as an error.
-// An image fades in over it in 150 ms once loaded (DS-17); one the browser already has, such as a card's shown again
-// in the inspector, shows at once (TON-159). The image comes from the API's image proxy, never from
-// the artwork's own host (TS-103): the album carries the server's signature of its URL. Decorative in rows and
+// Album artwork (DS-23): a fixed square that never shifts the layout. Missing or failed artwork shows a letter tile.
+// During a page fade, wait to show the tile so a quick load doesn't flash the letter. A later image fades in over
+// the tile in 150 ms (DS-17). A cached image shows at once (TON-159). Images come from the API's image proxy,
+// never from the artwork's own host (TS-103). The album carries the server's signature of its URL. Decorative in rows and
 // cards, where the title is beside it; "Cover of {title}" in the inspector. A faint light edge inside every cover
 // keeps a dark one's outline on the dark theme, and covers in cards and the inspector cast a soft shadow (TON-167).
 
@@ -68,6 +67,7 @@ export function Artwork({
   );
   const shown = loaded?.src === src;
   const atOnce = shown && loaded?.fade === false;
+  const hasImage = !!src && src !== failed;
   return (
     <span
       ref={paint}
@@ -75,6 +75,7 @@ export function Artwork({
       data-slot="artwork"
       className={cn(
         "relative block aspect-square shrink-0 overflow-hidden rounded-sm bg-raised text-fg-secondary",
+        hasImage && !shown && "in-data-page-fading:opacity-0",
         raised && "shadow-artwork",
         className,
       )}
@@ -88,7 +89,7 @@ export function Artwork({
       >
         {letter}
       </span>
-      {src && src !== failed && (
+      {hasImage && (
         <img
           ref={loadedAlready}
           src={src}
@@ -101,7 +102,7 @@ export function Artwork({
           onError={() => setFailed(src)}
           className={cn(
             "absolute inset-0 size-full object-cover",
-            !atOnce && "transition-opacity duration-150 ease-enter",
+            !atOnce && "transition-opacity duration-150 ease-enter in-data-page-fading:duration-0",
             shown ? "opacity-100" : "opacity-0",
           )}
         />

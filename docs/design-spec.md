@@ -321,6 +321,7 @@ On hover or focus a trailing "Open" button appears; it opens the service chooser
 
 **DS-23 Artwork.**
 - A fixed-aspect box with lazy loading, `decoding="async"`, a `sizes`/`srcset` where the source allows it, and a 150ms fade-in.
+- Covers that load during the 120 ms page fade (DS-17) fade in with the page. If a cover is still loading when the fade ends, show its letter tile until the image fades in over it.
 - **Fallback tile:** a neutral surface with the first letter of the title and a hue derived from a hash of the title, desaturated to stay calm. The same tile is used when artwork is missing, still loading, or fails to load. A failed load is never shown as an error. *(FR-03.4)*
 - **Alt text:** decorative (`alt=""`) in rows and cards, where the title is adjacent; "Cover of {title}" in the inspector and on guest album sheets.
 

@@ -5,6 +5,8 @@
 // browser-test API's image host and covers are stubs (`fixtureImageFetch`, `fixtureCovers`). Each test signs in
 // with its own account.
 
+import { artworkPath } from "@tonaris/domain";
+
 import { accounts, apiUrl } from "./support/accounts";
 import { signIn } from "./support/sign-in";
 import { expect, test, type Page } from "./support/test";
@@ -155,6 +157,74 @@ test("artwork a row has shown shows in the inspector at once, without fading in"
   await row.getByRole("gridcell").first().click();
   const cover = inspector(page).getByRole("img", { name: "Cover of Bleach" }).locator("img");
   expect(await image(cover)).toEqual({ loaded: true, opacity: "1", fade: "0s" });
+});
+
+test("a new list's covers fade with the grid only once", async ({ page }) => {
+  await signIn(page, accounts.artworkSwitch);
+  await live(page);
+  await page.evaluate(async () => {
+    await window.tonarisSync?.defaults
+      .update("defaults", (draft) => {
+        draft.layout = "grid";
+      })
+      .when("settled");
+  });
+  const first = await created(page, "Doom");
+  await added(page, [album("Nightfall")], first.id);
+  await page.goto(`/l/${first.id}`);
+  await live(page);
+
+  // Create the destination here so the collection's cover fans haven't loaded its artwork.
+  const next = await created(page, "Grunge");
+  const slow = "https://images.example/nevermind.png";
+  await added(
+    page,
+    [
+      album("Bleach", { artworkUrl: "https://images.example/bleach.png" }),
+      album("Nevermind", { artworkUrl: slow }),
+      album("In Utero"),
+    ],
+    next.id,
+  );
+  // Hold the page fade still. One cover arrives during it and one after it.
+  const held = Promise.withResolvers<void>();
+  await page.route(`${apiUrl}${artworkPath(slow, "*")}`, async (route) => {
+    await held.promise;
+    await route.continue();
+  });
+  await page.evaluate(() => {
+    // oxlint-disable-next-line typescript/unbound-method
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      const animation = animate.call(this, keyframes, options);
+      if (animation.id === "page-fade") {
+        animation.pause();
+        animation.currentTime = 40;
+      }
+      return animation;
+    };
+  });
+  await page.getByRole("treeitem", { name: /^Grunge\b/ }).click();
+  const tile = (title: string) =>
+    page.getByRole("gridcell", { name: new RegExp(`^${title}`) }).locator('[data-slot="artwork"]');
+  const cover = tile("Bleach").locator("img");
+  await expect(cover).toHaveCSS("opacity", "1");
+  await expect(cover).toHaveCSS("transition-duration", "0s");
+  await expect(tile("Bleach")).toHaveCSS("opacity", "1");
+  await expect(tile("Nevermind")).toHaveCSS("opacity", "0");
+  await expect(tile("In Utero")).toHaveCSS("opacity", "1");
+
+  // Once the page has appeared, a slow cover shows its tile and fades in as usual.
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      if (animation.id === "page-fade") animation.finish();
+    }
+  });
+  await expect(tile("Nevermind")).toHaveCSS("opacity", "1");
+  held.resolve();
+  const late = tile("Nevermind").locator("img");
+  await expect(late).toHaveCSS("opacity", "1");
+  await expect(late).toHaveCSS("transition-duration", "0.15s");
 });
 
 test("the inspector edits the artwork URL, refusing one that isn't https", async ({ page }) => {

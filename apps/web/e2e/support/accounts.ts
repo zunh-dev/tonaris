@@ -149,6 +149,7 @@ export const accounts = {
   artworkShown: at("artwork-shown"),
   headerCover: at("header-cover"),
   artworkAtOnce: at("artwork-at-once"),
+  artworkSwitch: at("artwork-switch"),
   artworkEdited: at("artwork-edited"),
   artworkFound: at("artwork-found"),
   artworkFoundForm: at("artwork-found-form"),
