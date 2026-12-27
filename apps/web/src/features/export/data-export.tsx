@@ -12,7 +12,7 @@ import { Button } from "@tonaris/ui/components/button";
 import { save, startExport, useExportState } from "./export-state";
 
 const included = [
-  "Every album, including Unsorted and Trash",
+  "Every album, including Unsorted and Trash, with its description",
   "Your folders and lists, with their descriptions",
   "Custom fields and their values",
   "Your arrangements and view choices",

@@ -14,7 +14,7 @@ The limits are high, and most collections never reach one. They keep Tonaris qui
 | ------------------------------------------------------------ | ------------------------------ |
 | Albums, Trash included                                       | <Limit of="albums" />          |
 | Folders and lists together, Trash included                   | <Limit of="containers" />      |
-| Levels of folders inside folders                             | 32                             |
+| Levels of folders inside folders                             | <Limit of="depth" />           |
 | Places in lists: each time an album is in a list counts once | <Limit of="memberships" />     |
 | Custom fields                                                | <Limit of="fields" />          |
 | Options in one choice field                                  | <Limit of="fieldOptions" />    |
@@ -25,13 +25,13 @@ An invitation you accept always fits in **Shared with me**, even past its limit.
 
 ## Text
 
-| What                                 | Characters, at most              |
-| ------------------------------------ | -------------------------------- |
-| An album's title, or its artist      | 1,000                            |
-| A folder, list, field or option name | <Limit of="nameLength" />        |
-| A folder's or list's description     | <Limit of="descriptionLength" /> |
-| A text field's value on an album     | <Limit of="textValueLength" />   |
-| Your About text                      | <Limit of="aboutLength" />       |
+| What                                       | Characters, at most              |
+| ------------------------------------------ | -------------------------------- |
+| An album's title, or its artist            | <Limit of="albumTextLength" />   |
+| A folder, list, field or option name       | <Limit of="nameLength" />        |
+| An album's, folder's or list's description | <Limit of="descriptionLength" /> |
+| A text field's value on an album           | <Limit of="textValueLength" />   |
+| Your About text                            | <Limit of="aboutLength" />       |
 
 ## How much at a time
 
@@ -41,7 +41,7 @@ An invitation you accept always fits in **Shared with me**, even past its limit.
 | Downloads of your data in one hour                          | <Limit of="exportsPerHour" />  |
 | Links pasted at once, or items in one request from an agent | <Limit of="batch" />           |
 
-Trash keeps what you delete for 30 days.
+Trash keeps what you delete for <Limit of="trashDays" /> days.
 
 ## At a limit
 
@@ -54,7 +54,7 @@ What people add to a folder or list they can edit for you counts toward your lim
 
 ## Trash counts
 
-Albums, folders and lists in Trash count until they're deleted for good, by you or after 30 days. To make room now, [delete them from Trash](/help/trash/get-it-back) on a computer. Taking an album out of a list frees nothing: the album is still in your collection.
+Albums, folders and lists in Trash count until they're deleted for good, by you or after <Limit of="trashDays" /> days. To make room now, [delete them from Trash](/help/trash/get-it-back) on a computer. Taking an album out of a list frees nothing: the album is still in your collection.
 
 ## See your usage
 
