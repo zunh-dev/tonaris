@@ -129,7 +129,7 @@ export async function logChanges(
         .where(and(eq(containers.ownerId, accountId), inArray(containers.id, removed)))
     : [];
   const deleted = new Map(former.map((node) => [node.id, node]));
-  const rows = changes.map((change, i) => ({
+  const rows = changes.map((change) => ({
     accountId,
     seq: change.seq,
     entity: change.entity,
@@ -140,7 +140,7 @@ export async function logChanges(
     batchId: batchId ?? null,
     history: historyRecord(
       change,
-      i === 0 ? mutation : undefined,
+      mutation,
       change.entity === "container" ? deleted.get(change.id) : undefined,
     ),
   }));
@@ -168,20 +168,24 @@ export async function writesOf(tx: Executor, accountId: string): Promise<number>
 }
 
 /** How the `mutations` table names who sent a mutation (TS-11). */
-function principalLabel(principal: Principal): string {
+export function principalLabel(principal: Principal): string {
   if (principal.kind === "mcp") return `mcp:${principal.grantId}`;
   if (principal.kind === "guest") return `guest:${principal.linkId}`;
   return `user:${principal.client}`;
 }
 
-/** A mutation's row: whose it is, its outcome once it has one, and when it was received or last claimed. */
-type StoredMutation = { accountId: string; result: unknown; receivedAt: Date };
+/** A mutation's row: whose it is, its name, its outcome once it has one, and when it was received or last claimed. */
+export type StoredMutation = { accountId: string; name: string; result: unknown; receivedAt: Date };
 
 /** The row stored under the mutation ID `id`, if any (TS-22). */
-async function storedMutation(tx: Transaction, id: string): Promise<StoredMutation | undefined> {
+export async function storedMutation(
+  tx: Transaction,
+  id: string,
+): Promise<StoredMutation | undefined> {
   const [stored] = await tx
     .select({
       accountId: mutations.accountId,
+      name: mutations.name,
       result: mutations.result,
       receivedAt: mutations.receivedAt,
     })
@@ -400,11 +404,11 @@ export async function executeMutation(
 }
 
 /** Stores `outcome` under the mutation's ID, completing its claim if it has one. */
-async function recordOutcome(
+export async function recordOutcome(
   tx: Transaction,
   accountId: string,
   principal: Principal,
-  mutation: Mutation,
+  mutation: Pick<Mutation, "mutationId"> & { name: string },
   outcome: Outcome,
   receivedAt: Date,
 ): Promise<void> {

@@ -193,6 +193,9 @@ describe("a list that doesn't fit is refused whole, naming the problem (FR-02.13
     expect(reason(withAlbums([{ ...first, release_date: "1999/06/29" }]))).toBe(
       "Album 1 ('Slipknot')'s release_date \"1999/06/29\" isn't a date like 2001, 2001-08 or 2001-08-28.",
     );
+    expect(reason(withAlbums([{ ...first, release_date: "2021-02-31" }]))).toContain(
+      "isn't a date",
+    );
     expect(reason(withAlbums([{ ...first, release_date: "0000" }]))).toContain("isn't a date");
     expect(reason(withAlbums([{ ...first, title: "x".repeat(1001) }]))).toContain(
       "at most 1,000 characters",
@@ -201,10 +204,10 @@ describe("a list that doesn't fit is refused whole, naming the problem (FR-02.13
 
   test("links that aren't albums' full links on the services, or the provider's, or repeat", () => {
     expect(reason(withAlbums([{ ...first, url: "https://spotify.link/abcdef" }]))).toBe(
-      "Album 1 ('Slipknot')'s url is a short link. Give the album's full link.",
+      "Album 1 ('Slipknot'): Import takes an album's full link, not a short link.",
     );
     expect(reason(withAlbums([{ ...first, url: "https://tidal.com/track/1705458" }]))).toBe(
-      "Album 1 ('Slipknot')'s url isn't an album link.",
+      "Album 1 ('Slipknot'): Import takes album links, not track or playlist links.",
     );
     expect(reason(withAlbums([{ ...first, url: "https://example.com/slipknot" }]))).toBe(
       "Album 1 ('Slipknot')'s url isn't a Spotify, Apple Music, Qobuz, Tidal or YouTube Music album link.",

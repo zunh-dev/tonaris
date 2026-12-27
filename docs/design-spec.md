@@ -573,7 +573,7 @@ Typed confirmation is reserved for account deletion (DS-97).
 
 *(FR-01.3, FR-12.2)*
 
-*As built in TON-107* (decided with the creator, 30 October 2026): **the header's name is the breadcrumbs' size.** It is 13 px (`text.base`) in medium weight and `fg.primary`, after the `fg.secondary` crumbs, as in Linear: "Collection › Metal › Thrash › **Metallica**". Before, it was 20 px `text.page`. This holds in every desktop header: folders, lists, Unsorted, Trash, Shared with me, Settings and Admin. The phone's top bar keeps `text.title` (DS-110).
+*As built in TON-107* (decided with the creator, 30 October 2026): **the header's name is the breadcrumbs' size.** It is 13 px (`text.base`) in medium weight and `fg.primary`, after the `fg.secondary` crumbs, as in Linear: "Collection › Metal › Thrash › **Metallica**". This holds in desktop headers without a Panorama banner (Trash, Shared with me, Settings, History and Admin); since #630, desktop folders, lists and Unsorted pair the top breadcrumb bar with a larger Panorama display heading. The phone's top bar keeps `text.title` (DS-110).
 
 *As built in TON-209* (DRIFT-025): **a tight header shortens every crumb, and drops none.** Each crumb keeps at least its first letter and an ellipsis, with its `›` after it: "Co… › Best of … › **Мумий Тролль, В…**". Before, a crumb could shrink to nothing and leave its `›` alone, as with a 200-character folder name beside an open album panel in Edit mode.
 
@@ -649,6 +649,8 @@ While a large owned collection opens (#655), show up to 32 read-only links from 
 | `/c` | Collection root |
 | `/f/:folderId`, `/l/:listId` | Folder or list. Owners and signed-in viewers with access use the same paths; access is checked server-side. |
 | `/unsorted`, `/trash` | Unsorted, Trash (Trash is desktop only) |
+| `/map` | Collection map (FR-04.5, #685) |
+| `/history` | Private collection history and undo (FR-09.6, #664) |
 | `/a/:albumId` | Album deep link. Opens the inspector over the last view, or a standalone page when entered directly. |
 | `/shared` | Shared with me index |
 | `/people`, `/people/:personId` | People and a person's page (DS-121, TON-295) |
@@ -657,9 +659,13 @@ While a large owned collection opens (#655), show up to 32 read-only links from 
 | `/settings/{profile,account,preferences,fields,connections,data}` | Settings |
 | `/admin/admissions` | Creator admin |
 | `/approvals/:id` | MCP approval |
+| `/proposals/:id` | Staged AI edit proposal review (#662) |
 | `/oauth/consent` | MCP connection consent |
 | `/sign-in`, `/sign-in/verify` | Sign-in; the email link lands on `/sign-in/verify` with the code (TS-70) |
 | `/join/:admissionToken` | Admission landing |
+| `/recover/:token` | Email recovery landing (TON-78) |
+| `/account-deleted` | Account deletion completion page (TON-79) |
+| `/terms`, `/privacy` | Terms of use and privacy notice (SSR, TON-131) |
 | `/help/recovery` | Lost-email help |
 | `/help`, `/help/:section/:page` | Help's home and pages (DS-122, TON-307); `?hl=` marks the words searched for |
 | `/help/search?q=` | Help's search results (DS-122, TON-314) |
@@ -693,7 +699,7 @@ Presentation choices are not in the URL; they are personal synced preferences (F
 
 *As built in #634:* the desktop title scales with the window. Opening or closing the panel keeps the header height and the first album row steady. The header actions share one opaque background over the artwork. In a narrow pane the actions keep their icons and hide their captions. When space runs out, the path and actions scroll horizontally. Mode and Display stay in view. The year range yields to the album count.
 
-- Lists and Unsorted offer **Rows** (default) and **Grid**. Folders and the root always use rows.
+- Lists and Unsorted offer **Rows**, **Grid** and **Gatefold** (#630). Folders and the root offer **Grid** (cards, default since TON-174) and **Rows**.
 - The layout choice is saved with the view's other personal presentation choices.
 - Both layouts ship in v1 and are built together from the start (decided 17 October 2026).
 
@@ -1074,11 +1080,11 @@ There's no description excerpt or Created column on cards; Rows keeps them.
 - **While it saves,** each album has a placeholder row in the destination, as a capture does: a skeleton tile, "{title} · {artist}", and "Adding…". A failed one keeps its reason with Retry and Dismiss; there's nothing to enter manually. Several show the capture panel and report, counting albums; one on its own gets a capture's outcome toasts.
 
 **DS-49 View options and rearranging.**
-- **View button** in the header, or `V`, opens a popover:
+- **Display button** in the desktop header (**View options** on phones), or `V`, opens a popover:
   - Sort: lists offer Year / Name / Manual; folders offer Name / Created / Manual.
   - Direction toggle, disabled for Manual.
   - Grouping: None / Release type (lists and Unsorted only).
-  - Layout: Rows / Grid.
+  - Layout: Rows / Grid / Gatefold for lists and Unsorted (#630); Rows / Grid for folders and the root (TON-174).
   - Footer: "Use account defaults" and "Save as my default". Defaults live in Settings → Preferences.
 - **Rearranging** happens only with Manual sort, on desktop (FR-05.2, section 2.2).
   - **Pointer:** drag handles in editing mode.

@@ -46,7 +46,7 @@ test("an owner selects just one change and can look back a day", async ({ page }
   await page.getByRole("button", { name: "Retry undo" }).click();
   await expect(page.getByText(/Green · Undone/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Red sleeve/ })).not.toBeChecked();
-  const current = await page.request.get(apiUrl + "/v1/sync/details/bootstrap");
+  const current = await page.request.get(apiUrl + "/v1/sync/bootstrap");
   const { albums } = bootstrapSchema.parse(await current.json());
   expect(albums.find((r) => r.title === "Green")?.description).toBeNull();
   expect(albums.find((r) => r.title === "Red")?.description).toBe("Red sleeve");

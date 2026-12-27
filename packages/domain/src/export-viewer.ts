@@ -2,7 +2,7 @@
 // or network access. The two hashes cover the static script and styles only.
 import type { TonarisExport } from "./export";
 
-const styles = String.raw`:root{color-scheme:dark;--bg-app:oklch(0.174 0.003 285);--bg-panel:oklch(0.242 0.004 285);--border-subtle:oklch(0.309 0.004 285);--fg-primary:oklch(0.963 0.004 85);--fg-secondary:oklch(0.824 0.006 285);--accent-fill:oklch(0.925 0.03 85)}
+const styles = String.raw`:root{color-scheme:dark;--bg-app:oklch(0.174 0.003 285);--bg-panel:oklch(0.207 0.003 285);--border-subtle:oklch(0.309 0.004 285);--fg-primary:oklch(0.963 0.004 85);--fg-secondary:oklch(0.824 0.006 285);--accent-fill:oklch(0.925 0.006 85)}
 *{box-sizing:border-box}
 body{margin:auto;max-width:62rem;background:var(--bg-app);color:var(--fg-primary);font:1rem/1.5 system-ui,sans-serif;padding:clamp(1rem,4vw,3rem);overflow-wrap:anywhere}
 header,nav,footer{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
@@ -90,10 +90,21 @@ function button(name, id) {
   action.addEventListener("click", () => go(id));
   return action;
 }
+function yearOf(album) {
+  if (album.recordingYearStart != null) {
+    return album.recordingYearEnd != null && album.recordingYearEnd !== album.recordingYearStart
+      ? "rec. " + album.recordingYearStart + "–" + album.recordingYearEnd
+      : "rec. " + album.recordingYearStart;
+  }
+  return album.originalYear;
+}
+function fold(s) {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
 function details(album) {
   const box = node("details");
   const title = node("summary");
-  title.append(node("strong", album.title),node("span", album.artistCredit),node("small", album.originalYear));
+  title.append(node("strong", album.title),node("span", album.artistCredit),node("small", yearOf(album)));
   box.append(title);
   box.addEventListener("toggle", () => {
     if (!box.open || box.childElementCount > 1) return;
@@ -119,8 +130,8 @@ function draw() {
   const group = groups.get(current);
   const scope = group?.status ?? (current === "trash" ? "trashed" : "active");
   const folder = group?.kind === "folder";
-  const terms = query.value.toLowerCase().trim().split(/\s+/);
-  const matches = s => terms.every(word => s.toLowerCase().includes(word));
+  const terms = fold(query.value).trim().split(/\s+/).filter(Boolean);
+  const matches = s => terms.every(word => fold(s).includes(word));
   byId("heading").textContent = group ? path(group) : names[current];
   byId("description").textContent = [group?.description, dates(group?.trashUnitId)].filter(Boolean).join("\n");
   navigation.replaceChildren();
@@ -161,7 +172,7 @@ function draw() {
       if (matches(c.name)) folders.push(c);
     }
   }
-  const found = source.filter(a => matches(text(a.artistCredit) + " " + text(a.title) + " " + text(a.originalYear)));
+  const found = source.filter(a => matches([a.artistCredit, a.title, a.originalYear, a.recordingYearStart, a.recordingYearEnd].filter(v => v != null).join(" ")));
   const total = folders.length + found.length;
   const end = Math.min(offset + size, total);
   byId("count").textContent = total ? (offset + 1) + "–" + end + " of " + total : "No matches";
@@ -183,7 +194,7 @@ query.addEventListener("input", () => {offset = 0; draw();});
 draw();`;
 
 const policy =
-  "default-src 'none'; script-src 'sha256-ffhU7LwEMImI/ixvYFe3JbQbiMkfSd8wrgAGcNs4UF4='; style-src 'sha256-FQhAlWBcGKDXhzGxpJhfqtDfXFfegj7y5BGod7yZpbU='; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; script-src 'sha256-pievzEwWHU3uxylioPLq1VictomWvmUgg+EgoUJVYd8='; style-src 'sha256-irh8QZ8pCPRioSG0iftV0bU1vrc7VYaWO6JvE8mmiqM='; base-uri 'none'; form-action 'none'";
 
 export function renderViewer(data: TonarisExport): string {
   // A literal less-than could end the inert JSON block in the HTML tokenizer.

@@ -457,6 +457,8 @@ describe("deleting and restoring albums (FR-14.1 to FR-14.3)", () => {
           title: "Dopesmoker (again)",
           artistCredit: "Sleep",
           originalYear: 1999,
+          recordingYearStart: null,
+          recordingYearEnd: null,
         },
       ],
     });

@@ -11,11 +11,12 @@ import {
 
 import type { SessionGuard } from "../../auth/plugin";
 import { ProblemError } from "../../problem";
+import type { RequestLimiter } from "../../request-limits";
 import type { Mutations } from "../../sync/runner";
 
 export function proposalRoutes(
   session: SessionGuard,
-  { db, mutations }: { db: Database; mutations: Mutations },
+  { db, mutations, limiter }: { db: Database; mutations: Mutations; limiter: RequestLimiter },
 ) {
   const path = z.object({ id: z.uuid() });
   const response = {
@@ -25,7 +26,10 @@ export function proposalRoutes(
     422: problemSchema,
   };
   async function review(userId: string, id: string, decision?: ProposalDecision) {
-    const { view, executed } = await reviewProposal(db, userId, id, decision);
+    const { view, executed } = await reviewProposal(db, userId, id, decision, {
+      execute: (tx, principal, mutation, batchId) =>
+        mutations.runInTx(tx, principal, mutation, batchId),
+    });
     if (!view)
       throw new ProblemError(404, "not_found", "This proposal has expired or is unavailable.");
     if (view === "invalid")
@@ -55,13 +59,16 @@ export function proposalRoutes(
         signedIn: true,
         params: path,
         body: proposalDecisionSchema,
-        response,
+        response: { ...response, 429: problemSchema },
         detail: {
           summary: "Apply selected edits or discard a proposal",
           operationId: "decideProposal",
           tags: ["approvals"],
         },
       },
-      ({ params, account, body }) => review(account.id, params.id, body),
+      ({ params, account, body }) => {
+        limiter.mutation(account.id);
+        return review(account.id, params.id, body);
+      },
     );
 }

@@ -23,16 +23,16 @@ import {
 } from "@tonaris/domain";
 
 import { readSnapshot, type Database, type Transaction } from "./client";
+import { albums, changeLog, containers, memberships } from "./schema";
 import {
-  albums,
-  changeLog,
-  containers,
-  memberships,
-  mutations,
-  shareGrants,
-  shareLinks,
-} from "./schema";
-import { executeMutation, headSeq, lockAccount, type ExecutedMutation } from "./sync";
+  executeMutation,
+  headSeq,
+  lockAccount,
+  recordOutcome,
+  storedMutation,
+  type ExecutedMutation,
+} from "./sync";
+import { ownerTargetAlbums, ownerTargetContainersWithSharing } from "./targets";
 
 const nodeColumns = {
   id: containers.id,
@@ -77,29 +77,13 @@ function entries(
 
 async function targets(tx: Transaction, owner: string, rows: HistoryEntry[]) {
   const ids = rows.map(historyIds);
-  const records = await tx
-    .select({ id: albums.id, artist: albums.artistCredit, title: albums.title })
-    .from(albums)
-    .where(
-      and(
-        eq(albums.ownerId, owner),
-        isNull(albums.trashedAt),
-        inArray(
-          albums.id,
-          ids.flatMap((t) => t.albumId ?? []),
-        ),
-      ),
-    );
+  const records = await ownerTargetAlbums(
+    tx,
+    owner,
+    ids.flatMap((t) => t.albumId ?? []),
+  );
   const groups = ids.some((t) => t.containerId)
-    ? await tx
-        .select({
-          ...nodeColumns,
-          shared: sql<boolean>`exists(select 1 from ${shareLinks} l
-    where l.container_id=${containers}.id and l.revoked_at is null)
-    or exists(select 1 from ${shareGrants} g where g.container_id=${containers}.id and g.status in ('accepted','pending'))`,
-        })
-        .from(containers)
-        .where(and(eq(containers.ownerId, owner), isNull(containers.trashedAt)))
+    ? await ownerTargetContainersWithSharing(tx, owner)
     : [];
   const keys = rows.flatMap((row) => historyPosition(row) ?? []);
   const c = changeLog;
@@ -140,12 +124,9 @@ export function undoHistory(
   const { mutationId, selected, batch } = selection;
   return db.transaction(async (tx) => {
     await lockAccount(tx, owner);
-    const [existing] = await tx
-      .select({ account: mutations.accountId, name: mutations.name, result: mutations.result })
-      .from(mutations)
-      .where(eq(mutations.id, mutationId));
+    const existing = await storedMutation(tx, mutationId);
     if (existing) {
-      if (existing.account !== owner || existing.name !== "history.undo") return undefined;
+      if (existing.accountId !== owner || existing.name !== "history.undo") return undefined;
       const outcome = outcomeSchema.parse(existing.result);
       const results =
         outcome.status === "confirmed" ? replayUndo(selection, outcome.result) : undefined;
@@ -184,16 +165,14 @@ export function undoHistory(
       });
     }
     // The receipt and all successful compensations commit together. A lost response can be replayed (TS-22).
-    await tx.insert(mutations).values({
-      id: mutationId,
-      accountId: owner,
-      principal: "user:" + principal.client,
-      name: "history.undo",
-      status: "confirmed",
-      receivedAt: now,
-      completedAt: new Date(),
-      result: { status: "confirmed", seq: await headSeq(tx, owner), result: { batch, results } },
-    });
+    await recordOutcome(
+      tx,
+      owner,
+      principal,
+      { mutationId, name: "history.undo" },
+      { status: "confirmed", seq: await headSeq(tx, owner), result: { batch, results } },
+      now,
+    );
     return { results, executed };
   });
 }

@@ -1,6 +1,6 @@
 // FR-09.6. A history record is private to the owner's log, never a stream change.
 import type { ChangeInput, Mutation } from "./commands";
-import { moveProblem, treeOf } from "./container-tree";
+import { chainOf, moveProblem, treeOf } from "./container-tree";
 import { uuidv7 } from "./ids";
 import { maxBatchItems } from "./limits";
 import { membershipKey } from "./memberships";
@@ -161,16 +161,13 @@ function path(id: string | null, nodes: ReadonlyMap<string, HistoryNode>) {
   if (id === null) return "Collection";
   return proposalLabel({ containerId: id }, undefined, nodes.get(id), nodes);
 }
-function sharedPath(id: string | null, { nodes, shared }: Context) {
-  const seen = new Set<string>();
-  while (id) {
-    if (shared.has(id) || seen.has(id)) return true;
-    seen.add(id);
-    const node = nodes.get(id);
-    if (!node) return true;
-    id = node.parentId;
-  }
-  return false;
+function sharedPath(id: string | null, { tree, shared }: Context) {
+  if (id === null) return false;
+  const chain = chainOf(tree, id);
+  if (chain.some((nodeId) => shared.has(nodeId))) return true;
+  const top = chain.at(-1);
+  const root = top === undefined ? undefined : tree.byId.get(top);
+  return !root || root.parentId !== null;
 }
 function reversal(edit: Edit): Mutation {
   const mutationId = uuidv7();

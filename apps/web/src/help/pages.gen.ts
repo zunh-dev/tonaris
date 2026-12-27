@@ -39,20 +39,19 @@ import picture31 from "./pictures/organize-selection-bar.webp";
 import picture32 from "./pictures/phone-agents-approval.webp";
 import picture33 from "./pictures/phone-album-sheet.webp";
 import picture34 from "./pictures/phone-collection.webp";
-import picture35 from "./pictures/phone-list.webp";
-import picture36 from "./pictures/reference-usage.webp";
-import picture37 from "./pictures/saving-offline.webp";
-import picture38 from "./pictures/share-dialog.webp";
-import picture39 from "./pictures/share-editing.webp";
-import picture40 from "./pictures/share-move-confirm.webp";
-import picture41 from "./pictures/share-person-page.webp";
-import picture42 from "./pictures/share-shared-view.webp";
-import picture43 from "./pictures/share-turn-off-link.webp";
-import picture44 from "./pictures/sign-in.webp";
-import picture45 from "./pictures/start-here-install-preferences.webp";
-import picture46 from "./pictures/trash-delete-album.webp";
-import picture47 from "./pictures/trash-view.webp";
-import picture48 from "./pictures/workspace.webp";
+import picture35 from "./pictures/reference-usage.webp";
+import picture36 from "./pictures/saving-offline.webp";
+import picture37 from "./pictures/share-dialog.webp";
+import picture38 from "./pictures/share-editing.webp";
+import picture39 from "./pictures/share-move-confirm.webp";
+import picture40 from "./pictures/share-person-page.webp";
+import picture41 from "./pictures/share-shared-view.webp";
+import picture42 from "./pictures/share-turn-off-link.webp";
+import picture43 from "./pictures/sign-in.webp";
+import picture44 from "./pictures/start-here-install-preferences.webp";
+import picture45 from "./pictures/trash-delete-album.webp";
+import picture46 from "./pictures/trash-view.webp";
+import picture47 from "./pictures/workspace.webp";
 
 export const helpPages = [
   {"slug":"start-here/what-tonaris-is","section":"start-here","title":"What Tonaris is","summary":"A home for the albums you care about, sorted your way, that opens each one in the service you listen with.","order":1,"device":"any","keywords":["what is tonaris","about","overview","introduction","how it works","what is it","explained"],"related":["start-here/your-first-ten-minutes","start-here/joining-and-signing-in"],"headings":[{"id":"five-ideas","text":"Five ideas","depth":2},{"id":"albums","text":"Albums","depth":3},{"id":"lists","text":"Lists","depth":3},{"id":"folders","text":"Folders","depth":3},{"id":"unsorted","text":"Unsorted","depth":3},{"id":"your-streaming-services","text":"Your streaming services","depth":3},{"id":"what-else-it-does","text":"What else it does","depth":2}]},
@@ -177,7 +176,7 @@ export const helpPictures = {
   "browse-card-links": { src: picture13, ...{"width":598,"height":278} },
   "browse-gatefold": { src: picture14, ...{"width":1320,"height":960} },
   "browse-search": { src: picture15, ...{"width":672,"height":297} },
-  "browse-shortcuts": { src: picture16, ...{"width":544,"height":1200} },
+  "browse-shortcuts": { src: picture16, ...{"width":544,"height":1304} },
   "browse-view-options": { src: picture17, ...{"width":352,"height":576} },
   "fields-album-panel": { src: picture18, ...{"width":379,"height":297} },
   "fields-settings": { src: picture19, ...{"width":1200,"height":900} },
@@ -196,20 +195,19 @@ export const helpPictures = {
   "phone-agents-approval": { src: picture32, ...{"width":390,"height":844} },
   "phone-album-sheet": { src: picture33, ...{"width":390,"height":844} },
   "phone-collection": { src: picture34, ...{"width":390,"height":844} },
-  "phone-list": { src: picture35, ...{"width":390,"height":844} },
-  "reference-usage": { src: picture36, ...{"width":656,"height":126} },
-  "saving-offline": { src: picture37, ...{"width":1440,"height":900} },
-  "share-dialog": { src: picture38, ...{"width":608,"height":361} },
-  "share-editing": { src: picture39, ...{"width":1200,"height":420} },
-  "share-move-confirm": { src: picture40, ...{"width":496,"height":218} },
-  "share-person-page": { src: picture41, ...{"width":1200,"height":560} },
-  "share-shared-view": { src: picture42, ...{"width":1200,"height":360} },
-  "share-turn-off-link": { src: picture43, ...{"width":608,"height":405} },
-  "sign-in": { src: picture44, ...{"width":1440,"height":768} },
-  "start-here-install-preferences": { src: picture45, ...{"width":416,"height":114} },
-  "trash-delete-album": { src: picture46, ...{"width":496,"height":250} },
-  "trash-view": { src: picture47, ...{"width":1184,"height":139} },
-  "workspace": { src: picture48, ...{"width":1440,"height":900} },
+  "reference-usage": { src: picture35, ...{"width":656,"height":126} },
+  "saving-offline": { src: picture36, ...{"width":1440,"height":900} },
+  "share-dialog": { src: picture37, ...{"width":608,"height":361} },
+  "share-editing": { src: picture38, ...{"width":1200,"height":420} },
+  "share-move-confirm": { src: picture39, ...{"width":496,"height":218} },
+  "share-person-page": { src: picture40, ...{"width":1200,"height":560} },
+  "share-shared-view": { src: picture41, ...{"width":1200,"height":360} },
+  "share-turn-off-link": { src: picture42, ...{"width":608,"height":405} },
+  "sign-in": { src: picture43, ...{"width":1440,"height":768} },
+  "start-here-install-preferences": { src: picture44, ...{"width":416,"height":114} },
+  "trash-delete-album": { src: picture45, ...{"width":496,"height":250} },
+  "trash-view": { src: picture46, ...{"width":1184,"height":139} },
+  "workspace": { src: picture47, ...{"width":1440,"height":900} },
 } as const;
 
 export type HelpPictureName = keyof typeof helpPictures;

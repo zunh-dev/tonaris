@@ -49,7 +49,7 @@ import { supportRoutes } from "./routes/v1/support";
 import { csrfGuard, securityHeaders } from "./security";
 import { databaseHub, type SyncHub } from "./sync/hub";
 import { syncRoutes } from "./sync/routes";
-import { announcer, mutationRunner, type Mutations } from "./sync/runner";
+import { announcer, mutationRunner, runDirectInTransaction, type Mutations } from "./sync/runner";
 
 /**
  * The largest request body the API reads (TON-95), passed to `listen`. The largest legitimate request is the first
@@ -110,7 +110,7 @@ function v1(
     .use(connectionRoutes(session, { db }))
     .use(passkeyRoutes(session, { db }))
     .use(approvalRoutes(session, { db }))
-    .use(proposalRoutes(session, { db, mutations }))
+    .use(proposalRoutes(session, { db, mutations, limiter: requestLimiter }))
     .use(historyRoutes(session, { db, mutations, limiter: requestLimiter }))
     .use(fieldRoutes(session, { db }))
     .use(searchRoutes(session, { db }))
@@ -176,6 +176,7 @@ export function createApp({
       wakeJobs,
       webOrigin: config.webOrigin,
     }),
+    runInTx: runDirectInTransaction,
     announce: announcer(hub),
   };
   return (

@@ -543,6 +543,7 @@ function usePhoneTab(): ["mine" | "shared", (tab: "mine" | "shared") => void] {
       to: "/c",
       search: next === "shared" ? { show: "shared" } : {},
       replace: true,
+      resetScroll: false,
     });
   };
   return [tab, choose];

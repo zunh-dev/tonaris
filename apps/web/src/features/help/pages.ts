@@ -1,6 +1,6 @@
 // Help's pages as the frame uses them (DS-122): by slug, by section, and in reading order for Previous and Next.
 
-import { helpPages, type HelpSlug } from "@/help/pages.gen";
+import { helpPages } from "@/help/pages.gen";
 import { helpSections, type HelpColor, type HelpSection } from "@/help/sections";
 
 export type HelpPage = (typeof helpPages)[number];
@@ -35,9 +35,6 @@ export function neighbours(slug: string): { previous?: HelpPage; next?: HelpPage
   const index = helpPages.findIndex((page) => page.slug === slug);
   return { previous: helpPages[index - 1], next: helpPages[index + 1] };
 }
-
-/** A page's address. */
-export const helpHref = (slug: HelpSlug) => `/help/${slug}`;
 
 /** A section's color as text, for its icon and its name over a page (the folder colors, DS-27). */
 export const sectionText: Record<HelpColor, string> = {

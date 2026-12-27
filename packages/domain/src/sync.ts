@@ -237,54 +237,6 @@ export const bootstrapSchema = z
   .meta({ description: "A snapshot of the account's data at `seq` (TS-24)." });
 export type Bootstrap = z.infer<typeof bootstrapSchema>;
 
-// The original TS-09 responses are closed objects. Older clients receive the same sequence of
-// changes, with the original presentation fields. The full routes carry personal artwork and Gatefold.
-const originalView = viewPrefsSchema
-  .omit({
-    gatefold: true,
-    headerAlbumId: true,
-    headerPosition: true,
-    headerQuiet: true,
-  })
-  .meta({ description: "A person's remembered choices for one view (FR-11.7)." });
-const originalDefaults = accountDefaultsSchema.omit({ gatefold: true }).meta({
-  description: accountDefaultsSchema.meta()?.description ?? "Account defaults",
-});
-// Both previously published variants closed their album records (TS-09).
-const priorAlbum = syncedAlbumSchema.omit({ description: true });
-export const fullChangeSchema = changeSchemaFor(viewPrefsSchema, accountDefaultsSchema, priorAlbum);
-export const fullBootstrapSchema = bootstrapSchema
-  .extend({ albums: z.array(priorAlbum) })
-  .meta({ description: "A snapshot of the account's data at `seq` (TS-24)." });
-export const originalChangeSchema = changeSchemaFor(originalView, originalDefaults, priorAlbum);
-export const originalBootstrapSchema = fullBootstrapSchema
-  .extend({
-    views: z.array(originalView).meta({ description: "The person's remembered view choices." }),
-    defaults: originalDefaults.meta({
-      description:
-        "The person's account defaults, DS-44's until they save their own, and where their links open.",
-    }),
-  })
-  .meta({ description: "A snapshot of the account's data at `seq` (TS-24)." });
-
-export function priorAlbumRecord<T extends { description?: string | null | undefined }>(album: T) {
-  const { description: _description, ...rest } = album;
-  return rest;
-}
-
-export function fullChange(change: Change): Change {
-  return change.entity === "album" && change.data
-    ? { ...change, data: priorAlbumRecord(change.data) }
-    : change;
-}
-
-export function originalChange(change: Change): Change {
-  if (change.entity === "view" && change.data)
-    return { ...change, data: originalView.parse(change.data) };
-  if (change.entity === "defaults") return { ...change, data: originalDefaults.parse(change.data) };
-  return fullChange(change);
-}
-
 /** Why the stream sent `reset`: the client must bootstrap again before streaming (TS-23). */
 export const streamResetReasons = ["cursor_expired", "cursor_unknown"] as const;
 

@@ -1,5 +1,7 @@
 import { albumFields } from "./albums";
 import { baseProblem } from "./command-kit";
+import { pathOf, treeOf } from "./container-tree";
+import { mutationFieldLabels } from "./field-labels";
 import { maxBatchItems } from "./limits";
 import * as input from "./mutation-inputs";
 // Optional web review of ordinary MCP edits (FR-10.10). This closed set is
@@ -78,19 +80,7 @@ export function selectionValid(
   );
 }
 
-const labels: Record<string, string> = {
-  title: "Title",
-  artistCredit: "Artist",
-  releaseType: "Release type",
-  originalYear: "Year",
-  isLive: "Live",
-  recordingYearStart: "Recording from",
-  recordingYearEnd: "Recorded through",
-  color: "Color",
-  name: "Name",
-  description: "Description",
-  icon: "Icon",
-};
+const labels: Readonly<Record<string, string>> = mutationFieldLabels;
 const display = (value: unknown) => (value === null ? "(none)" : JSON.stringify(value));
 export function proposalDetails(edit: ProposalChanges[number]["edit"]): string[] {
   if (edit.name === "membership.add") return ["Add to this list"];
@@ -163,20 +153,20 @@ export function proposalLabel(
     (album && group && group.kind !== "list")
   )
     return undefined;
-  const path: string[] = [];
-  let node: { name: string; parentId: string | null } | undefined = group;
-  const seen = new Set<string>();
-  while (node) {
-    path.unshift(node.name);
-    if (!node.parentId) break;
-    if (seen.has(node.parentId)) return undefined;
-    seen.add(node.parentId);
-    node = nodes.get(node.parentId);
-    if (!node) return undefined;
+  let containerPath = "";
+  if (ids.containerId && group) {
+    const entries: [string, { name: string; parentId: string | null }][] = [
+      ...nodes,
+      [ids.containerId, group],
+    ];
+    const tree = treeOf(
+      entries.map(([id, node]) => ({ id, name: node.name, parentId: node.parentId })),
+    );
+    const chain = pathOf(tree, ids.containerId);
+    if (chain.length === 0 || chain[0]?.parentId !== null) return undefined;
+    containerPath = chain.map((node) => node.name).join(" › ");
   }
-  return [album && `${album.artist} / ${album.title}`, path.join(" › ")]
-    .filter(Boolean)
-    .join(" in ");
+  return [album && `${album.artist} / ${album.title}`, containerPath].filter(Boolean).join(" in ");
 }
 
 export function proposalTargetError(

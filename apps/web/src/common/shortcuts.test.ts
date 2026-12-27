@@ -90,8 +90,9 @@ describe("the reference and the palette (DS-78)", () => {
   const entries = shortcutReference.flatMap((section) => section.keys);
 
   test("every command is in the reference once, with its keys", () => {
-    for (const { title, keys } of commands) {
-      expect(entries.filter((entry) => entry.action === title)).toEqual([{ keys, action: title }]);
+    for (const { title, keys, joiner } of commands) {
+      const expected = joiner ? { keys, action: title, joiner } : { keys, action: title };
+      expect(entries.filter((entry) => entry.action === title)).toEqual([expected]);
     }
   });
 
@@ -134,11 +135,13 @@ describe("frequent commands (DS-75)", () => {
   });
 });
 
-describe("keys on each platform (DS-29, DS-78, DRIFT-094)", () => {
-  test("⌘ reads as Ctrl off Apple's, and a menu's label joins it with +", () => {
+describe("keys on each platform (DS-29, DS-78, DRIFT-094, DRIFT-132)", () => {
+  test("⌘/⌥/⇧/⌫ map to Ctrl/Alt/Shift/Backspace off Apple's, and labels join with +", () => {
     expect(platformKeys(["⌘", "K"], false)).toEqual(["Ctrl", "K"]);
     expect(platformKeys(["⌘", "K"], true)).toEqual(["⌘", "K"]);
-    expect(keysLabel(["⌘", "⌫"], false)).toBe("Ctrl+⌫");
-    expect(keysLabel(["⇧", "N"], false)).toBe("⇧N");
+    expect(platformKeys(["⌥", "⇧", "↑"], false)).toEqual(["Alt", "Shift", "↑"]);
+    expect(keysLabel(["⌘", "⌫"], false)).toBe("Ctrl+Backspace");
+    expect(keysLabel(["⇧", "N"], false)).toBe("Shift+N");
+    expect(keysLabel(["⇧", "N"], true)).toBe("⇧N");
   });
 });

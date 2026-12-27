@@ -51,7 +51,7 @@ export function InstallApp() {
             </p>
             {/* On a phone, a 44 px target, as Settings' other choices are (DS-15, DRIFT-093). */}
             <Button
-              className="self-start max-md:h-10 max-md:px-4"
+              className="self-start max-md:h-11 max-md:px-4"
               disabled={busy}
               onClick={() => void install()}
             >

@@ -573,9 +573,9 @@ type OnlineName = {
   [N in MutationName]: (typeof definitions)[N]["retry"] extends "online" ? N : never;
 }[MutationName];
 
-export function canResubmit(
-  mutation: Mutation,
-): mutation is Exclude<Mutation, { name: OnlineName }> {
+export type ResubmittableMutation = Exclude<Mutation, { name: OnlineName }>;
+
+export function canResubmit(mutation: Mutation): mutation is ResubmittableMutation {
   return definitions[mutation.name].retry !== "online";
 }
 

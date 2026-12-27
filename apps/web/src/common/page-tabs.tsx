@@ -16,7 +16,7 @@ export function PageTabs({ label, pages }: { label: string; pages: readonly Page
         <Link
           key={page.to}
           to={page.to}
-          className="-mb-px flex h-9 items-center border-b-2 border-transparent text-fg-secondary focus-ring-flush outline-none hover:text-fg-primary aria-[current=page]:border-accent-solid aria-[current=page]:text-fg-primary max-md:h-11"
+          className="-mb-px flex h-9 items-center border-b-2 border-transparent text-fg-secondary focus-ring-flush outline-none hover:text-fg-primary aria-[current=page]:border-accent-solid aria-[current=page]:text-fg-primary max-md:h-11 max-md:min-w-11 max-md:justify-center"
         >
           {page.label}
         </Link>

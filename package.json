@@ -9,7 +9,7 @@
   "type": "module",
   "scripts": {
     "build": "bun run --filter './apps/*' build",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run check:workspace && bun run check:refs && bun run check:specs && bun run db:check && bun run openapi:check && bun test && bun run test:e2e",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run check:workspace && bun run check:refs && bun run check:specs && bun run db:check && bun run openapi:check && bun test && bun run test:e2e && bun run test:e2e:webkit:smoke",
     "check:refs": "bun tooling/src/drift/references.ts",
     "check:specs": "bun --bun openspec validate --all --strict",
     "check:workspace": "bun tooling/src/workspace-check.ts",
@@ -36,6 +36,7 @@
     "test": "bun test",
     "test:fast": "bun test --path-ignore-patterns=apps/web/src/client/sync/sync.test.ts ./packages/domain/src ./apps/web/src/client/sync ./apps/web/src/features/search ./apps/web/src/features/collection/tree.test.ts ./apps/api/src/sync/hub.test.ts",
     "test:e2e": "bun run --cwd apps/web test:e2e",
+    "test:e2e:webkit:smoke": "bun run --cwd apps/web test:e2e:webkit:smoke",
     "typecheck": "bun run --filter '*' typecheck",
     "ui:add": "bun run --cwd packages/ui ui:add"
   },

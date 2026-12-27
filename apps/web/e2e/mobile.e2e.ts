@@ -10,6 +10,7 @@ import { uuidv7, type Container } from "@tonaris/domain";
 import { accounts, apiUrl } from "./support/accounts";
 import { signIn } from "./support/sign-in";
 import { expect, type Locator, type Page, test } from "./support/test";
+import { touchTargetProblems } from "./support/touch-targets";
 import {
   added,
   album,
@@ -246,7 +247,7 @@ test("search fills the screen and opens what it finds", async ({ page }) => {
     await expect(palette.getByRole("option", { name: edit })).toHaveCount(0);
 });
 
-test("Settings' choices are 44 px targets on a phone (DS-15, DRIFT-093)", async ({
+test("Settings' choices are 44 px targets on a phone (DS-15, DRIFT-093, DRIFT-129)", async ({
   page,
   browserName,
 }) => {
@@ -254,20 +255,18 @@ test("Settings' choices are 44 px targets on a phone (DS-15, DRIFT-093)", async 
   await page.goto("/settings/preferences");
   const radios = page.getByRole("main").getByRole("radio");
   await expect(radios.first()).toBeVisible();
-  const heights = await radios.evaluateAll((each) =>
-    each.map((radio) => radio.getBoundingClientRect().height),
-  );
-  expect(heights.every((height) => height >= 40)).toBe(true);
+  expect(await touchTargetProblems(page, { scope: "main" })).toEqual([]);
 
   // App says how to install Tonaris here (TON-298): an iPhone adds it to the Home Screen.
   const app = page.getByRole("region", { name: "App" });
   await expect(app).toContainText(/Install Tonaris|Add Tonaris to your Home Screen/);
   if (browserName === "webkit")
     await expect(app).toContainText("Tap Share, then Add to Home Screen.");
-  for (const button of await app.getByRole("button").all()) {
-    // oxlint-disable-next-line no-await-in-loop -- at most one
-    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(40);
-  }
+
+  // History keeps 44 px touch targets on a phone too (DRIFT-129).
+  await page.goto("/history");
+  await expect(page.getByRole("button", { name: "Recent changes" })).toBeVisible();
+  expect(await touchTargetProblems(page, { scope: "main" })).toEqual([]);
 });
 
 /** Sends a mutation as the page's account. */

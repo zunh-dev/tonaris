@@ -229,4 +229,22 @@ describe("DS-110 the installed app's colours", () => {
     const root = await Bun.file(path.join(web, "src/routes/__root.tsx")).text();
     expect(/name: "theme-color", content: "(#[0-9a-f]{6})"/.exec(root)?.[1]).toBe(app);
   });
+
+  test("the offline export viewer's palette matches tokens.css (DRIFT-121)", async () => {
+    const viewer = await Bun.file(
+      path.join(import.meta.dir, "../../../domain/src/export-viewer.ts"),
+    ).text();
+    for (const name of [
+      "bg-app",
+      "bg-panel",
+      "border-subtle",
+      "fg-primary",
+      "fg-secondary",
+      "accent-fill",
+    ]) {
+      const match = new RegExp(`--${name}:(oklch\\([^)]+\\))`).exec(viewer)?.[1];
+      expect(match, `missing --${name} in export-viewer.ts`).toBeDefined();
+      expect(parseOklch(match!)).toEqual(tokens.color(name));
+    }
+  });
 });

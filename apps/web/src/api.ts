@@ -7,17 +7,32 @@ import { getGlobalStartContext } from "@tanstack/react-start";
 import type { App } from "@tonaris/api";
 import { problemSchema } from "@tonaris/domain";
 
+import { requestTimeoutMs } from "./client/sync/transport";
 import { apiUrl, clientIpHeader } from "./config";
 import { problemSentence } from "./features/sync/problems";
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
+const writeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
 /**
  * `baseUrl` is the API origin: `API_INTERNAL_URL` on the server (TS-03), the public API URL in the browser.
  * Requests carry the session cookie, which the API accepts from the web origin only (TS-08, TS-102).
+ * Direct online writes automatically get TS-22's 10 s timeout when the caller omits a signal (DRIFT-130).
  */
 export function createApiClient(baseUrl: string, options: { fetcher?: typeof fetch } = {}) {
-  return treaty<App>(baseUrl, { fetcher: options.fetcher, fetch: { credentials: "include" } });
+  const baseFetch = options.fetcher ?? fetch;
+  const fetcher: typeof fetch = Object.assign(
+    (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (!init?.signal && writeMethods.has(method)) {
+        return baseFetch(input, { ...init, signal: AbortSignal.timeout(requestTimeoutMs) });
+      }
+      return baseFetch(input, init);
+    },
+    { preconnect: baseFetch.preconnect },
+  );
+  return treaty<App>(baseUrl, { fetcher, fetch: { credentials: "include" } });
 }
 
 /**

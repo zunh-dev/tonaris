@@ -31,14 +31,14 @@ Each pane is a labelled landmark, so screen-reader users can move between them (
 - **THEN** the list keeps its width, the same albums remain in each row and the panel returns to List
 
 ### Requirement: Workspace routes render only in the browser
-Signed-in workspace routes (DS-32: `/c`, `/f/…`, `/l/…`, `/unsorted`, `/trash`, `/shared`, `/invitations`, `/settings/…`, `/admin/…`) SHALL NOT be rendered on the server (TS-03): the server sends the document shell and the browser renders the page, so the collection loads once per session from the client store rather than twice.
+Signed-in workspace routes (DS-32: `/c`, `/f/…`, `/l/…`, `/unsorted`, `/map`, `/trash`, `/shared`, `/people`, `/history`, `/invitations`, `/settings/…`, `/admin/…`) SHALL NOT be rendered on the server (TS-03): the server sends the document shell and the browser renders the page, so the collection loads once per session from the client store rather than twice.
 
 #### Scenario: The server sends no workspace content
 - **WHEN** `/c` is requested from the web server
 - **THEN** the HTML response contains the document shell but not the workspace's content, and the page renders after the client scripts run
 
 ### Requirement: Public pages render on the server
-Pages that don't need a loaded workspace (TS-03: the landing page, sign-in, admission and approval landings, guest shares, help) SHALL be rendered on the server, so their first paint and link previews don't wait for client scripts.
+Pages that don't need a loaded workspace (TS-03: the landing page, sign-in, admission, approval and proposal landings, guest shares, legal pages, help) SHALL be rendered on the server, so their first paint and link previews don't wait for client scripts.
 
 #### Scenario: Sign-in arrives rendered
 - **WHEN** `/sign-in` is requested from the web server
@@ -101,13 +101,7 @@ The tree SHALL follow the ARIA tree pattern with a single tab stop (DS-27, Q-02)
 - **THEN** a new list starts inside 'Metal', rather than focus moving to a name starting with "n"
 
 ### Requirement: Collection views have their own routes
-Collection views SHALL use DS-32's paths (TS-03):
-- `/c` for the root;
-- `/f/{folderId}` and `/l/{listId}` for folders and lists;
-- `/unsorted`, `/trash` and `/shared`;
-- `?album={albumId}` on a view for its open inspector, and `/a/{albumId}` for an album on its own page.
-
-A folder path naming a list SHALL lead to the list's path, and the other way round. A folder, list or album that doesn't exist or isn't the person's SHALL show that it isn't available, with a way back to the collection.
+Collection views SHALL use DS-32's paths (TS-03): `/c` for the root; `/f/{folderId}` and `/l/{listId}` for folders and lists; `/unsorted`, `/map`, `/trash`, `/shared`, `/people` and `/history`; `?album={albumId}` for the inspector; and `/a/{albumId}` for an album's page. Wrong kind paths redirect (`/f/` to `/l/` and back). Missing or unauthorized records show an unavailable view with a link back to the collection.
 
 #### Scenario: A list opened by a folder path
 - **WHEN** an owner opens `/f/{id}` where `{id}` is one of their lists
@@ -122,7 +116,7 @@ A folder path naming a list SHALL lead to the list's path, and the other way rou
 - **THEN** the page shows the album, as the inspector does
 
 ### Requirement: Every view shows where it is
-Each collection view SHALL show its path from Collection as breadcrumbs, each ancestor a link, and its own name as the page heading and in the page title (FR-01.3, DS-29, DS-30). The root SHALL show "Collection" alone. Below its header, each view SHALL show its contents, or its empty state when it holds nothing (DS-105). On the desktop, the name SHALL be the breadcrumbs' size, set apart from them by weight and colour.
+Each view SHALL show breadcrumbs from Collection (each ancestor a link) and its name as heading and page title (FR-01.3, DS-29, DS-30). The root SHALL show "Collection" alone. Below its header, each view SHALL show its contents or empty state (DS-105). Headers without a Panorama banner keep the heading at breadcrumb size on desktop; folders, lists and Unsorted show the Panorama display heading (#630).
 
 #### Scenario: Breadcrumbs for a nested list
 - **WHEN** an owner opens the list 'Doom' inside 'Metal'
@@ -133,8 +127,8 @@ Each collection view SHALL show its path from Collection as breadcrumbs, each an
 - **THEN** the view says "Start your collection — paste an album link or create a list.", offers New list, and offers "Connect an AI assistant", which opens Settings → Connections
 
 #### Scenario: The name beside the breadcrumbs
-- **WHEN** an owner on the desktop opens the list 'Doom' inside 'Metal'
-- **THEN** 'Doom' is 13 px like the breadcrumbs, in medium weight and the primary text colour
+- **WHEN** an owner on the desktop opens Settings or Trash
+- **THEN** the heading is 13 px like the breadcrumbs, in medium weight and the primary text colour
 
 ### Requirement: Keyboard shortcuts move around the workspace
 The workspace SHALL offer DS-78's shortcuts:

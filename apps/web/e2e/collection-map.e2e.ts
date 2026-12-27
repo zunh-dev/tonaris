@@ -133,7 +133,7 @@ test("panning a dense collection map keeps the same connections and never replay
     ...list("List " + i),
     parentId: inside[i % inside.length]!.id,
   }));
-  await page.route("**/v1/sync/details/bootstrap", async (route) => {
+  await page.route("**/v1/sync/bootstrap", async (route) => {
     const response = await route.fetch();
     const snapshot = bootstrapSchema.parse(await response.json());
     await route.fulfill({

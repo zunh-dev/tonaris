@@ -19,7 +19,6 @@ import {
   problemSchema,
   shareCopyPreviewSchema,
   sharedSnapshotSchema,
-  originalSharedSnapshotSchema,
   sharedWithMeSchema,
   shareTokenSchema,
   unavailableLink,
@@ -80,27 +79,7 @@ export function sharedRoutes(
       },
       async ({ account }) => ({ entries: await sharedWithMe(db, account.id) }),
     )
-    .get(
-      "/shared/:id",
-      {
-        ...snapshotOptions,
-        response: { ...snapshotOptions.response, 200: originalSharedSnapshotSchema },
-      },
-      async ({ params, account }) =>
-        originalSharedSnapshotSchema.parse(await read(account.id, params.id)),
-    )
-    .get(
-      "/shared/:id/details",
-      {
-        ...snapshotOptions,
-        detail: {
-          ...snapshotOptions.detail,
-          operationId: "getSharedDetails",
-          summary: snapshotOptions.detail.summary + " with album descriptions",
-        },
-      },
-      ({ params, account }) => read(account.id, params.id),
-    )
+    .get("/shared/:id", snapshotOptions, ({ params, account }) => read(account.id, params.id))
     .get(
       "/shared/:id/copy",
       {

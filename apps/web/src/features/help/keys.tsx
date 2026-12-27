@@ -2,45 +2,16 @@
 // computer labels it. The server renders a Mac's keys, as it can't know the computer; the browser then shows
 // Ctrl, Alt, Shift and Backspace off Apple's. Screen readers hear each key's name, not its symbol.
 
-import { isApplePlatform } from "@/common/shortcuts";
+import { isApplePlatform, keyLabel, keyName } from "@/common/shortcuts";
 import { useSyncExternalStore } from "react";
+
+export { keyLabel, keyName };
 
 const subscribe = () => () => {};
 
 /** Whether keys show as on a Mac: true on the server and while hydrating, then the device's own answer. */
 export function useApple(): boolean {
   return useSyncExternalStore(subscribe, isApplePlatform, () => true);
-}
-
-const offApple: Record<string, string> = {
-  "⌘": "Ctrl",
-  "⌥": "Alt",
-  "⇧": "Shift",
-  "⌫": "Backspace",
-};
-
-const spoken: Record<string, [mac: string, other: string]> = {
-  "⌘": ["Command", "Control"],
-  "⌥": ["Option", "Alt"],
-  "⇧": ["Shift", "Shift"],
-  "⌫": ["Delete", "Backspace"],
-  "↑": ["Up arrow", "Up arrow"],
-  "↓": ["Down arrow", "Down arrow"],
-  "←": ["Left arrow", "Left arrow"],
-  "→": ["Right arrow", "Right arrow"],
-  "?": ["Question mark", "Question mark"],
-  "[": ["Left bracket", "Left bracket"],
-};
-
-/** A key as shown on this kind of computer. */
-export function keyLabel(key: string, apple: boolean): string {
-  return apple ? key : (offApple[key] ?? key);
-}
-
-/** A key as a screen reader should say it. */
-export function keyName(key: string, apple: boolean): string {
-  const names = spoken[key];
-  return names ? names[apple ? 0 : 1] : key;
 }
 
 const capClass =

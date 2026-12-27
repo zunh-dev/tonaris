@@ -22,6 +22,7 @@ import {
   phraseKey,
   searchTerm,
   wordKey,
+  wordPattern,
   words,
   type MarkedTerms,
 } from "./terms";
@@ -143,7 +144,7 @@ const holds = (title: ReadonlySet<string>, text: string) =>
 
 /** About `snippetLength` characters of `text` around its first match, the matching words marked. */
 function snippet(text: string, marks: MarkedTerms): SnippetPart[] {
-  const tokens = [...text.matchAll(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu)];
+  const tokens = [...text.matchAll(wordPattern)];
   const first = tokens.find((token) => isMarked(token[0], marks));
   let start = Math.max(0, (first?.index ?? 0) - snippetLead);
   if (start > 0) start = text.indexOf(" ", start) + 1;

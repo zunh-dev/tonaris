@@ -19,6 +19,7 @@ import {
   releaseClaim,
   type Database,
   type ExecutedMutation,
+  type Transaction,
 } from "@tonaris/db";
 import {
   actingUserId,
@@ -161,8 +162,32 @@ export async function mutationStatus(
   return (await mutationRunning(db, accountId, mutationId)) ? "running" : undefined;
 }
 
+/**
+ * Runs one mutation inside an open transaction (DRIFT-124), refusing any mutation that needs runner preparation
+ * outside the lock (such as link parsing, share token derivation, email queueing, or provider lookups).
+ */
+export function runDirectInTransaction(
+  tx: Transaction,
+  principal: Principal,
+  mutation: Mutation,
+  batchId?: string,
+): Promise<ExecutedMutation> {
+  if (
+    mutation.name === "share.invite" ||
+    mutation.name === "share.resendInvitation" ||
+    (mutation.name === "share.setLink" && mutation.args.enabled) ||
+    mutation.name === "link.set" ||
+    mutation.name === "album.import" ||
+    mutation.name === "album.capture"
+  ) {
+    throw new Error(`Mutation ${mutation.name} requires runner preparation outside a transaction.`);
+  }
+  return executeMutation(tx, principal, mutation, undefined, { batchId });
+}
+
 /** The path every write takes, from the app and MCP alike (X-02): run, then announce. */
 export type Mutations = {
   run: MutationRunner;
+  runInTx: typeof runDirectInTransaction;
   announce: (accountId: string, executed: ExecutedMutation) => void;
 };

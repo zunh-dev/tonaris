@@ -40,14 +40,6 @@ test("signing in", async ({ browser }) => {
   await shot(page, "sign-in", { of: page.getByRole("main"), pad: 32 });
 });
 
-test("a list on a phone", async ({ browser }) => {
-  const page = await open(browser, "owner", "phone");
-  await visit(page, "/c");
-  const found = await ids(page);
-  await visit(page, `/l/${idOf(found, "Late night")}`);
-  await shot(page, "phone-list");
-});
-
 test("how to install, in Settings → Preferences", async ({ browser }) => {
   const page = await open(browser, "owner");
   await page.setViewportSize({ width: 1440, height: 1400 });

@@ -18,10 +18,13 @@ import { Shortcuts } from "./shortcuts";
 const linkClass =
   "text-accent-solid underline decoration-accent-solid/40 underline-offset-3 hover:decoration-accent-solid";
 
+/** Dedicated Help routes outside `content/` (kept in step with `scripts/help-pages.ts`). */
+const dedicatedHelpPaths = new Set(["/help/recovery", "/help/search"]);
+
 /** A link: to a Help page in place, elsewhere in Tonaris in the tab, outside Tonaris in a new one. */
 function HelpLink({ href = "", children, className }: ComponentProps<"a">) {
   const [path = "", hash] = href.split("#");
-  if (path.startsWith("/help/") && path !== "/help/recovery") {
+  if (path.startsWith("/help/") && !dedicatedHelpPaths.has(path)) {
     return (
       <Link
         to="/help/$"

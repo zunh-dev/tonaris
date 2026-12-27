@@ -1,11 +1,9 @@
 # One-time exceptions to the breaking-change check, each approved by the creator. Each entry matches only its change.
-# TON-83, 29 October 2026: the approval scope's operation became an enum of the gated operations (G3 typed it as
-# one value). Its only reader is the web app's approval page.
-GET /v1/approvals/{id} the `operation` response property const value `delete_albums` was removed for the status `200`
-GET /v1/approvals/{id} the 'operation' response property const value 'delete_albums' was removed for the status '200'
-POST /v1/approvals/{id}/decision the `operation` response property const value `delete_albums` was removed for the status `200`
-POST /v1/approvals/{id}/decision the 'operation' response property const value 'delete_albums' was removed for the status '200'
-# TON-108, 30 October 2026: backups became Render Postgres's own (TS-112), so nothing records the last operator
-# backup. Its only reader was the web app's Admin → Operations page.
-GET /v1/admin/operations removed the required property `lastBackup` from the response with the `200` status
-GET /v1/admin/operations removed the required property 'lastBackup' from the response with the '200' status
+# DRIFT-123 (#706), 27 December 2026: collapse per-feature closed-testing /v1 route clones back into the canonical
+# additive /v1/sync/*, /v1/shared/{id} and /v1/s/{token} routes before native clients ship.
+GET /v1/shared/{id}/details api path removed without deprecation
+GET /v1/s/{token}/details api path removed without deprecation
+GET /v1/sync/full/bootstrap api path removed without deprecation
+GET /v1/sync/full/stream api path removed without deprecation
+GET /v1/sync/details/bootstrap api path removed without deprecation
+GET /v1/sync/details/stream api path removed without deprecation

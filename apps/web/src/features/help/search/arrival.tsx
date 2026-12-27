@@ -7,10 +7,9 @@
 
 import { useEffect } from "react";
 
-import { isMarked, markedTerms } from "./terms";
+import { isMarked, markedTerms, wordPattern } from "./terms";
 
 const highlightName = "help-search";
-const wordPattern = /[\p{L}\p{N}]+(?:['’]\p{L}+)?/gu;
 
 /** The page's own header, and the links around its text, which aren't marked. */
 const unmarked = "header, nav, section[aria-labelledby='related']";

@@ -43,13 +43,13 @@ Every account has its own `seq`. It counts the account's saved changes from 1, w
 
 - **One consistent point.** The records and `seq` come from one snapshot, so the data includes every change up to `seq` and none after it.
 - **Contents today:**
-  - albums, folders and lists (`containers`), and list entries (`memberships`). A folder or list carries its `description` and its own `color`, each null for none (TON-175);
+  - albums (with `description`, null for none, #661), folders and lists (`containers`), and list entries (`memberships`). A folder or list carries its `description`, `color` and `icon`, each null for none (TON-175, TON-306);
   - the albums' links to the streaming services (`links`), one per album and service, as canonical URLs (TON-46);
   - the account's custom fields (`fields`), each with its options in order (TON-49);
   - the fields each album applies, with their values (`fieldValues`), Trash included (TON-50);
   - the person's remembered view choices (`views`), one record per view they made a choice in;
   - their manual order (`positions`), one key per arranged item;
-  - their account defaults (`defaults`), always complete: DS-44's first-time defaults until they save their own. They include where service links open (`linkTarget`, TON-104) and the services the person turned off (`hiddenServices`, TON-138);
+  - their account defaults (`defaults`), always complete: DS-44's first-time defaults until they save their own. They include `gatefold` (#630), `folderLayout` (TON-174), where service links open (`linkTarget`, TON-104), the services the person turned off (`hiddenServices`, TON-138), and their preferred service order (`serviceOrder`, TON-282);
   - the owner's Trash, unit by unit (`trashUnits`), each `{id, kind, rootId, name, parentId, deletedAt, expiresAt, folders, lists, members, artist}` (TON-55).
     - `parentId` is the root's folder at deletion, null for the top level or an album.
     - `members` are the folders and lists deleted with the root, `{id, kind, name, parentId}` (TON-59).
@@ -77,6 +77,7 @@ Every account has its own `seq`. It counts the account's saved changes from 1, w
 
   - `data` is the whole record after the change, or `null` when it was deleted.
   - `mutationId` names the write that made it.
+- **`live`**: `data` is `{"seq": 1343}`. Sent once after the stream finishes replaying changes saved before it connected; changes after it are live (TON-288).
 - **`reset`**: `data` is `{"reason": "cursor_expired" | "cursor_unknown"}`. The server can't continue from the cursor, and the stream ends.
   - `cursor_expired`: the history before it is gone (30 days).
   - `cursor_unknown`: the cursor is beyond the account's latest change, as one from another database would be.
@@ -88,8 +89,8 @@ A client keeps one store per entity and applies each change by key:
 
 | `entity` | `id` | `data` |
 | --- | --- | --- |
-| `album` | the album's ID | `Album` |
-| `container` | the folder's or list's ID | `Container`: `{id, kind, parentId, name, description, color}`, `description` and `color` null for none |
+| `album` | the album's ID | `Album` (including `description`, null for none) |
+| `container` | the folder's or list's ID | `Container`: `{id, kind, parentId, name, description, color, icon}`, `description`, `color` and `icon` null for none |
 | `membership` | `<listId>:<albumId>` | `Membership` |
 | `field` | the field's ID | `CustomField`: `{id, name, type, options: [{id, label}]}` |
 | `fieldValue` | `<albumId>:<fieldId>` | `FieldValue`: `{albumId, fieldId, value}`, `value` null when applied-empty |
@@ -143,18 +144,19 @@ The server ends a stream in four cases:
 - **New records** get a UUIDv7 the client makes (TS-10), so a retried create can't duplicate.
 - **`base`** holds the prior value of exactly the fields being changed (TS-21). A field whose saved value differs is a conflict, and nothing in the mutation applies. Fields not named are never compared, so edits to different fields of one record both apply.
 - **The mutations today:**
-  - `album.create`, `album.update`, `album.setArtwork`, `album.capture`;
+  - `album.create`, `album.update`, `album.describe`, `album.setArtwork`, `album.capture`, `album.import`;
   - `container.create`, `container.rename`, `container.move`, `container.describe`, `container.setColor`, `container.setIcon`, `container.delete`;
   - `trash.recover`, `album.delete`, `trash.purge`;
   - `membership.add`, `membership.remove`;
   - `link.set`, `link.remove`;
   - `field.create`, `field.rename`, `field.changeType`, `field.addOption`, `field.renameOption`, `field.removeOption`, `field.delete`;
   - `fieldValue.apply`, `fieldValue.set`, `fieldValue.remove`;
-  - `view.set`, `defaults.set`, `defaults.setLinkTarget`, `defaults.setHiddenServices`;
-  - `share.invite`, `share.setLink`, `share.setRole`, `share.resendInvitation`, `share.accept`, `share.decline`, `share.leave`, `share.revoke`, `share.saveLink`, `share.removeReference`, `share.copy`, `account.setDisplayName`;
+  - `view.set`, `defaults.set`, `defaults.setLinkTarget`, `defaults.setHiddenServices`, `defaults.setServiceOrder`;
+  - `share.invite`, `share.setLink`, `share.setRole`, `share.resendInvitation`, `share.accept`, `share.decline`, `share.leave`, `share.revoke`, `share.revokePerson`, `share.saveLink`, `share.removeReference`, `share.copy`, `people.remove`;
+  - `account.setDisplayName`, `account.setAvatarColor`, `account.setFavorites`, `account.setAbout`;
   - `order.set`.
 
-  That is 44. The OpenAPI document has each one's `args` and `base`.
+  That is 53. The OpenAPI document has each one's `args` and `base`.
 - **`album.capture`** saves the album a pasted link names (FR-02.1, TS-44): `{albumId, link, listId}`, where `albumId` is the ID a new album gets and `listId` may be `null` for Unsorted.
   - **It may reuse an album** of the owner's, in Trash or not, and its `confirmed` result says so: `{albumId, match: "created" | "reused" | "restored", alreadyInList, keptLink}`.
   - **It may need input** (TS-26): `match` with candidate albums, or `details` with a prefill. Resubmit as a new mutation with `releaseGroupId` or `details` added.
@@ -182,7 +184,7 @@ The server ends a stream in four cases:
   - **The hourly expiry** sends the same changes, with `mutationId` null, for units 30 days old.
   - **Later recoveries** report what was purged: `album_deleted` in a list's recovery, `list_deleted` in an album's restore.
 - **Sharing** (FR-07.1, FR-07.4, FR-07.16, FR-11.3, TON-65). These are app-only (`app_only` through MCP), except `share.saveLink` and `share.removeReference` (below). Most change nothing a client holds, and so log no change; the owner reads the state with `GET /v1/containers/{id}/sharing`.
-  - **`share.invite`** `{grantId, containerId, email, role?}` invites the account that signs in with `email`.
+  - **`share.invite`** `{grantId, containerId, email?, personId?, role?}` invites the account that signs in with `email`, or one of the owner's people by `personId` (TON-294).
     - `role` is `view` or `edit` (FR-07.18), `view` unless given. See [Editors](#editors).
     - Its `confirmed` result is `{grantId, status}`.
     - Someone already invited, or viewing, keeps their invitation: the result names it.
@@ -212,7 +214,7 @@ The server ends a stream in four cases:
     - `GET /v1/s/{token}/stream` sends `shared-invalidate {rootId}` (the `SharedInvalidate` component) after each of the owner's saves.
   - **The recipient's reads:** `GET /v1/invitations` lists pending invitations; `GET /v1/invitations/{id}` answers `{state}`: `pending` or `accepted` (with `invitation`), `wrong_account`, or `unavailable`.
   - **Display name:** inviting or turning a link on needs one (`display_name_required`). So does keeping one while any invitation is pending or accepted, or any link is on.
-- **Descriptions** (FR-03.5): **`container.describe`** `{id, description}`, with `base.description`, sets a folder's or list's plain-text description. It is trimmed, and empty text or null clears it. At most 2,000 characters; not in Trash (`trashed`). `container.create` makes none (TON-54).
+- **Descriptions** (FR-03.5): **`container.describe`** `{id, description}` and **`album.describe`** `{id, description}` (#661), each with `base.description`, set a folder's, list's or album's simple-Markdown description (TON-292). It is trimmed, and empty text or null clears it. At most 2,000 characters; not in Trash (`trashed`). `container.create` and `album.create` make none (TON-54).
 - **Colors** (FR-01.19, TON-175): **`container.setColor`** `{id, color}`, with `base.color`, sets a folder's or list's own color, or clears it with `null`. `color` is one of `red`, `orange`, `amber`, `green`, `teal`, `blue`, `violet` and `pink`. The stream sends the whole `container`. A folder or list without its own color shows its nearest folder's above it. Clients work that out; nothing stores it.
 - **Icons** (FR-01.20, TON-306): **`container.setIcon`** `{id, icon}`, with `base.icon`, sets a folder's or list's icon, or clears it with `null`. `icon` is one of the names in `containerIcons`, listed in the OpenAPI document, such as `horns`, `skull` or `mirror-ball` (TON-332 widened 23 names to 120). Names are only ever added, so a client should show the folder or list glyph for one it doesn't know. The stream sends the whole `container`. An icon shows on its own folder or list only; nothing inside takes it.
 - **Custom fields** (FR-03.6, FR-03.9, FR-03.11), defined per account (TON-49):
@@ -244,18 +246,19 @@ The server ends a stream in four cases:
 - **Links** (FR-06.2, FR-06.3), one per album and service (TON-46):
   - **`link.set`** `{albumId, service, url}` adds or replaces the album's link for `service`. `url` is the link as pasted; the server reads it as capture does (TS-40), following a short link, and stores the canonical URL. `base.url` is the URL the client last saw, or `null` for none.
   - **`link.remove`** `{albumId, service}` removes it; `base.url` is the URL the client last saw.
-  - **A changed link** is a conflict on the field `url`. Another service's link, or text that isn't a supported album or track link, fails with `unsupported_link` and its reason.
+  - **A changed link** is a conflict on the field `url`. Another service's link, or text that isn't a supported album, track or playlist link (TON-325), fails with `unsupported_link` and its reason.
 - **Personal preferences follow the same rules** (FR-09.4).
-  - **`view.set`** remembers or clears a person's choices for one view: `sortMode` with `sortDir`, `grouped` and `layout`.
+  - **`view.set`** remembers or clears a person's choices for one view: `sortMode` with `sortDir`, `grouped`, `layout`, `gatefold`, `headerAlbumId`, `headerPosition` and `headerQuiet` (#630).
     - A field left out stays as it is, and `null` clears it back to the account default. Its `base` is `null` for a choice not made.
     - The sort's mode and direction go together.
-    - Folders and the root take `name`, `created` or `manual` and no grouping or layout; lists and Unsorted take `year`, `name` or `manual`.
+    - Folders and the root take `name`, `created` or `manual` and `layout` (TON-174), with no grouping or Gatefold; lists and Unsorted take `year`, `name` or `manual`, `grouped`, `layout`, `gatefold` and the header fields.
     - Clearing every field deletes the view's record: the change's `data` is `null`.
     - **Shared content** (TON-69, FR-07.17): the view may also be a folder or list the person reads through sharing. The record is still the person's own, in their change log, and the owner's view is never read or changed. Anything else is `not_found`.
-  - **`defaults.set`** changes some of the account defaults. Its `base` holds their prior values, DS-44's until saved.
+  - **`defaults.set`** changes some of the account defaults (including `folderLayout` and `gatefold`). Its `base` holds their prior values, DS-44's until saved.
   - **`defaults.setLinkTarget`** `{linkTarget}`, with `base.linkTarget`, sets where service links open: `web`, the canonical page, or `app`, the service's app (FR-06.6, TON-104).
   - **`defaults.setHiddenServices`** `{hiddenServices}`, with `base.hiddenServices`, sets the streaming services the person turned off, kept in the services' order (FR-06.3, TON-138).
-  - Each of the three sends the whole `defaults` record.
+  - **`defaults.setServiceOrder`** `{serviceOrder}`, with `base.serviceOrder`, sets the person's preferred streaming-service order (TON-282).
+  - Each of the four sends the whole `defaults` record.
 - **Manual order** (TS-16) is a fractional-index key per arranged item, in each of the person's views. Keys compare bytewise. Items without a key follow the arranged ones in the view's fallback order (DS-44).
   - **`order.set`** places items in one view as one move. `args.keys` maps each item's ID to its new key, or `null` to clear its place; `base` maps each to its key before, `null` for none.
     - Each item must be in the view now.

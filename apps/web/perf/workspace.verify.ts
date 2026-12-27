@@ -271,7 +271,7 @@ test("opening a large list on a cold and repeat visit", async ({ browser }) => {
   const state = path.join(folder, "opening-session.json");
   await signedIn.context().storageState({ path: state });
   const response = await signedIn.request.get(
-    "http://localhost:" + verifyApiPort + "/v1/sync/details/bootstrap",
+    "http://localhost:" + verifyApiPort + "/v1/sync/bootstrap",
   );
   const snapshot = bootstrapSchema.parse(await response.json());
   const { list } = pickList(snapshot);
@@ -302,7 +302,7 @@ test("opening a large list on a cold and repeat visit", async ({ browser }) => {
   });
   let loads = 0;
   page.on("request", (request) => {
-    if (request.method() === "GET" && request.url().endsWith("/sync/details/bootstrap")) loads++;
+    if (request.method() === "GET" && request.url().endsWith("/sync/bootstrap")) loads++;
   });
   async function visit() {
     await page.goto("/l/" + list.id);
