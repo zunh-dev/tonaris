@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import GithubSlugger from "github-slugger";
 import type { Plugin } from "vite";
 
-import { shortcutReference } from "../src/common/shortcuts.ts";
+import { keySearchNames, shortcutReference } from "../src/common/shortcuts.ts";
 import { helpLimits, limitText, type HelpLimit } from "../src/help/limits.ts";
 import {
   helpDevices,
@@ -165,6 +165,7 @@ async function readPictures(): Promise<Picture[]> {
 function problems(pages: readonly Page[], pictures: readonly Picture[]): string[] {
   const bySlug = new Map(pages.map((page) => [page.slug, page]));
   const pictureNames = new Set(pictures.map((picture) => picture.name));
+  const usedPictures = new Set<string>();
   const found: string[] = [];
   for (const page of pages) {
     const links = [
@@ -183,9 +184,17 @@ function problems(pages: readonly Page[], pictures: readonly Picture[]): string[
       if (!bySlug.has(slug)) found.push(`${page.file}: related page ${slug} doesn't exist`);
     }
     for (const [, name = ""] of page.source.matchAll(/<Picture[^>]*\bname="([^"]+)"/g)) {
+      usedPictures.add(name);
       // The pictures run builds the app before it takes the pictures pages ask for (playwright.pictures.config.ts).
       if (!pictureNames.has(name) && !process.env.HELP_PICTURES_PENDING) {
         found.push(`${page.file}: no picture pictures/${name}.webp`);
+      }
+    }
+  }
+  if (!process.env.HELP_PICTURES_PENDING) {
+    for (const name of pictureNames) {
+      if (!usedPictures.has(name)) {
+        found.push(`pictures/${name}.webp: unused picture not referenced by any Help page`);
       }
     }
   }
@@ -198,20 +207,7 @@ const shownSize = ({ name, width, height }: Picture) => {
   return { width: Math.round(width / scale), height: Math.round(height / scale) };
 };
 
-/** Names people search keys by, so "ctrl k" finds ⌘ K; the text keeps the keys as shown. */
-const keyNames: Record<string, string> = {
-  "⌘": "cmd command ctrl control",
-  "⌥": "option alt",
-  "⇧": "shift",
-  "⌫": "delete backspace",
-  "↑": "up arrow",
-  "↓": "down arrow",
-  "←": "left arrow",
-  "→": "right arrow",
-  Esc: "esc escape",
-  "?": "question mark",
-};
-const namesOf = (keys: readonly string[]) => keys.map((key) => keyNames[key] ?? key);
+const namesOf = (keys: readonly string[]) => keys.map((key) => keySearchNames[key] ?? key);
 
 const isLimit = (of: string): of is HelpLimit => of in helpLimits;
 

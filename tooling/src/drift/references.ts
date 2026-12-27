@@ -19,7 +19,7 @@ import { errorCodes } from "@tonaris/domain";
 import { loadWorkspace, type PackageJson } from "../workspace-check";
 
 export type Finding = {
-  kind: "id" | "path" | "script" | "change" | "code" | "length" | "skill";
+  kind: "id" | "path" | "script" | "change" | "code" | "length" | "skill" | "chronology";
   where: string;
   detail: string;
 };
@@ -67,6 +67,42 @@ export function utf16Limits(file: string, text: string): Finding[] {
           where: `${file}:${index + 1}`,
           detail: "maxLength counts UTF-16 units: clip with clipLength(value, limit) in onChange",
         });
+    });
+  }
+  return findings;
+}
+
+/** Files allowed to read `.originalYear` directly (forms, inline editors, and serialization). */
+const originalYearAllowlist = new Set([
+  "apps/web/src/features/capture/import-checklist.tsx",
+  "apps/web/src/features/capture/manual-entry.ts",
+  "apps/web/src/features/collection/album-edit.ts",
+  "apps/web/src/features/collection/album-form.ts",
+  "apps/web/src/features/collection/new-album.tsx",
+]);
+
+/**
+ * Flags direct `.originalYear` reads in web feature views and the offline export viewer that ignore
+ * recording years (DRIFT-052, DRIFT-121). Form/editor modules are allowlisted; callers passing
+ * `originalYear` alongside `recordingYearStart` (e.g. into `chronology()`) are allowed.
+ */
+export function directOriginalYear(file: string, text: string): Finding[] {
+  if (
+    (!file.startsWith("apps/web/src/features/") &&
+      file !== "packages/domain/src/export-viewer.ts") ||
+    originalYearAllowlist.has(file)
+  ) {
+    return [];
+  }
+  const hasChronology = /\bchronology\(/.test(text) || /\brecordingYearStart\b/.test(text);
+  if (hasChronology) return [];
+  const findings: Finding[] = [];
+  for (const match of text.matchAll(/\.originalYear\b/g)) {
+    findings.push({
+      kind: "chronology",
+      where: `${file}:${lineOf(text, match.index)}`,
+      detail:
+        "direct .originalYear skips recording years (DRIFT-121): use chronology(album) or <ChronologyYear />",
     });
   }
   return findings;
@@ -313,7 +349,10 @@ export async function checkReferences(rootDir: string): Promise<Finding[]> {
   );
   for (const { file, text } of texts) {
     const isProse = file.endsWith(".md");
-    if (!isProse && !file.endsWith(".test.ts")) findings.push(...utf16Limits(file, text));
+    if (!isProse && !file.endsWith(".test.ts")) {
+      findings.push(...utf16Limits(file, text));
+      findings.push(...directOriginalYear(file, text));
+    }
 
     for (const match of text.matchAll(idPattern)) {
       if (!defined.has(match[0])) {

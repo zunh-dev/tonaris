@@ -12,6 +12,7 @@
     "test:e2e": "bun --bun playwright test --project=chromium --project=pixel",
     "test:e2e:firefox": "bun --bun playwright test --project=firefox",
     "test:e2e:webkit": "E2E_INSECURE_COOKIES=1 bun --bun playwright test --project=webkit --project=iphone",
+    "test:e2e:webkit:smoke": "E2E_INSECURE_COOKIES=1 bun --bun playwright test --project=webkit --project=iphone e2e/collection-views.e2e.ts e2e/manual-order.e2e.ts e2e/artwork.e2e.ts e2e/help.e2e.ts e2e/mobile.e2e.ts",
     "test:e2e:matrix": "bun run test:e2e && bun run test:e2e:firefox && bun run test:e2e:webkit",
     "typecheck": "bun --bun tsc --noEmit",
     "test:perf": "bun --bun playwright test --config playwright.perf.config.ts",

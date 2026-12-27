@@ -5,7 +5,7 @@
 
 import { uuidv7, type Container } from "@tonaris/domain";
 
-import { commands, type CommandId } from "../src/common/shortcuts";
+import { commands, platformKeys, type CommandId } from "../src/common/shortcuts";
 import { accounts } from "./support/accounts";
 import { signIn } from "./support/sign-in";
 import { expect, test, type Page } from "./support/test";
@@ -39,13 +39,17 @@ test("commands: > lists only them, they act on the focus or say why not, and mat
   await insert(page, doom);
   await saved(page);
 
+  const apple = await applePlatform(page);
+  const named = (keys: readonly string[]) => platformKeys(keys, apple);
   // `>` lists commands only, with their keys.
   await page.keyboard.press("ControlOrMeta+k");
   await field(page).fill("> new");
   await expect(palette(page).getByRole("group")).toHaveCount(1);
   const found = group(page, "Commands").getByRole("option");
   await expect(found.filter({ hasText: "New list" })).toContainText("shortcut N");
-  await expect(found.filter({ hasText: "New folder" })).toContainText("shortcut ⇧ N");
+  await expect(found.filter({ hasText: "New folder" })).toContainText(
+    `shortcut ${named(["⇧", "N"]).join(" ")}`,
+  );
   // Typed text without `>` finds content and commands alike.
   await field(page).fill("doom");
   await expect(group(page, "Lists").getByRole("option")).toContainText("Doom");
@@ -74,10 +78,7 @@ test("commands: > lists only them, they act on the focus or say why not, and mat
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Every command is in the reference with the same keys, as this platform names them: Playwright's Desktop Chrome
-  // is Windows, so ⌘ reads Ctrl there (DS-29, TON-218).
-  const apple = await applePlatform(page);
-  const named = (keys: readonly string[]) =>
-    keys.map((key) => (key === "⌘" && !apple ? "Ctrl" : key));
+  // is Windows, so ⌘/⌥/⇧/⌫ read Ctrl/Alt/Shift/Backspace there (DS-29, TON-218, DRIFT-132).
   await page.keyboard.press("?");
   const reference = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(reference).toBeVisible();

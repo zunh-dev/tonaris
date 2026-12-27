@@ -574,8 +574,8 @@ export function SelectBox({
         className={cn(
           "peer cursor-pointer appearance-none outline-none checked:border-accent-solid checked:bg-accent-solid",
           variant === "card"
-            ? // The theme names no white or black: a white ring with a soft shadow shows on any cover.
-              "size-5 rounded-full border-2 border-[oklch(1_0_0/0.92)] bg-[oklch(0_0_0/0.2)] shadow-[0_1px_3px_oklch(0_0_0/0.45)]"
+            ? // Semantic artwork overlay tokens so the ring stays clear on any cover (DS-10, DRIFT-132).
+              "size-5 rounded-full border-2 border-border-on-artwork bg-check-on-artwork shadow-check-on-artwork"
             : "size-3.5 rounded-sm border border-strong",
         )}
       />
@@ -700,7 +700,7 @@ function OpenButton({ albumId, title }: { albumId: string; title: string }) {
         event.stopPropagation();
         openIn?.show(albumId, event.currentTarget);
       }}
-      className="invisible flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-tertiary outline-none group-focus-within/row:visible group-hover/row:visible hover:bg-hover hover:text-fg-primary max-md:size-10 [@media(hover:none)]:visible"
+      className="invisible flex size-6 shrink-0 items-center justify-center rounded-sm text-fg-tertiary outline-none group-focus-within/row:visible group-hover/row:visible hover:bg-hover hover:text-fg-primary max-md:size-11 [@media(hover:none)]:visible"
     >
       <ExternalLink aria-hidden strokeWidth={1.5} className="size-3.5" />
     </button>

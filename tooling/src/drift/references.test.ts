@@ -8,6 +8,7 @@ import {
   checkReferences,
   checkSkillLinks,
   definedIds,
+  directOriginalYear,
   errorCodeDrift,
   repositoryPath,
   specErrorCodes,
@@ -116,6 +117,35 @@ describe("checkSkillLinks", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("directOriginalYear", () => {
+  test("flags direct .originalYear in web views and export-viewer when recording years are ignored", () => {
+    expect(
+      directOriginalYear("apps/web/src/features/trash/demo.tsx", "return album.originalYear;\n"),
+    ).toHaveLength(1);
+    expect(
+      directOriginalYear("packages/domain/src/export-viewer.ts", "return album.originalYear;\n"),
+    ).toHaveLength(1);
+  });
+
+  test("allows chronology(), recordingYearStart, and allowlisted form modules", () => {
+    expect(
+      directOriginalYear(
+        "apps/web/src/features/trash/demo.tsx",
+        "return chronology(album).label ?? album.originalYear;\n",
+      ),
+    ).toEqual([]);
+    expect(
+      directOriginalYear(
+        "apps/web/src/features/collection/album-form.ts",
+        "return album.originalYear;\n",
+      ),
+    ).toEqual([]);
+    expect(
+      directOriginalYear("packages/domain/src/albums.ts", "return album.originalYear;\n"),
+    ).toEqual([]);
   });
 });
 

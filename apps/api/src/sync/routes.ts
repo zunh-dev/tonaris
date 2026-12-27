@@ -16,10 +16,6 @@ import {
   batchResultSchema,
   batchSchema,
   bootstrapSchema,
-  originalBootstrapSchema,
-  fullBootstrapSchema,
-  fullChange,
-  originalChange,
   mutationResultSchema,
   mutationSchema,
   problemSchema,
@@ -67,11 +63,9 @@ function keepOpen(
 }
 
 /** The stream's events with albums' artwork signed, as clients show it (TS-103). */
-type SyncVersion = "original" | "full" | "details";
 function presented(
   source: StreamSource<SyncEvent>,
   artwork: ArtworkSigner,
-  version: SyncVersion,
 ): StreamSource<SyncEvent> {
   return {
     end: () => source.end(),
@@ -82,14 +76,7 @@ function presented(
         ...result,
         value: {
           ...result.value,
-          data: presentChange(
-            artwork,
-            version === "original"
-              ? originalChange(result.value.data)
-              : version === "full"
-                ? fullChange(result.value.data)
-                : result.value.data,
-          ),
+          data: presentChange(artwork, result.value.data),
         },
       };
     },
@@ -214,83 +201,43 @@ export function syncRoutes(
         return status;
       },
     )
-    .use(readRoutes(session, db, hub, artwork, "original"))
-    .use(readRoutes(session, db, hub, artwork, "full"))
-    .use(readRoutes(session, db, hub, artwork, "details"));
-}
-
-function readRoutes(
-  session: SessionGuard,
-  db: Database,
-  hub: SyncHub,
-  artwork: ArtworkSigner,
-  version: SyncVersion,
-) {
-  const full = version === "full";
-  const details = version === "details";
-  const prefix = details ? "/sync/details" : full ? "/sync/full" : "/sync";
-  return new Elysia()
-    .use(session)
     .get(
-      `${prefix}/bootstrap`,
+      "/sync/bootstrap",
       {
         signedIn: true,
         response: {
-          200: details ? bootstrapSchema : full ? fullBootstrapSchema : originalBootstrapSchema,
+          200: bootstrapSchema,
           401: problemSchema,
         },
         detail: {
-          summary: details
-            ? "Get the account’s data including album descriptions"
-            : full
-              ? "Get the account's data with Gatefold and headers"
-              : "Get the account's data",
+          summary: "Get the account's data",
           description:
             "The account's data and the `seq` it is current at (TS-24). Stream from that `seq` next.",
           tags: ["sync"],
-          operationId: details
-            ? "getDetailedBootstrap"
-            : full
-              ? "getFullBootstrap"
-              : "getBootstrap",
+          operationId: "getBootstrap",
         },
       },
       // Built a page at a time and sent whole (bootstrap.ts); the schema above is what it holds.
-      ({ account, request }) =>
-        bootstrapResponse(db, artwork, account.id, request, undefined, version),
+      ({ account, request }) => bootstrapResponse(db, artwork, account.id, request),
     )
     .get(
-      `${prefix}/stream`,
+      "/sync/stream",
       {
         signedIn: true,
         headers: z.object({ "last-event-id": cursor.optional() }),
         query: z.object({ after: cursor.optional() }),
         detail: {
-          summary: details
-            ? "Stream changes including album descriptions"
-            : full
-              ? "Stream changes with Gatefold and headers"
-              : "Stream the account's changes",
+          summary: "Stream the account's changes",
           description:
             "Server-sent events (TS-23): `change` events with `id` set to their `seq`, after `Last-Event-ID` (or `after` on a first connection), then one `live` event once that replay is done, then each change as it is saved. `reset` means the cursor can't be continued: bootstrap again. Comment lines keep the connection alive.",
           tags: ["sync"],
-          operationId: details
-            ? "streamDetailedChanges"
-            : full
-              ? "streamFullChanges"
-              : "streamChanges",
+          operationId: "streamChanges",
           responses: streamResponses(
             {
               description: "`change`, `live` and `reset` events",
               schema: {
                 oneOf: [
-                  {
-                    $ref: details
-                      ? "#/components/schemas/DetailedChange"
-                      : full
-                        ? "#/components/schemas/FullChange"
-                        : "#/components/schemas/Change",
-                  },
+                  { $ref: "#/components/schemas/Change" },
                   { $ref: "#/components/schemas/StreamReset" },
                   { $ref: "#/components/schemas/StreamLive" },
                 ],
@@ -302,14 +249,11 @@ function readRoutes(
       },
       async function* ({ request, server, headers, query, account, sessionId }) {
         const after = Number(headers["last-event-id"] ?? query.after ?? 0);
-        yield* eventStream(
-          presented(hub.subscribe(account.id, after, sessionId), artwork, version),
-          {
-            request,
-            server,
-            signal: hub.signal,
-          },
-        );
+        yield* eventStream(presented(hub.subscribe(account.id, after, sessionId), artwork), {
+          request,
+          server,
+          signal: hub.signal,
+        });
       },
     );
 }

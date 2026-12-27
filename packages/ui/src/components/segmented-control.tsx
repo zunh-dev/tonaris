@@ -47,8 +47,8 @@ function SegmentedControl<Value extends string>({
           value={option.value}
           className={cn(
             "flex h-6 flex-1 cursor-default items-center justify-center gap-1.5 rounded-sm px-1.5 text-small font-medium whitespace-nowrap text-fg-secondary focus-ring-inset transition-colors duration-100 ease-enter outline-none select-none hover:text-fg-primary data-checked:bg-selected data-checked:text-fg-primary data-disabled:pointer-events-none [&_svg]:size-3.5 [&_svg]:shrink-0",
-            // On a phone, every one is a 44 px target (DS-15, DRIFT-093).
-            size === "touch" ? "h-10 text-base" : "max-md:h-10 max-md:text-base",
+            // On a phone, every one is a 44 px target (DS-15, DRIFT-093, DRIFT-129).
+            size === "touch" ? "h-11 text-base" : "max-md:h-11 max-md:text-base",
           )}
         >
           {option.label}

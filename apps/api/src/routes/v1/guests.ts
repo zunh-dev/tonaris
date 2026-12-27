@@ -11,7 +11,6 @@ import { findShareLink, sharedSnapshot, type Database } from "@tonaris/db";
 import {
   problemSchema,
   sharedSnapshotSchema,
-  originalSharedSnapshotSchema,
   shareTokenSchema,
   unavailableLink,
 } from "@tonaris/domain";
@@ -78,26 +77,8 @@ export function guestRoutes({
     },
   };
   return new Elysia()
-    .get(
-      "/s/:token",
-      {
-        ...snapshotOptions,
-        response: { ...snapshotOptions.response, 200: originalSharedSnapshotSchema },
-      },
-      async ({ params, request, server }) =>
-        originalSharedSnapshotSchema.parse(await read(params.token, request, server)),
-    )
-    .get(
-      "/s/:token/details",
-      {
-        ...snapshotOptions,
-        detail: {
-          ...snapshotOptions.detail,
-          operationId: "getSharedLinkDetails",
-          summary: snapshotOptions.detail.summary + " with album descriptions",
-        },
-      },
-      ({ params, request, server }) => read(params.token, request, server),
+    .get("/s/:token", snapshotOptions, ({ params, request, server }) =>
+      read(params.token, request, server),
     )
     .get(
       "/s/:token/stream",

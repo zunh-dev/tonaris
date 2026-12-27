@@ -1,5 +1,5 @@
 // Words as Help's search reads them (FR-16.4, TON-314), shared by the search (engine.ts) and by a page that marks
-// the words someone searched for (mark-words.tsx), which needn't load the search to do it.
+// the words someone searched for (arrival.tsx), which needn't load the search to do it.
 // - A word matches its other forms (share, shared, sharing: Porter's stemmer), accents and capitals aside, and in
 //   Latin letters, as the app's own search does (`latinKey`).
 // - Little words (how, do, I, my) don't count, so a whole question works.
@@ -16,6 +16,9 @@ const stopwords = new Set(
     " ",
   ),
 );
+
+/** A word token in prose, shared by search snippets and page highlighting (DRIFT-132). */
+export const wordPattern = /[\p{L}\p{N}]+(?:['’]\p{L}+)?/gu;
 
 /** A text's words, as written. */
 export const words = (text: string): string[] =>

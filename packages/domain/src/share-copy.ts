@@ -15,7 +15,7 @@ import type { CapturedLink } from "./capture";
 import type { CollectionStore } from "./collection-store";
 import { actingOwner, applied, isFailure } from "./command-kit";
 import type { ChangeInput, CommandContext, CommandResult } from "./commands";
-import { exceedsMaxDepth } from "./container-tree";
+import { exceedsMaxDepth, subtreeDepthOf, treeOf } from "./container-tree";
 import { containerNameProblem, destinationPath, nameTakenProblem } from "./containers";
 import type { Container } from "./containers";
 import { fieldValueKey, type FieldValue, type FieldValueData } from "./field-values";
@@ -155,18 +155,7 @@ export async function planShareCopy(
     id: ids.get(each.id) ?? each.id,
     parentId: each.id === containerId ? parentId : (ids.get(each.parentId ?? "") ?? null),
   }));
-  const levels = Math.max(
-    1,
-    ...source.map((each) => {
-      let level = 1;
-      for (let at = each; at.id !== containerId; level += 1) {
-        const parent = source.find((other) => other.id === at.parentId);
-        if (!parent) break;
-        at = parent;
-      }
-      return level;
-    }),
-  );
+  const levels = Math.max(1, subtreeDepthOf(treeOf(source), containerId));
 
   // The albums in its lists, outside Trash, and which the person has already (TS-44).
   const lists = source.filter((each) => each.kind === "list").map((each) => each.id);

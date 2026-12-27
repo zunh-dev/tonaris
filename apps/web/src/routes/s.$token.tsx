@@ -14,6 +14,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { ownerLabel } from "@tonaris/domain";
 
+import gatefoldStylesheet from "@/features/collection/gatefold.css?url";
+
 // `?c=`, the folder or list inside the share; anything but an ID is dropped.
 // Made outside the route's options: inferred inside them, beside the functions there, its key's type is lost.
 const containerSearch = uuidSearch("c");
@@ -24,7 +26,7 @@ export const Route = createFileRoute("/s/$token")({
     loadGuestShare(() =>
       createApiClient(serverApiUrl)
         .v1.s({ token: params.token })
-        .details.get({ headers: visitorHeaders() }),
+        .get({ headers: visitorHeaders() }),
     ),
   head: ({ loaderData }) => {
     const snapshot = loaderData?.snapshot;
@@ -38,6 +40,7 @@ export const Route = createFileRoute("/s/$token")({
     const description = `Shared by ${owner} · ${count(snapshot.albums.length, "album", "albums")}`;
     // Text only: no artwork in previews (DS-72).
     return {
+      links: [{ rel: "stylesheet", href: gatefoldStylesheet }],
       meta: [
         { title: `${root.name} · Tonaris` },
         { name: "description", content: description },

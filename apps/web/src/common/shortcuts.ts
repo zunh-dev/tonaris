@@ -166,11 +166,15 @@ export type CommandRunner = {
 
 type Section = "Moving around" | "Views" | "Albums" | "Folders and lists" | "Trash" | "Help";
 
+export type KeyJoiner = "" | "then" | "or";
+
 export type Command = {
   id: CommandId;
   /** Its name in the reference, and in the palette unless it has a label of its own there. */
   title: string;
   keys: readonly string[];
+  /** How multi-key non-modifier sequences are read ("then" for G H, "or" for ↑ ↓). */
+  joiner?: KeyJoiner;
   section: Section;
 };
 
@@ -179,10 +183,34 @@ export type Command = {
  * drift. Pure navigation keys are the reference's alone (decided with the creator, 29 October 2026).
  */
 export const commands: readonly Command[] = [
-  { id: "go-root", title: "Go to Collection", keys: ["G", "H"], section: "Moving around" },
-  { id: "go-unsorted", title: "Go to Unsorted", keys: ["G", "U"], section: "Moving around" },
-  { id: "go-trash", title: "Go to Trash", keys: ["G", "T"], section: "Moving around" },
-  { id: "go-settings", title: "Go to Settings", keys: ["G", "S"], section: "Moving around" },
+  {
+    id: "go-root",
+    title: "Go to Collection",
+    keys: ["G", "H"],
+    joiner: "then",
+    section: "Moving around",
+  },
+  {
+    id: "go-unsorted",
+    title: "Go to Unsorted",
+    keys: ["G", "U"],
+    joiner: "then",
+    section: "Moving around",
+  },
+  {
+    id: "go-trash",
+    title: "Go to Trash",
+    keys: ["G", "T"],
+    joiner: "then",
+    section: "Moving around",
+  },
+  {
+    id: "go-settings",
+    title: "Go to Settings",
+    keys: ["G", "S"],
+    joiner: "then",
+    section: "Moving around",
+  },
   {
     id: "toggle-sidebar",
     title: "Hide or show the sidebar",
@@ -248,14 +276,61 @@ export function isApplePlatform(): boolean {
   return /mac|iphone|ipad|ipod/i.test(platform);
 }
 
-/** A shortcut's keys as this device names them: ⌘ is Ctrl off Apple's. */
-export function platformKeys(keys: readonly string[], apple = isApplePlatform()): string[] {
-  return keys.map((key) => (key === "⌘" && !apple ? "Ctrl" : key));
+const offApple: Record<string, string> = {
+  "⌘": "Ctrl",
+  "⌥": "Alt",
+  "⇧": "Shift",
+  "⌫": "Backspace",
+};
+
+const spokenKeys: Record<string, [mac: string, other: string]> = {
+  "⌘": ["Command", "Control"],
+  "⌥": ["Option", "Alt"],
+  "⇧": ["Shift", "Shift"],
+  "⌫": ["Delete", "Backspace"],
+  "↑": ["Up arrow", "Up arrow"],
+  "↓": ["Down arrow", "Down arrow"],
+  "←": ["Left arrow", "Left arrow"],
+  "→": ["Right arrow", "Right arrow"],
+  "?": ["Question mark", "Question mark"],
+  "[": ["Left bracket", "Left bracket"],
+  Esc: ["Escape", "Escape"],
+};
+
+/** Names people search keys by across platforms (DRIFT-132), used by Help's search index. */
+export const keySearchNames: Record<string, string> = {
+  "⌘": "cmd command ctrl control",
+  "⌥": "option alt",
+  "⇧": "shift",
+  "⌫": "delete backspace",
+  "↑": "up arrow",
+  "↓": "down arrow",
+  "←": "left arrow",
+  "→": "right arrow",
+  Esc: "esc escape",
+  "?": "question mark",
+};
+
+/** A single key as shown on this platform (DRIFT-094, DRIFT-132). */
+export function keyLabel(key: string, apple = isApplePlatform()): string {
+  return apple ? key : (offApple[key] ?? key);
 }
 
-/** A shortcut's keys as one label, "⇧N", "⌘K" or, off Apple's, "Ctrl+K". */
+/** A single key as a screen reader should say it. */
+export function keyName(key: string, apple = isApplePlatform()): string {
+  const names = spokenKeys[key];
+  return names ? names[apple ? 0 : 1] : key;
+}
+
+/** A shortcut's keys as this device names them: ⌘/⌥/⇧/⌫ become Ctrl/Alt/Shift/Backspace off Apple's. */
+export function platformKeys(keys: readonly string[], apple = isApplePlatform()): string[] {
+  return keys.map((key) => keyLabel(key, apple));
+}
+
+/** A shortcut's keys as one label: "⇧N", "⌘K" on Apple's, or "Shift+N", "Ctrl+K" off Apple's. */
 export function keysLabel(keys: readonly string[], apple = isApplePlatform()): string {
-  return platformKeys(keys, apple).join("").replace(/^Ctrl/, "Ctrl+");
+  const shown = platformKeys(keys, apple);
+  return apple ? shown.join("") : shown.join("+");
 }
 
 /** An `aria-keyshortcuts` value for this device: Meta is Control off Apple's. */
@@ -303,15 +378,15 @@ export function frequentCommands(
   return [...new Set([...used, ...starterCommands])].slice(0, count);
 }
 
-type ReferenceEntry = { keys: readonly string[]; action: string };
+export type ReferenceEntry = { keys: readonly string[]; action: string; joiner?: KeyJoiner };
 
 /** Keys that move or confirm rather than act: the reference lists them, the palette doesn't. */
 const navigation: Partial<Record<Section, readonly ReferenceEntry[]>> = {
   "Moving around": [
     { keys: ["⌘", "K"], action: "Search" },
-    { keys: ["↑", "↓"], action: "Move in the sidebar or a view" },
-    { keys: ["J", "K"], action: "Next or previous row in a view" },
-    { keys: ["←", "→"], action: "Collapse or expand a folder; move across a row" },
+    { keys: ["↑", "↓"], action: "Move in the sidebar or a view", joiner: "or" },
+    { keys: ["J", "K"], action: "Next or previous row in a view", joiner: "or" },
+    { keys: ["←", "→"], action: "Collapse or expand a folder; move across a row", joiner: "or" },
     { keys: ["⇧", "F10"], action: "Open a folder's or list's menu in the sidebar" },
     { keys: ["⌘", "Home"], action: "First item in a view" },
     { keys: ["⌘", "End"], action: "Last item in a view" },
@@ -350,6 +425,8 @@ export const shortcutReference: readonly { title: Section; keys: readonly Refere
       ...(navigation[title] ?? []),
       ...commands
         .filter((command) => command.section === title)
-        .map(({ keys, title: action }) => ({ keys, action })),
+        .map(({ keys, title: action, joiner }) =>
+          joiner ? { keys, action, joiner } : { keys, action },
+        ),
     ],
   }));

@@ -12,8 +12,9 @@ function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
       data-slot="switch"
       className={cn(
         "relative inline-flex h-5 w-9 shrink-0 cursor-default items-center rounded-full border border-strong bg-raised p-0.5 focus-ring transition-colors duration-100 ease-enter outline-none data-checked:border-transparent data-checked:bg-accent-solid data-disabled:opacity-50",
-        // On a phone, a 44 px target around the same switch (DS-15, DRIFT-093).
-        "max-md:before:absolute max-md:before:-inset-3 max-md:before:content-['']",
+        // On a phone, a >= 44 px target around the same switch (DS-15, DRIFT-093, DRIFT-129).
+        // The switch has a 1 px border (18 px padding box), so -inset-3 gave only 42 px; -inset-3.5 gives 46 px.
+        "max-md:before:absolute max-md:before:-inset-3.5 max-md:before:content-['']",
         className,
       )}
       {...props}

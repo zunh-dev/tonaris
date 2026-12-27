@@ -126,6 +126,31 @@ describe("through the API", () => {
     expect(mutationResultSchema.parse(await later.json()).outcome.status).toBe("confirmed");
   });
 
+  test("a proposal decision shares the mutation rate limit (DRIFT-124)", async () => {
+    const now = 0;
+    t = await createTestApp({ requestLimiter: createRequestLimiter(requestLimits, () => now) });
+    const { cookie } = await t.signIn("anna@example.com");
+    for (let n = 0; n < requestLimits.mutations.capacity; n++) {
+      // oxlint-disable-next-line no-await-in-loop
+      const created = await t.call("/v1/mutations", {
+        json: {
+          mutationId: uuidv7(),
+          name: "container.create",
+          args: { id: uuidv7(), kind: "list", parentId: null, name: `L${n}` },
+        },
+        headers: { cookie },
+      });
+      expect(created.status).toBe(200);
+    }
+    const refused = await t.call(`/v1/proposals/${uuidv7()}/decision`, {
+      json: { decision: "discard" },
+      headers: { cookie },
+    });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("retry-after")).toBe("1");
+    expect(await refused.json()).toMatchObject({ code: "rate_limited" });
+  });
+
   test("guests' views over the limit are refused per address, before the link is looked up", async () => {
     let now = 0;
     t = await createTestApp({ requestLimiter: createRequestLimiter(requestLimits, () => now) });

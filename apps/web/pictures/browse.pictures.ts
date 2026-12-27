@@ -51,7 +51,7 @@ test("a card's links, and +2", async ({ browser }) => {
 
 test("the keyboard shortcuts", async ({ browser }) => {
   const page = await open(browser, "owner");
-  await page.setViewportSize({ width: 1440, height: 1200 });
+  await page.setViewportSize({ width: 1440, height: 1600 });
   await visit(page, "/c");
   await page.keyboard.press("?");
   const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });

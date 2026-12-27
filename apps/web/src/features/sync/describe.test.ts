@@ -429,12 +429,25 @@ describe("manual order (DS-49)", () => {
 describe("fields and reasons (DS-80, DS-107)", () => {
   test("values read as people would write them", () => {
     expect(fieldLabel("artistCredit")).toBe("Artist");
+    expect(fieldLabel("description")).toBe("Description");
+    expect(fieldLabel("color")).toBe("Color");
+    expect(fieldLabel("icon")).toBe("Icon");
+    expect(fieldLabel("type")).toBe("Type");
+    expect(fieldLabel("label")).toBe("Option name");
     expect(fieldValue("title", "Kind of Blue", names)).toBe("Kind of Blue");
     expect(fieldValue("recordingYearStart", null, names)).toBe("—");
     expect(fieldValue("isLive", true, names)).toBe("Yes");
     expect(fieldValue("releaseType", "ep", names)).toBe("EP");
+    expect(fieldValue("icon", "guitar", names)).toBe("Electric guitar");
+    expect(fieldValue("type", "single_choice", names)).toBe("Single choice");
     expect(fieldValue("parentId", jazz.id, names)).toBe("Jazz");
     expect(fieldValue("parentId", null, names)).toBe("Collection");
+    expect(
+      write({
+        name: "share.invite",
+        args: { grantId: uuidv7(), containerId: later.id, personId: uuidv7(), role: "view" },
+      }).summary,
+    ).toBe("Invite someone to 'Later'");
   });
 
   test("a failure's reason is the server's explanation", () => {

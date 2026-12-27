@@ -7,7 +7,16 @@
 import { accounts } from "./support/accounts";
 import { signIn } from "./support/sign-in";
 import { expect, test, type Page } from "./support/test";
-import { added, album, list, live, saved, toasts, violations } from "./support/workspace";
+import {
+  added,
+  album,
+  applePlatform,
+  list,
+  live,
+  saved,
+  toasts,
+  violations,
+} from "./support/workspace";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -45,16 +54,17 @@ test("a row's ⋯ renames, moves and deletes the folder or list it's on", async 
 
   // The ⋯ shows on hover only.
   await expect(item(page, "Doom").locator('[data-slot="row-menu"]')).toBeHidden();
+  const apple = await applePlatform(page);
   await openMenu(page, "Doom");
   await expect(menu(page, "Doom").getByRole("menuitem")).toHaveText([
     "New listN",
-    "New folder⇧N",
+    `New folder${apple ? "⇧N" : "Shift+N"}`,
     "RenameF2",
     "Move to…M",
-    "Share…⇧S",
+    `Share…${apple ? "⇧S" : "Shift+S"}`,
     "Color",
     "Icon…",
-    "Delete…⌫",
+    `Delete…${apple ? "⌫" : "Backspace"}`,
   ]);
   expect(await violations(page, '[data-slot="dropdown-menu-content"]')).toEqual([]);
 

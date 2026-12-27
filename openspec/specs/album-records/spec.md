@@ -122,7 +122,7 @@ An inline value FR-02.6 or the year's format refuses SHALL keep the editor open 
 A click on an album's row or card, or Enter in Viewing mode, SHALL open the album inspector beside the view, at `?album={id}` (DS-46). It shows:
 - the artwork and the title and artist;
 - the chronology, with which year sorts;
-- placeholders for links and custom fields;
+- streaming links, custom fields and album description;
 - the lists the album is in, or Unsorted;
 - when it was added.
 
@@ -151,7 +151,7 @@ In Editing mode the inspector SHALL put the album in another of the owner's list
 - **THEN** its lists show "Unsorted", 'Nightfall' is in Unsorted, and an Undo is offered
 
 ### Requirement: Albums are added by hand with their required information
-The manual entry form SHALL show every album field: title, artist, release type, Live, original year, recording year or range, artwork, links, custom fields and a destination list, the latter four as placeholders until their features arrive (FR-02.4, AC-08). It SHALL require the title, the artist and the applicable year, showing each missing one at its field and in a summary, and SHALL save nothing incomplete or invented (FR-02.6).
+The manual entry form SHALL show title, artist, release type, Live, original year, recording year or range, artwork URL with Find, and a destination list (FR-02.4, AC-08). It SHALL require the title, the artist and the applicable year, showing each missing one at its field and in a summary, and SHALL save nothing incomplete or invented (FR-02.6).
 
 #### Scenario: Required information
 - **WHEN** an owner submits the form with only a title
@@ -327,7 +327,7 @@ When no album found has a front cover, Find artwork SHALL say so. When MusicBrai
 - **THEN** Find artwork says it couldn't reach MusicBrainz, and offers Try again
 
 ### Requirement: The inspector's artwork fills its width
-The inspector's artwork SHALL fill the panel's width, up to 500 px, staying a square that never shifts the layout (DS-23, DS-46, TON-124).
+In Viewing mode, the inspector's artwork SHALL fill the panel's width, up to 500 px, staying a square that never shifts the layout (DS-23, DS-46, TON-124). In Editing mode, it SHALL show a 64 px thumbnail beside the Artwork URL field (#630).
 
 #### Scenario: A wide panel
 - **WHEN** an owner widens the inspector to 560 px
@@ -382,7 +382,7 @@ An album's release type SHALL be Album, EP, Single, Compilation or unknown (FR-0
 - **THEN** it keeps no type and groups as Unclassified until someone sets one
 
 ### Requirement: The inspector takes its cover's color
-The album inspector's top SHALL take the cover's main hue, at a fixed lightness and capped chroma, fading into the panel behind its content (FR-03.4, DS-46, TON-173). Every text color, a field's placeholder included, SHALL keep 4.5:1 on it for every hue (DS-14). An album without artwork, or whose cover can't be read, SHALL keep the plain panel.
+Inside a list or Unsorted, the album inspector's top SHALL take the list header's hue (#630); elsewhere it SHALL take the cover's main hue, at a fixed lightness and capped chroma, fading into the panel behind its content (FR-03.4, DS-46, TON-173). Every text color, a field's placeholder included, SHALL keep 4.5:1 on it for every hue (DS-14). An album without artwork or a list wash, or whose cover can't be read, SHALL keep the plain panel.
 
 #### Scenario: A green cover
 - **WHEN** an owner opens an album whose cover is green

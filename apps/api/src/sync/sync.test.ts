@@ -52,24 +52,16 @@ type StreamEvent = { id?: string; event?: string; data?: unknown };
  * holds the changes and the reset; `live` holds the `seq` of each `live` event, and `liveAfter` how many events came
  * before the first.
  */
-async function connect(
-  cookie: string,
-  cursor?: { lastEventId?: number; after?: number; full?: boolean; details?: boolean },
-) {
+async function connect(cookie: string, cursor?: { lastEventId?: number; after?: number }) {
   const controller = new AbortController();
   const query = cursor?.after === undefined ? "" : `?after=${cursor.after}`;
-  const response = await fetch(
-    `${base}/v1/sync/${cursor?.details ? "details/" : cursor?.full ? "full/" : ""}stream${query}`,
-    {
-      headers: {
-        cookie,
-        ...(cursor?.lastEventId === undefined
-          ? {}
-          : { "last-event-id": String(cursor.lastEventId) }),
-      },
-      signal: controller.signal,
+  const response = await fetch(`${base}/v1/sync/stream${query}`, {
+    headers: {
+      cookie,
+      ...(cursor?.lastEventId === undefined ? {} : { "last-event-id": String(cursor.lastEventId) }),
     },
-  );
+    signal: controller.signal,
+  });
   const events: StreamEvent[] = [];
   const live: number[] = [];
   let liveAfter: number | undefined;
@@ -172,44 +164,34 @@ const retitle = (id: string, title: string, from: string): Mutation => ({
 });
 
 describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
-  for (const path of ["", "full/", "details/"]) {
-    test(
-      "only the details routes return descriptions, with identical cursors: /sync/" + path,
-      async () => {
-        const { cookie } = await t.signIn("anna@example.com");
-        const record = album();
-        await post(cookie, create(record));
-        await post(cookie, {
-          mutationId: uuidv7(),
-          name: "album.describe",
-          args: { id: record.id, description: "Play loud" },
-          base: { description: null },
-        });
-        const stream = await connect(cookie, {
-          after: 1,
-          full: path === "full/",
-          details: path === "details/",
-        });
-        try {
-          await stream.until(() => stream.live.length > 0);
-          const desired = path === "details/" ? { ...record, description: "Play loud" } : record;
-          const response = await t.call("/v1/sync/" + path + "bootstrap", { headers: { cookie } });
-          expect(response.status).toBe(200);
-          const snapshot = bootstrapSchema.parse(await response.json());
-          expect(snapshot.seq).toBe(2);
-          expect(snapshot.albums).toEqual([desired]);
-          expect(stream.seqs()).toEqual([2]);
-          expect(stream.events[0]?.data).toEqual(expect.objectContaining({ data: desired }));
-        } finally {
-          await stream.close();
-        }
-      },
-    );
-  }
+  test("bootstrap and stream carry album descriptions at the same cursor", async () => {
+    const { cookie } = await t.signIn("anna@example.com");
+    const record = album();
+    await post(cookie, create(record));
+    await post(cookie, {
+      mutationId: uuidv7(),
+      name: "album.describe",
+      args: { id: record.id, description: "Play loud" },
+      base: { description: null },
+    });
+    const stream = await connect(cookie, { after: 1 });
+    try {
+      await stream.until(() => stream.live.length > 0);
+      const desired = { ...record, description: "Play loud" };
+      const response = await t.call("/v1/sync/bootstrap", { headers: { cookie } });
+      expect(response.status).toBe(200);
+      const snapshot = bootstrapSchema.parse(await response.json());
+      expect(snapshot.seq).toBe(2);
+      expect(snapshot.albums).toEqual([desired]);
+      expect(stream.seqs()).toEqual([2]);
+      expect(stream.events[0]?.data).toEqual(expect.objectContaining({ data: desired }));
+    } finally {
+      await stream.close();
+    }
+  });
 
   test("a client bootstraps, writes, and receives its change from the bootstrap cursor", async () => {
     const anna = await t.signIn("anna@example.com");
-    const { gatefold: _gatefold, ...originalDefaults } = appAccountDefaults;
     expect(await bootstrap(anna.cookie)).toEqual({
       seq: 0,
       albums: [],
@@ -220,7 +202,7 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
       fieldValues: [],
       views: [],
       positions: [],
-      defaults: originalDefaults,
+      defaults: appAccountDefaults,
       trashUnits: [],
       references: [],
     });
@@ -243,7 +225,10 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
       mutationId: mutation.mutationId,
     };
     expect(stream.events).toEqual([{ id: "1", event: "change", data: change }]);
-    expect(await bootstrap(anna.cookie)).toMatchObject({ seq: 1, albums: [args] });
+    expect(await bootstrap(anna.cookie)).toMatchObject({
+      seq: 1,
+      albums: [{ ...args, description: null }],
+    });
     await stream.close();
   });
 
@@ -720,7 +705,7 @@ describe("list entries (FR-01.6–FR-01.8)", () => {
     const snapshot = await bootstrap(anna.cookie);
     expect(snapshot.seq).toBe(5);
     expect(snapshot.memberships).toEqual([]);
-    expect(snapshot.albums).toEqual([kindOfBlue]);
+    expect(snapshot.albums).toEqual([{ ...kindOfBlue, description: null }]);
   });
 
   test("each rejection has its code, changes nothing and sends nothing", async () => {
@@ -810,6 +795,10 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
       sortDir: "desc",
       grouped: null,
       layout: null,
+      gatefold: null,
+      headerAlbumId: null,
+      headerPosition: null,
+      headerQuiet: null,
     };
     expect(stream.events.map((event) => event.data)).toEqual([
       expect.objectContaining({ entity: "view", id: doom.id, op: "insert", data: prefs }),
@@ -829,7 +818,7 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
     expect((await bootstrap(ben.cookie)).defaults.layout).toBe("rows");
   });
 
-  test("the original sync omits presentation extensions and full sync keeps them at the same cursor", async () => {
+  test("sync carries presentation extensions on bootstrap and stream at the same cursor", async () => {
     const anna = await t.signIn("anna@example.com");
     const id = uuidv7();
     await post(anna.cookie, {
@@ -857,42 +846,30 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
       args: { gatefold: true },
       base: { gatefold: false },
     });
-    const original = await bootstrap(anna.cookie);
-    const full = bootstrapSchema.parse(
-      await (await t.call("/v1/sync/full/bootstrap", { headers: { cookie: anna.cookie } })).json(),
-    );
-    expect(original.seq).toBe(2);
-    expect(full.seq).toBe(original.seq);
-    const basic: ViewPrefs = {
-      viewKey: "unsorted",
-      sortMode: null,
-      sortDir: null,
-      grouped: null,
-      layout: "grid",
-    };
-    expect(original.views).toEqual([basic]);
-    expect(original.defaults).not.toHaveProperty("gatefold");
-    expect(full.views).toEqual([
+    const snapshot = await bootstrap(anna.cookie);
+    expect(snapshot.seq).toBe(2);
+    expect(snapshot.views).toEqual([
       {
-        ...basic,
+        viewKey: "unsorted",
+        sortMode: null,
+        sortDir: null,
+        grouped: null,
+        layout: "grid",
         gatefold: true,
         headerAlbumId: id,
         headerQuiet: true,
         headerPosition: 35,
       },
     ]);
-    expect(full.defaults).toEqual({ ...original.defaults, gatefold: true });
-    async function checkStream(snapshot: Bootstrap, extended: boolean) {
-      const stream = await connect(anna.cookie, { full: extended });
-      await stream.until(() => stream.seqs().length === 2);
-      expect(stream.seqs()).toEqual([1, 2]);
-      expect(stream.events.map((event) => event.data)).toEqual([
-        expect.objectContaining({ entity: "view", data: snapshot.views[0] }),
-        expect.objectContaining({ entity: "defaults", data: snapshot.defaults }),
-      ]);
-      await stream.close();
-    }
-    await Promise.all([checkStream(original, false), checkStream(full, true)]);
+    expect(snapshot.defaults.gatefold).toBe(true);
+    const stream = await connect(anna.cookie);
+    await stream.until(() => stream.seqs().length === 2);
+    expect(stream.seqs()).toEqual([1, 2]);
+    expect(stream.events.map((event) => event.data)).toEqual([
+      expect.objectContaining({ entity: "view", data: snapshot.views[0] }),
+      expect.objectContaining({ entity: "defaults", data: snapshot.defaults }),
+    ]);
+    await stream.close();
   });
 
   test("another person's list can't take a choice", async () => {

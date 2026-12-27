@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import {
   canReviewProposal,
@@ -13,6 +13,7 @@ import {
   selectionValid,
   uuidv7,
   type McpPrincipal,
+  type Mutation,
   type ProposalChanges,
   type ProposalDecision,
   type Proposal,
@@ -20,35 +21,18 @@ import {
 
 import type { Database, Transaction } from "./client";
 import { claimOperation } from "./mcp-writes";
-import { albums, containers, oauthClients, oauthConsents, proposals } from "./schema";
+import { oauthClients, oauthConsents, proposals } from "./schema";
 import { executeBatch, executeMutation, lockCollections, type ExecutedMutation } from "./sync";
+import { ownerTargetAlbums, ownerTargetContainers } from "./targets";
 
 async function targets(tx: Transaction, owner: string, changes: ProposalChanges) {
   const ids = changes.map(({ edit }) => proposalTarget(edit));
-  const records = await tx
-    .select({ id: albums.id, artist: albums.artistCredit, title: albums.title })
-    .from(albums)
-    .where(
-      and(
-        eq(albums.ownerId, owner),
-        isNull(albums.trashedAt),
-        inArray(
-          albums.id,
-          ids.flatMap((t) => t.albumId ?? []),
-        ),
-      ),
-    );
-  const groups = ids.some((t) => t.containerId)
-    ? await tx
-        .select({
-          id: containers.id,
-          kind: containers.kind,
-          name: containers.name,
-          parentId: containers.parentId,
-        })
-        .from(containers)
-        .where(and(eq(containers.ownerId, owner), isNull(containers.trashedAt)))
-    : [];
+  const records = await ownerTargetAlbums(
+    tx,
+    owner,
+    ids.flatMap((t) => t.albumId ?? []),
+  );
+  const groups = ids.some((t) => t.containerId) ? await ownerTargetContainers(tx, owner) : [];
   const byId = new Map(records.map((row) => [row.id, row]));
   const nodes = new Map(groups.map((row) => [row.id, row]));
   return ids.map((t) =>
@@ -120,6 +104,14 @@ export async function reviewProposal(
   userId: string,
   id: string,
   decision?: ProposalDecision,
+  options?: {
+    execute?: (
+      tx: Transaction,
+      principal: McpPrincipal,
+      mutation: Mutation,
+      batchId: string,
+    ) => Promise<ExecutedMutation>;
+  },
 ) {
   const executed: ExecutedMutation[] = [];
   const reviewed = await db.transaction(async (tx) => {
@@ -176,7 +168,9 @@ export async function reviewProposal(
                 replayed: false,
                 result: { mutationId: mutation.mutationId, outcome: error },
               };
-            const done = await executeMutation(tx, principal, mutation, undefined, { batchId: id });
+            const done = options?.execute
+              ? await options.execute(tx, principal, mutation, id)
+              : await executeMutation(tx, principal, mutation, undefined, { batchId: id });
             executed.push(done);
             return done;
           },

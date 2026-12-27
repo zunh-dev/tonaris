@@ -41,6 +41,7 @@ import {
 } from "react";
 
 import {
+  chronology,
   findNameConflict,
   recoveryResultSchema,
   sameAlbumSchema,
@@ -538,6 +539,15 @@ function SameAlbumPrompt({
 }) {
   const keep = useRef<HTMLButtonElement>(null);
 
+  const chrono = chronology({
+    isLive: null,
+    originalYear: active.originalYear,
+    recordingYearStart: active.recordingYearStart ?? null,
+    recordingYearEnd: active.recordingYearEnd ?? null,
+  });
+  const year =
+    chrono.year === "—" ? undefined : chrono.recorded ? `rec. ${chrono.year}` : chrono.year;
+
   return (
     <Dialog open onOpenChange={(open) => !open && onKeep()}>
       <DialogContent initialFocus={keep}>
@@ -552,9 +562,7 @@ function SameAlbumPrompt({
           <RecordCard title={target.name} detail="In Trash" />
           <RecordCard
             title={active.title}
-            detail={[active.artistCredit, active.originalYear, "In your collection"]
-              .filter(Boolean)
-              .join(" · ")}
+            detail={[active.artistCredit, year, "In your collection"].filter(Boolean).join(" · ")}
           />
         </div>
         <DialogFooter className="flex-wrap">

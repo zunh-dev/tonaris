@@ -73,7 +73,7 @@ test("⌘⌫ deletes the focused album after confirming; the inspector does too"
   expect(box && close && box.x < close.x).toBe(true);
   await remove.hover();
   await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(
-    `Delete from collection…${apple ? "⌘⌫" : "Ctrl+⌫"}`,
+    `Delete from collection…${apple ? "⌘⌫" : "Ctrl+Backspace"}`,
   );
   await remove.click();
   await page

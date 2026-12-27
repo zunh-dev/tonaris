@@ -3,7 +3,7 @@
 // the groups; a switch shows them for a Mac or for Windows and Linux, starting from the reader's computer; Print
 // gives a one-sheet copy.
 
-import { shortcutReference } from "@/common/shortcuts";
+import { shortcutReference, type KeyJoiner } from "@/common/shortcuts";
 import { Printer } from "lucide-react";
 import { useState } from "react";
 
@@ -18,29 +18,17 @@ const capClass =
 /** The keys to learn first, by the keys the app gives them. */
 const firstKeys = ["⌘ K", "C", "L", "O", "E", "N", "Esc", "?"];
 
-const modifiers = new Set(["⌘", "⌥", "⇧"]);
-
-/**
- * How an entry's keys go together, as the `?` sheet lists them: with a modifier they're pressed together (⌘ K); the
- * Go to keys are pressed one after the other (G then H); any other pair is either key (↑ or ↓, J or K).
- */
-function joinerOf(keys: readonly string[], action: string): "" | "then" | "or" {
-  if (keys.length < 2 || keys.some((key) => modifiers.has(key))) return "";
-  return action.startsWith("Go to") ? "then" : "or";
-}
-
 function KeyCaps({
   keys,
-  action,
+  joiner = "",
   apple,
   large = false,
 }: {
   keys: readonly string[];
-  action: string;
+  joiner?: KeyJoiner;
   apple: boolean;
   large?: boolean;
 }) {
-  const joiner = joinerOf(keys, action);
   return (
     <span className="flex shrink-0 items-center gap-1">
       <span aria-hidden className="contents">
@@ -131,12 +119,12 @@ export function Shortcuts() {
           Learn these first
         </h2>
         <ul className="grid gap-3 sm:grid-cols-2">
-          {first.map(({ keys, action }) => (
+          {first.map(({ keys, action, joiner }) => (
             <li
               key={action}
               className="flex items-center gap-4 rounded-lg border border-subtle bg-panel px-4 py-3"
             >
-              <KeyCaps keys={keys} action={action} apple={apple} large />
+              <KeyCaps keys={keys} joiner={joiner} apple={apple} large />
               <span className="text-base text-fg-secondary">{action}</span>
             </li>
           ))}
@@ -152,7 +140,7 @@ export function Shortcuts() {
           >
             <h2 className="mb-2 text-title text-fg-primary">{group.title}</h2>
             <dl className="flex flex-col">
-              {group.keys.map(({ keys, action }) => (
+              {group.keys.map(({ keys, action, joiner }) => (
                 <div
                   key={action}
                   className="flex items-center justify-between gap-4 border-t border-subtle py-2"
@@ -160,7 +148,7 @@ export function Shortcuts() {
                   <dt className="text-base text-fg-secondary">{action}</dt>
                   <dd className="m-0">
                     {keys.length > 0 ? (
-                      <KeyCaps keys={keys} action={action} apple={apple} />
+                      <KeyCaps keys={keys} joiner={joiner} apple={apple} />
                     ) : (
                       <span className="text-small text-fg-tertiary">
                         No key; find it with {keyLabel("⌘", apple)}K

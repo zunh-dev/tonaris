@@ -190,6 +190,7 @@ export {
   type CommandContext,
   type CommandResult,
   type MutationTarget,
+  type ResubmittableMutation,
 } from "./commands";
 export {
   blankAlbum,
@@ -362,13 +363,6 @@ export {
   bootstrapSchema,
   changeOps,
   changeSchema,
-  fullBootstrapSchema,
-  fullChangeSchema,
-  fullChange,
-  priorAlbumRecord,
-  originalBootstrapSchema,
-  originalChange,
-  originalChangeSchema,
   membershipAddResultSchema,
   mutationResultSchema,
   mutationSchema,
@@ -521,7 +515,6 @@ export {
   sharedEntrySchema,
   sharedInvalidateSchema,
   sharedSnapshotSchema,
-  originalSharedSnapshotSchema,
   sharedWithMeSchema,
   sourcesOf,
   unavailableLink,
@@ -664,3 +657,14 @@ export {
 export * from "./proposals";
 
 export * from "./history";
+
+export { mutationFieldLabels, type BaseField } from "./field-labels";
+export {
+  albumCategories,
+  albumListSchema,
+  isAlbumListText,
+  readAlbumList,
+  type AlbumListRead,
+  type ImportAlbum,
+  type ParsedAlbumListLink,
+} from "./album-list";

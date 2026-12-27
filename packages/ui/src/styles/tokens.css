@@ -25,6 +25,7 @@
   --white-980: oklch(0.98 0 0);
   --white-a5: oklch(1 0 0 / 5%);
   --white-a11: oklch(1 0 0 / 11%);
+  --white-a92: oklch(1 0 0 / 92%);
   --gray-295: oklch(0.295 0.006 285);
   /* Folder and list colors (DS-27, TON-175): one lightness band, so each reads as clearly on the dark theme. */
   --red-700: oklch(0.7 0.16 25);
@@ -43,8 +44,10 @@
   --red-660: oklch(0.66 0.19 25);
   --blue-720: oklch(0.72 0.11 240);
   --black-000: oklch(0 0 0);
+  --black-a20: oklch(0 0 0 / 20%);
   --black-a35: oklch(0 0 0 / 35%);
   --black-a40: oklch(0 0 0 / 40%);
+  --black-a45: oklch(0 0 0 / 45%);
   /* Stacking layers (DS-18) */
   --z-sticky: 10;
   --z-resize-handle: 20;
@@ -74,8 +77,11 @@
   --bg-on-artwork: var(--gray-140-a75);
   --border-subtle: var(--gray-309);
   --border-strong: var(--gray-565);
-  /* The faint light edge inside a cover (DS-23). */
+  /* The faint light edge inside a cover (DS-23), and the ring of a selection checkbox over a cover (DS-10). */
   --border-artwork: var(--white-a11);
+  --border-on-artwork: var(--white-a92);
+  --bg-check-on-artwork: var(--black-a20);
+  --shadow-check-on-artwork: var(--black-a45);
   --fg-primary: var(--gray-963);
   --fg-secondary: var(--gray-824);
   --fg-tertiary: var(--gray-710);
@@ -231,6 +237,8 @@
   --shadow-floating: 0 8px 24px var(--shadow-color), 0 0 0 1px var(--border-subtle);
   /* Covers in cards and the album panel (DS-16, TON-167). */
   --shadow-artwork: 0 1px 2px var(--shadow-soft), 0 6px 16px var(--shadow-soft);
+  /* A card selection checkbox over a cover (DS-10, DRIFT-132). */
+  --shadow-check-on-artwork: 0 1px 3px var(--shadow-check-on-artwork);
 
   /* Semantic tokens, named after the design spec: bg.panel is `bg-panel`, border.strong `border-strong`. */
   --color-app: var(--bg-app);
@@ -241,9 +249,11 @@
   --color-frosted: var(--bg-frosted);
   --color-field: var(--bg-field);
   --color-on-artwork: var(--bg-on-artwork);
+  --color-check-on-artwork: var(--bg-check-on-artwork);
   --color-subtle: var(--border-subtle);
   --color-strong: var(--border-strong);
   --color-artwork: var(--border-artwork);
+  --color-border-on-artwork: var(--border-on-artwork);
   --color-fg-primary: var(--fg-primary);
   --color-fg-secondary: var(--fg-secondary);
   --color-fg-tertiary: var(--fg-tertiary);

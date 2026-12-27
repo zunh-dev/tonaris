@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Album } from "./albums";
 import { buildExport, exportJsonSchema, exportSchema, withheld, type ExportSource } from "./export";
+import { renderViewer } from "./export-viewer";
 import { uuidv7 } from "./ids";
 import { appViewDefaults } from "./views";
 
@@ -54,6 +55,14 @@ const empty = (): ExportSource => ({
 });
 
 const everything = () => true;
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  const bytes = new Uint8Array(digest);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `sha256-${btoa(binary)}`;
+}
 
 describe("buildExport", () => {
   test("a folder's or list's color and icon are kept (TON-175, TON-306)", () => {
@@ -299,5 +308,36 @@ describe("buildExport", () => {
       "personal",
       "trash",
     ]);
+  });
+
+  test("offline export viewer CSP hashes match its inline style and script blocks (DRIFT-121)", async () => {
+    const data = exportSchema.parse(
+      buildExport(
+        {
+          ...empty(),
+          albums: [
+            album("Recorded Only", {
+              originalYear: null,
+              recordingYearStart: 1956,
+              recordingYearEnd: 1960,
+            }),
+          ],
+        },
+        everything,
+      ),
+    );
+    const html = renderViewer(data);
+    const styleBody = html.match(/<style>([\s\S]*?)<\/style>/)?.[1];
+    const scriptBody = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)?.[1];
+    expect(styleBody).toBeTruthy();
+    expect(scriptBody).toBeTruthy();
+    expect(csp).toBeTruthy();
+
+    expect(csp).toContain(`style-src '${await sha256(styleBody!)}'`);
+    expect(csp).toContain(`script-src '${await sha256(scriptBody!)}'`);
+    expect(scriptBody).toContain("function yearOf(album)");
+    expect(scriptBody).toContain("album.recordingYearStart");
+    expect(scriptBody).toContain('normalize("NFD")');
   });
 });

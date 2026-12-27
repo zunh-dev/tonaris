@@ -98,9 +98,7 @@ test("a link's content, without a session, with artwork signed", async () => {
   expect(response.status).toBe(200);
   const snapshot = sharedSnapshotSchema.parse(await response.json());
   expect(snapshot.rootId).toBe(doom);
-  expect(snapshot.albums[0]).not.toHaveProperty("description");
-  const details = await t.call("/v1/s/" + token + "/details");
-  expect(sharedSnapshotSchema.parse(await details.json()).albums[0]?.description).toBe("Play loud");
+  expect(snapshot.albums[0]?.description).toBe("Play loud");
   expect(snapshot.owner).toEqual({ displayName: "Denis", avatarHue: 240 });
   expect(JSON.stringify(snapshot)).not.toContain("Doom, mostly.");
   expect(snapshot.albums).toEqual([

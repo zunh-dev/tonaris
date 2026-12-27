@@ -27,12 +27,17 @@ import { useEffect } from "react";
 
 import { Button } from "@tonaris/ui/components/button";
 
+import gatefoldStylesheet from "@/features/collection/gatefold.css?url";
+
 // The open album inspector, on any view (DS-32, DS-46); anything but an ID is dropped.
 // Made outside the route's options: inferred inside them, beside the functions there, its key's type is lost.
 const albumSearch = uuidSearch("album");
 
 export const Route = createFileRoute("/_workspace")({
   ssr: false,
+  head: () => ({
+    links: [{ rel: "stylesheet", href: gatefoldStylesheet }],
+  }),
   validateSearch: albumSearch,
   beforeLoad: async ({ location }) => {
     const account = await currentAccount();

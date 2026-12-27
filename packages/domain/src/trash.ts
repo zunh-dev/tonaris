@@ -562,6 +562,8 @@ export const sameAlbumSchema = z.object({
   title: z.string(),
   artistCredit: z.string(),
   originalYear: z.int().nullable(),
+  recordingYearStart: z.int().nullable().optional(),
+  recordingYearEnd: z.int().nullable().optional(),
 });
 export type SameAlbum = z.infer<typeof sameAlbumSchema>;
 
@@ -589,6 +591,8 @@ async function recoverAlbumUnit(
         title: each.title,
         artistCredit: each.artistCredit,
         originalYear: each.originalYear,
+        recordingYearStart: each.recordingYearStart,
+        recordingYearEnd: each.recordingYearEnd,
       }));
       return { status: "needs_input", need: "match", candidates };
     }
