@@ -17,7 +17,7 @@ Help's home at `/help` and each page at `/help/{section}/{page}` SHALL be public
 - **THEN** the response is a 404 that reads "This page isn't in Help", with a link to Help's home
 
 ### Requirement: Help is organized by what people want to do
-Help's pages SHALL be grouped in sections named for goals, such as Start here, Add albums and Share, in a fixed order (FR-16.1, DS-122). Each page SHALL open with its section, its title and a one-sentence answer, say "Needs a computer" when its tasks need one, and close with related pages and the previous and next pages in reading order. Help's home SHALL offer the two pages for someone new and every section with its pages.
+Help's pages SHALL be grouped in sections named for goals, such as Start here, Add albums and Share, in a fixed order (FR-16.1, DS-122). Each page SHALL open with its section, its title and a one-sentence answer, say "Needs a computer" when its tasks need one, and close with related pages and the previous and next pages in reading order. Help's home SHALL offer the three starter guides and every section with its pages.
 
 #### Scenario: Reading a page
 - **WHEN** a visitor opens Your first ten minutes
@@ -25,7 +25,7 @@ Help's pages SHALL be grouped in sections named for goals, such as Start here, A
 
 #### Scenario: The home
 - **WHEN** a visitor opens `/help`
-- **THEN** they see "Tonaris Help", "New here?" with What Tonaris is and Your first ten minutes, and a searchable directory grouped by topic
+- **THEN** they see "Tonaris Help", "New here?" with What Tonaris is, Your first ten minutes and Ways to share, and a searchable directory grouped by topic
 
 ### Requirement: Help's contents follow the page on view
 On a computer, Help's contents SHALL sit beside every page including the home, with the current section open and the current page marked. On a phone, a Contents button SHALL open them in a sheet that closes on a choice (DS-122). From 1280 px, a page with two or more sections SHALL show On this page, marking the section in view.
@@ -128,7 +128,7 @@ The account menu, on a computer and a phone, SHALL offer Help; ⌘K SHALL offer 
 - **THEN** `/help/search?q=dark%20mode` opens in a new tab, and the palette closes
 
 ### Requirement: "Learn more" goes where people hesitate
-"Learn more" SHALL link to the Help section about what's in front of the reader, in a new tab, in the sharing dialog, the "Which album is this?" card, Custom fields, Connections, Export, Trash, Activity and an empty collection, and nowhere else (FR-16.5, DS-122). A screen reader SHALL hear what it's about.
+"Learn more" SHALL link to the Help section about what's in front of the reader, in a new tab, in the Add albums dialog, the sharing dialog, the "Which album is this?" card, Custom fields, Connections, Export, Trash, Activity and an empty collection, and nowhere else (FR-16.5, DS-122). A screen reader SHALL hear what it's about.
 
 #### Scenario: At Connections
 - **WHEN** someone chooses Learn more under Connected clients

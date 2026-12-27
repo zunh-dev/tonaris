@@ -591,7 +591,7 @@
   "anchor": "release-types",
   "keywords": "",
   "keys": "",
-  "text": "An album's release type is Album, EP, Single or Compilation, from MusicBrainz. Live is separate, so an album can be a live compilation. When MusicBrainz doesn't say, the type is Unknown. When albums show as covers, a small label in a cover's top-left corner says EP, Single, Compilation or Live. A studio album has no label. In rows, the type has a column of its own. Labels show what isn't a plain studio album. Live albums show when they were recorded."
+  "text": "An album's release type is Album, EP, Single or Compilation, from MusicBrainz. Live is separate, so an album can be a live compilation. When MusicBrainz doesn't say, the type is Unknown. When albums show as covers, a small label beside the year or artist says EP, Single, Compilation or Live. A studio album has no label. In rows, the type has a column of its own. Labels show what isn't a plain studio album. Live albums show when they were recorded."
  },
  {
   "id": "add-albums/where-details-come-from#your-edits-stay",
@@ -613,7 +613,7 @@
   "anchor": "what-properties-shows",
   "keywords": "",
   "keys": "",
-  "text": "Open an album and scroll to Properties, at the bottom of the album panel. It lists: Release type and Live. Original release year, and for a live album Recording year or range, with a line saying which year the album sorts by. Added: the date you added the album. In lists: how many lists it's in, or \"None, in Unsorted\". Links: the services it has links for. In Editing mode, the release type and years move up, under Chronology, where you can change them. On a phone, open an album to see the same Properties."
+  "text": "Open an album and scroll to Properties, at the bottom of the album panel. It lists: Release type and Live. Original release year, and for a live album or any album with one Recording year or range, with a line saying which year the album sorts by. Added: the date you added the album. In lists: how many lists it's in, or \"None, in Unsorted\". Links: the services it has links for. In Editing mode, the release type and years move up, under Chronology, where you can change them. On a phone, open an album to see the same Properties."
  },
  {
   "id": "add-albums/fix-details",
@@ -1702,7 +1702,7 @@
   "anchor": "what-people-see",
   "keywords": "",
   "keys": "",
-  "text": "The names, descriptions, colors and icons of the shared folders and lists. The albums in its lists, with title, artist, year, cover and streaming links. Custom fields: people who can edit see all your fields, so they can fill them in. People who can only view don't see custom fields. Your display name and avatar. Never your email address. Each person sorts and lays out what you share their own way. Your sort and your order stay yours."
+  "text": "The names, descriptions, colors and icons of the shared folders and lists. The albums in its lists, with title, artist, year, description, cover and streaming links. Custom fields: people who can edit see all your fields, so they can fill them in. People who can only view don't see custom fields. Your display name and avatar. Never your email address. Each person sorts and lays out what you share their own way. Your sort and your order stay yours."
  },
  {
   "id": "share/ways-to-share#what-stays-private",
@@ -1966,7 +1966,7 @@
   "anchor": "open-a-shared-link",
   "keywords": "",
   "keys": "",
-  "text": "A link opens in any browser, without an account. You see the folder or list, who shared it, and the albums with their streaming links. You can sort it and switch between rows and a grid, for this visit only. When you're signed in to Tonaris, the page offers Add to Shared with me. Choose it to keep the share; it then says In Shared with me. Opening a link on its own adds nothing. A link that says \"This link isn't available. Ask the person who shared it for a new one.\" was turned off, or what it shares is in Trash."
+  "text": "A link opens in any browser, without an account. You see the folder or list, who shared it, and the albums with their streaming links. You can sort it and switch between rows, a grid and Gatefold, for this visit only. When you're signed in to Tonaris, the page offers Add to Shared with me. Choose it to keep the share; it then says In Shared with me. Opening a link on its own adds nothing. A link that says \"This link isn't available. Ask the person who shared it for a new one.\" was turned off, or what it shares is in Trash."
  },
  {
   "id": "share/shared-with-you#leave-or-remove-a-share",
@@ -2516,7 +2516,7 @@
   "anchor": "what-you-can-do-on-a-phone",
   "keywords": "",
   "keys": "",
-  "text": "Your folders and lists, with Collection map and Unsorted below them. Browse. The first screen shows your folders and lists, with Unsorted below them. Tap a folder or list to open it, and tap the back arrow at the top left to go up. Two or more levels down, tap the name at the top to go straight to Collection or any folder above. See your collection on a map. Under Mine, tap Collection map. The map starts with folders. Turn on Show lists to include lists. Pinch to zoom and drag to move around. Tap a folder to center it. If it holds only lists, they appear automatically. Tap the center to open the folder or tap a list to open it directly. Use Find on map to search the current branches. Tap Back to return or use your avatar in the path to see the whole map. See what others share with you. On the first screen, switch from Mine to Shared. Search. Tap the magnifying glass at the top to find folders and lists by name, and albums by title or artist. Open an album. Tap an album to see its details, then tap one of its links, such as Apple Music, to open it there. Change how a view looks. Tap the View options button at the top to choose the sort, the grouping, and rows or a grid. Approve an agent's requests. Approvals work fully on a phone. An album's details, with a link for each service it's on. To open albums in your streaming apps rather than their websites, tap your account button at the top right, then Settings, then Preferences, and set Open links in to App."
+  "text": "Your folders and lists, with Collection map and Unsorted below them. Browse. The first screen shows your folders and lists, with Unsorted below them. Tap a folder or list to open it, and tap the back arrow at the top left to go up. Two or more levels down, tap the name at the top to go straight to Collection or any folder above. See your collection on a map. Under Mine, tap Collection map. The map starts with folders. Turn on Show lists to include lists. Pinch to zoom and drag to move around. Tap a folder to center it. If it holds only lists, they appear automatically. Tap the center to open the folder or tap a list to open it directly. Use Find on map to search the current branches. Tap Back to return or use your avatar in the path to see the whole map. See what others share with you. On the first screen, switch from Mine to Shared. Search. Tap the magnifying glass at the top to find folders and lists by name, and albums by title or artist. Open an album. Tap an album to see its details, then tap one of its links, such as Apple Music, to open it there. Change how a view looks. Tap the View options button at the top to choose the sort, the grouping, and rows, a grid or Gatefold. Approve an agent's requests. Approvals work fully on a phone. An album's details, with a link for each service it's on. To open albums in your streaming apps rather than their websites, tap your account button at the top right, then Settings, then Preferences, and set Open links in to App."
  },
  {
   "id": "phone/on-your-phone#what-needs-a-computer",
@@ -2692,7 +2692,7 @@
   "anchor": "whats-in-the-zip",
   "keywords": "",
   "keys": "",
-  "text": "tonaris-export.json: everything, complete, for programs and AI tools. tonaris-export.schema.json: a description of that file's format, for programs. collection.html opens in your browser after you unzip the download. Browse folders and lists or search for an album by title or artist. Open an album to read its details. You can do all of this offline, even if you have closed your account. The viewer shows links as text and leaves artwork online. collection.md: a readable outline of your collection. Each folder is a heading and each list a table, in your order, with title, artist, year, type, links and your own fields. Unsorted and Trash follow, with Trash's dates. README.md: explains the files, in plain English. The export holds: every album, including those in Unsorted and Trash. An album in several lists is in it once. your folders and lists, with their descriptions. your custom fields and their values. how you arranged and viewed each folder and list."
+  "text": "tonaris-export.json: everything, complete, for programs and AI tools. tonaris-export.schema.json: a description of that file's format, for programs. collection.html opens in your browser after you unzip the download. Browse folders and lists or search for an album by title or artist. Open an album to read its details. You can do all of this offline, even if you have closed your account. The viewer shows links as text and leaves artwork online. collection.md: a readable outline of your collection. Each folder is a heading and each list a table, in your order, with title, artist, year, type, description, links and your own fields. Unsorted and Trash follow, with Trash's dates. README.md: explains the files, in plain English. The export holds: every album, with its description, including those in Unsorted and Trash. An album in several lists is in it once. your folders and lists, with their descriptions. your custom fields and their values. how you arranged and viewed each folder and list."
  },
  {
   "id": "account/export#what-it-leaves-out",
@@ -3066,7 +3066,7 @@
   "anchor": "text",
   "keywords": "",
   "keys": "",
-  "text": "What Characters, at most An album's title, or its artist 1,000 A folder, list, field or option name 200 A folder's or list's description 2,000 A text field's value on an album 2,000 Your About text 160"
+  "text": "What Characters, at most An album's title, or its artist 1,000 A folder, list, field or option name 200 An album's, folder's or list's description 2,000 A text field's value on an album 2,000 Your About text 160"
  },
  {
   "id": "reference/limits#how-much-at-a-time",
@@ -3231,7 +3231,7 @@
   "anchor": "can-i-add-songs-or-playlists",
   "keywords": "",
   "keys": "",
-  "text": "Tonaris keeps albums, EPs, singles, live albums and compilations, not songs. A link to a song adds the album the song is on. Playlist links don't work: to keep a playlist's albums, make a list and add each album's link. Services and links Tonaris reads"
+  "text": "Tonaris keeps albums, EPs, singles, live albums and compilations, not songs. A link to a song adds the album the song is on. A playlist link can't add an album: to keep a playlist's albums, make a list and add each album's link. You can still add a playlist link to an album you already have, in the album panel. Services and links Tonaris reads"
  },
  {
   "id": "help/questions#why-does-an-album-show-this-year",
