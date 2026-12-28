@@ -1,0 +1,18 @@
+// The isolated GPUI package has its own lockfile and target directory (TS-05).
+import { $ } from "bun";
+
+const native = new URL("../../native/", import.meta.url);
+const desktop = new URL("crates/tonaris-desktop/", native);
+
+async function check(directory: URL) {
+  const cargo = $.cwd(Bun.fileURLToPath(directory));
+  await cargo`cargo fmt --all --check`;
+  await cargo`cargo clippy --locked --all-targets -- -D warnings`;
+  await cargo`cargo test --locked`;
+}
+
+await check(native);
+await check(desktop);
+const build = $.cwd(Bun.fileURLToPath(desktop));
+await build`cargo build --release --locked`;
+await build`mise exec cargo-deny@0.22.3 -- cargo deny check`;
