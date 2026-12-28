@@ -340,3 +340,42 @@ fn optimistic_deletes_update_dependents_and_rollback() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn offline_placement_forgets_departures_and_leads_unsorted() -> Result<()> {
+    let (_dir, _paths, mut store, _) = setup()?;
+    let apply =
+        |s: &mut Store, m: Value| -> Result<()> { s.enqueue(&[serde_json::from_value(m)?]) };
+    apply(
+        &mut store,
+        json!({"name":"order.set","args":{"viewKey":"unsorted","keys":{"old":"a0"}},"base":{"old":null},"mutationId":"a"}),
+    )?;
+    apply(
+        &mut store,
+        json!({"name":"album.create","args":{"id":"new","title":"Test","artistCredit":"One","originalYear":2000,"recordingYearStart":null,"recordingYearEnd":null,"releaseType":null,"isLive":null},"mutationId":"b"}),
+    )?;
+    let position = |s: &Store| s.snapshot().record::<Value>("position", "unsorted:new");
+    assert_eq!(position(&store)?.context("new")?["key"], "Zz");
+    let entry = json!({"listId":"list","albumId":"new"});
+    apply(
+        &mut store,
+        json!({"name":"membership.add","args":entry,"mutationId":"c"}),
+    )?;
+    assert!(position(&store)?.is_none());
+    apply(
+        &mut store,
+        json!({"name":"order.set","args":{"viewKey":"list","keys":{"new":"a0"}},"base":{"new":null},"mutationId":"d"}),
+    )?;
+    apply(
+        &mut store,
+        json!({"name":"membership.remove","args":entry,"mutationId":"e"}),
+    )?;
+    assert!(
+        store
+            .snapshot()
+            .record::<Value>("position", "list:new")?
+            .is_none()
+    );
+    assert_eq!(position(&store)?.context("returned")?["key"], "Zz");
+    Ok(())
+}

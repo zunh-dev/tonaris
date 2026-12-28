@@ -1,20 +1,50 @@
-use super::{Dialog, Layout, Workspace, sidebar::hint, toolbar::button};
+use super::{Dialog, Layout, Workspace, page::Page, sidebar::hint, toolbar::button};
 use crate::{
-    backend::DemoBackend,
     startup::Action,
     style::{self, icon},
 };
 use gpui_kit::{
-    Div, FontWeight, Image, ImageFormat, ObjectFit, div, img, linear_color_stop, linear_gradient,
+    Div, FontWeight, ObjectFit, TestSupportExt as _, div, img, linear_color_stop, linear_gradient,
     prelude::*, px, rgb,
 };
-use serde::Deserialize;
-use std::sync::Arc;
-use tonaris_sync::core::{
-    order,
-    wire::{Album, SortDir, SortMode},
-};
+use tonaris_sync::core::{order, wire::Album};
 
+pub(super) fn plain(source: &str) -> String {
+    use tonaris_sync::core::description::{Block, Line, Run, parse};
+    fn line(runs: &Line) -> String {
+        runs.iter()
+            .map(|run| match run {
+                Run::Text(text) => text.clone(),
+                Run::Strong(label) | Run::Emphasis(label) | Run::Link { label, .. } => line(label),
+            })
+            .collect()
+    }
+    let lines = |rows: &Vec<Line>| rows.iter().map(line).collect::<Vec<_>>().join("\n");
+    parse(source)
+        .into_iter()
+        .map(|b| match b {
+            Block::Paragraph(rows) => lines(&rows),
+            Block::List {
+                ordered,
+                start,
+                items,
+            } => items
+                .iter()
+                .enumerate()
+                .map(|(i, rows)| {
+                    let prefix = if ordered {
+                        format!("{}.", usize::from(start) + i)
+                    } else {
+                        "•".into()
+                    };
+                    format!("{prefix} {}", lines(rows))
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
 pub(super) fn heading(text: impl Into<String>) -> Div {
     div()
         .text_size(px(16.))
@@ -28,296 +58,7 @@ pub(super) fn note(text: impl Into<String>) -> Div {
         .child(text.into())
 }
 
-fn art(album: &Album) -> Option<Arc<Image>> {
-    let bytes = DemoBackend::cover(album.artwork_url.as_deref()?)?;
-    Some(Arc::new(Image::from_bytes(
-        ImageFormat::Webp,
-        bytes.to_vec(),
-    )))
-}
-fn sleeve(album: &Album, width: f32) -> Div {
-    div()
-        .size(px(width))
-        .rounded(px(6.))
-        .overflow_hidden()
-        .bg(rgb(style::BG_RAISED))
-        .flex()
-        .items_center()
-        .justify_center()
-        .map(|tile| {
-            if let Some(source) = art(album) {
-                tile.child(img(source).size_full().rounded(px(6.)))
-            } else {
-                tile.child(icon("list", style::FG_TERTIARY).size(px(34.)))
-            }
-        })
-}
-
 impl Workspace {
-    pub(super) fn view(&self) -> serde_json::Value {
-        self.library
-            .copy
-            .record("view", &self.nav.current.id)
-            .ok()
-            .flatten()
-            .unwrap_or_default()
-    }
-
-    pub(super) fn preview(&self) -> Vec<Album> {
-        if !self.catalog.items[&self.nav.current.id].albums() {
-            return vec![];
-        }
-        let id = self.nav.current.id.as_str();
-        let copy = &self.library.copy;
-        let mut albums = if let Some(shared) = &self.library.demo
-            && id.starts_with("shared/")
-        {
-            shared.albums.clone()
-        } else if id == "unsorted" {
-            copy.unsorted()
-                .ok()
-                .into_iter()
-                .flat_map(|rows| {
-                    rows.iter()
-                        .take(24)
-                        .filter_map(|row| Album::deserialize(row).ok())
-                        .collect::<Vec<_>>()
-                })
-                .collect()
-        } else if let Ok(rows) = copy.group("membership", id) {
-            rows.iter()
-                .take(24)
-                .filter_map(|r| copy.record::<Album>("album", r["albumId"].as_str()?).ok()?)
-                .collect()
-        } else {
-            vec![]
-        };
-        let view = self.view();
-        let dir = if view["sortDir"] == "desc" {
-            SortDir::Desc
-        } else {
-            SortDir::Asc
-        };
-        let mut rows: Vec<_> = albums.iter().collect();
-        order::albums(&mut rows, &SortMode::Year, &dir, &order::Keys::default());
-        albums = rows.into_iter().cloned().collect();
-        albums
-    }
-
-    fn panorama(&self, width: f32, albums: &[Album]) -> Div {
-        let item = &self.catalog.items[&self.nav.current.id];
-        let count = item.count.unwrap_or(albums.len());
-        let years = albums.iter().filter_map(|a| a.original_year);
-        let mut banner = div()
-            .relative()
-            .flex()
-            .flex_col()
-            .justify_end()
-            .overflow_hidden()
-            .h(px(if width < 1100. {
-                96.
-            } else if width >= 1600. {
-                160.
-            } else {
-                130.
-            }))
-            .px(px(20.))
-            .pb(px(16.))
-            .gap(px(5.))
-            .w_full()
-            .flex_shrink_0()
-            .bg(rgb(style::BG_APP));
-        if let Some(image) = albums.iter().find_map(art) {
-            banner = banner
-                .child(
-                    img(image)
-                        .absolute()
-                        .inset_0()
-                        .size_full()
-                        .object_fit(ObjectFit::Cover),
-                )
-                .child(div().absolute().inset_0().bg(linear_gradient(
-                    90.,
-                    linear_color_stop(rgb(style::BG_APP).opacity(0.94), 0.),
-                    linear_color_stop(rgb(style::BG_APP).opacity(0.66), 1.),
-                )));
-        }
-        let mut details = div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .text_size(px(12.))
-            .child(format!(
-                "{count} {}",
-                if count == 1 { "album" } else { "albums" }
-            ));
-        if let (Some(first), Some(last)) = (years.clone().min(), years.max())
-            && first < last
-            && count == albums.len()
-        {
-            details = details.child(format!("{first}–{last}"));
-        }
-        banner
-            .child(
-                div()
-                    .font_family(if cfg!(target_os = "macos") {
-                        "Iowan Old Style"
-                    } else {
-                        "DejaVu Serif"
-                    })
-                    .text_size(px(if width < 1100. { 34. } else { 42. }))
-                    .line_height(px(if width < 1100. { 38. } else { 48. }))
-                    .truncate()
-                    .child(item.name.clone()),
-            )
-            .child(details)
-    }
-
-    fn covers(&self, width: f32, albums: &[Album], cx: &Context<'_, Self>) -> Div {
-        let cols = ((width - 40. + 16.) / 172.).floor().max(1.);
-        let size = ((width - 40. + 16.) / cols).floor() - 16.;
-        let mut grid = div().flex().flex_wrap().gap(px(16.)).w_full();
-        for album in albums {
-            let target = album.id.clone();
-            let selected = self.nav.current.selection.as_ref() == Some(&target);
-            grid = grid.child(
-                div()
-                    .id(format!("sleeve-{target}"))
-                    .w(px(size))
-                    .flex()
-                    .flex_col()
-                    .cursor_pointer()
-                    .child(div().relative().mb(px(7.)).child(sleeve(album, size)).when(
-                        selected,
-                        |tile| {
-                            tile.child(
-                                div()
-                                    .absolute()
-                                    .inset(px(-3.))
-                                    .rounded(px(8.))
-                                    .border_2()
-                                    .border_color(rgb(style::FOCUS)),
-                            )
-                        },
-                    ))
-                    .child(
-                        div()
-                            .font_weight(FontWeight(585.))
-                            .truncate()
-                            .child(album.title.clone()),
-                    )
-                    .child(
-                        note(album.artist_credit.clone())
-                            .truncate()
-                            .text_size(px(12.)),
-                    )
-                    .when_some(album.original_year, |d, y| d.child(hint(y.to_string())))
-                    .on_click(cx.listener(move |v, _, _, cx| {
-                        v.nav.current.selection = Some(target.clone());
-                        v.nav.current.panel = true;
-                        v.save();
-                        v.drawer = false;
-                        cx.notify();
-                    })),
-            );
-        }
-        grid
-    }
-
-    pub(super) fn center(
-        &self,
-        width: f32,
-        layout: &Layout,
-        albums: &[Album],
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        let available = width
-            - if layout.drawer { 0. } else { layout.sidebar }
-            - if layout.overlay { 0. } else { layout.panel };
-        let item = &self.catalog.items[&self.nav.current.id];
-        let mut pane = div().min_w_0().flex_1().h_full().overflow_hidden();
-        let mut scroller = div()
-            .id("view")
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .on_scroll(cx.listener(|v, _, _, cx| v.remember_scroll(cx)));
-        let mut body = div().flex().flex_col().gap(px(16.)).w_full().p(px(20.));
-        if item.albums() {
-            scroller = scroller.child(self.panorama(width, albums));
-            let dir = if self.view()["sortDir"] == "desc" {
-                "Newest first"
-            } else {
-                "Oldest first"
-            };
-            body = body.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        button("Sort albums")
-                            .gap(px(6.))
-                            .px(px(6.))
-                            .child(icon("ArrowDownWideNarrow", style::FG_SECONDARY))
-                            .child("Year")
-                            .child(icon("ChevronDown", style::FG_TERTIARY).size(px(11.)))
-                            .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Display, w, cx))),
-                    )
-                    .child(note(dir).text_size(px(12.))),
-            );
-            if let Ok(Some(row)) = self
-                .library
-                .copy
-                .record::<serde_json::Value>("container", &item.id)
-                && let Some(first) = row["description"].as_str().and_then(|s| s.lines().next())
-            {
-                body = body.child(note(first.replace('*', "")));
-            }
-            if albums.is_empty() {
-                body = body.child(note(if item.id.starts_with("shared/") {
-                    "Shared with you"
-                } else if item.id == "unsorted" {
-                    "Albums outside your lists appear here."
-                } else {
-                    "No albums yet."
-                }));
-            }
-            if item.count.is_some_and(|count| count > albums.len()) {
-                body = body.child(note(format!(
-                    "Preview of {} albums from this list",
-                    albums.len()
-                )));
-            }
-            body = body.child(self.covers(available, albums, cx));
-        } else {
-            body = body.child(heading(item.name.clone()));
-            for id in item.children.iter().take(100) {
-                let child = &self.catalog.items[id];
-                let key = id.clone();
-                body = body.child(
-                    div()
-                        .id(format!("child-{id}"))
-                        .cursor_pointer()
-                        .flex()
-                        .gap(px(9.))
-                        .items_center()
-                        .rounded_md()
-                        .h(px(32.))
-                        .px(px(8.))
-                        .hover(|d| d.bg(rgb(style::BG_HOVER)))
-                        .child(icon(&child.icon, child.color))
-                        .child(div().flex_1().truncate().child(child.name.clone()))
-                        .when_some(child.count, |d, n| d.child(hint(n.to_string())))
-                        .on_click(cx.listener(move |v, _, w, cx| v.go(&key, w, cx))),
-                );
-            }
-            body = self.destination(body, item, cx);
-        }
-        pane = pane.child(scroller.child(body));
-        pane
-    }
-
     fn destination(
         &self,
         body: Div,
@@ -374,7 +115,7 @@ impl Workspace {
         body
     }
 
-    pub(super) fn panel(&self, layout: &Layout, albums: &[Album], cx: &Context<'_, Self>) -> Div {
+    pub(super) fn panel(&self, layout: &Layout, page: &Page, cx: &Context<'_, Self>) -> Div {
         let mut panel = div()
             .h_full()
             .w(px(layout.panel))
@@ -392,7 +133,7 @@ impl Workspace {
         let selected = current
             .selection
             .as_ref()
-            .and_then(|id| albums.iter().find(|a| a.id == *id));
+            .and_then(|id| page.albums.get(id));
         let mut header = div()
             .flex_shrink_0()
             .flex()
@@ -427,19 +168,14 @@ impl Workspace {
         let mut section = div().flex().flex_col().p(px(16.)).gap(px(8.)).w_full();
         if let Some(a) = selected {
             section = section
-                .child(sleeve(a, layout.panel - 33.))
+                .child(self.covers.sleeve(a, layout.panel - 33.))
                 .child(heading(a.title.clone()))
                 .child(note(a.artist_credit.clone()))
                 .when_some(a.original_year, |d, y| d.child(hint(y.to_string())));
         } else {
             section = section.child(heading(item.name.clone()));
-            if let Ok(Some(row)) = self
-                .library
-                .copy
-                .record::<serde_json::Value>("container", &item.id)
-                && let Some(text) = row["description"].as_str()
-            {
-                section = section.child(note(text.replace('*', "")));
+            if !item.description.is_empty() {
+                section = section.child(note(plain(&item.description)));
             }
             if item.albums() {
                 section = section.child(
@@ -451,7 +187,7 @@ impl Workspace {
                         .flex()
                         .justify_between()
                         .child(note("Albums"))
-                        .child(hint(item.count.unwrap_or(albums.len()).to_string())),
+                        .child(hint(item.count.unwrap_or(page.albums.len()).to_string())),
                 );
             }
         }
@@ -463,5 +199,594 @@ impl Workspace {
                 .min_h_0()
                 .child(section),
         )
+    }
+}
+
+// Each section has fixed geometry. Skip all rows outside the viewport except
+// one on either side, retaining the full extent for scrolling and history.
+pub(super) struct Band {
+    pub top: f32,
+    pub height: f32,
+    pub range: std::ops::Range<usize>,
+}
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(super) const fn count(n: f32) -> usize {
+    n.max(0.).floor() as usize
+}
+#[allow(clippy::cast_precision_loss)]
+pub(super) const fn units(n: usize) -> f32 {
+    n as f32
+}
+
+pub(super) fn book(size: f32) -> Div {
+    div()
+        .font_family(if cfg!(target_os = "macos") {
+            "Iowan Old Style"
+        } else {
+            "DejaVu Serif"
+        })
+        .text_size(px(size))
+        .line_height(px(size * 1.12))
+        .truncate()
+}
+pub(super) fn release(k: &str) -> &'static str {
+    match k {
+        "album" => "Album",
+        "single" => "Single",
+        "ep" => "EP",
+        "compilation" => "Compilation",
+        "live" => "Live",
+        _ => "Unclassified",
+    }
+}
+pub(super) fn year(a: &Album) -> String {
+    match (a.recording_year_start, a.original_year) {
+        (Some(y), _) => a
+            .recording_year_end
+            .filter(|e| *e != y)
+            .map_or_else(|| y.to_string(), |end| format!("{y}–{end}")),
+        (None, Some(y)) if a.is_live == Some(true) => format!("Rel. {y}"),
+        (_, Some(y)) => y.to_string(),
+        _ => String::new(),
+    }
+}
+impl Workspace {
+    fn panorama(&self, p: &Page, width: f32, height: f32) -> Div {
+        let item = &self.catalog.items[&p.route];
+        let mut banner = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .justify_end()
+            .overflow_hidden()
+            .h(px(height))
+            .px(px(20.))
+            .pb(px(15.))
+            .gap(px(5.))
+            .w_full()
+            .flex_shrink_0()
+            .bg(rgb(style::BG_APP));
+        let choice = self.header.as_ref().map_or(&p.saved, |d| &d.draft);
+        if let Some((source, color)) = p.header(choice).and_then(|a| self.covers.image(a, width)) {
+            banner = banner.bg(rgb(color));
+            if choice["headerQuiet"] != true {
+                let focus = f32::from(
+                    choice["headerPosition"]
+                        .as_u64()
+                        .and_then(|v| u8::try_from(v).ok())
+                        .unwrap_or(50),
+                ) / 100.;
+                banner = banner.child(
+                    img(source)
+                        .absolute()
+                        .top(px((height - width) * focus))
+                        .left_0()
+                        .size(px(width))
+                        .object_fit(ObjectFit::Cover),
+                );
+            }
+            banner = banner.child(div().absolute().inset_0().bg(linear_gradient(
+                90.,
+                linear_color_stop(rgb(style::BG_APP).opacity(0.91), 0.),
+                linear_color_stop(rgb(style::BG_APP).opacity(0.65), 1.),
+            )));
+        }
+        let n = p.albums.len();
+        let mut details = div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .text_size(px(12.))
+            .child(format!("{n} {}", if n == 1 { "album" } else { "albums" }));
+        if let Some((first, last)) = p.years
+            && first < last
+        {
+            details = details.child(format!("{first}–{last}"));
+        }
+        banner
+            .child(book(if height <= 96. { 34. } else { 42. }).child(item.name.clone()))
+            .child(details)
+    }
+    fn strip(&self, p: &Page, cx: &Context<'_, Self>) -> Div {
+        let label = match p.sort.as_str() {
+            "manual" => "Manual",
+            "name" => "Name",
+            "created" => "Created",
+            _ => "Year",
+        };
+        let mut row = div()
+            .flex()
+            .h(px(54.))
+            .flex_shrink_0()
+            .items_center()
+            .px(px(20.))
+            .gap(px(8.))
+            .child(
+                button("Sort")
+                    .px(px(6.))
+                    .gap(px(6.))
+                    .child(icon("ArrowDownWideNarrow", style::FG_SECONDARY))
+                    .child(label)
+                    .child(icon("ChevronDown", style::FG_TERTIARY).size(px(11.)))
+                    .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Display, w, cx))),
+            );
+        if self.device.editing && p.route != "root" {
+            row = row.child(
+                button("Edit header")
+                    .px(px(6.))
+                    .child("Edit header")
+                    .on_click(cx.listener(|v, _, _, cx| {
+                        if v.header.is_none() {
+                            v.header = v.page.as_deref().map(super::display::Header::new);
+                        }
+                        cx.notify();
+                    }))
+                    .test_support(),
+            );
+        }
+        if let Some(msg) = &self.message {
+            row = row.child(note(msg.clone()).text_size(px(11.)).min_w_0().truncate());
+        }
+        row.child(div().flex_1()).child(self.layouts(p, false, cx))
+    }
+    pub(super) fn group_heading(
+        &self,
+        name: &'static str,
+        n: usize,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let collapsed = self.collapsed.contains(name);
+        div()
+            .w_full()
+            .h(px(28.))
+            .flex_shrink_0()
+            .bg(rgb(style::BG_PANEL))
+            .child(
+                div()
+                    .id(format!("group-{name}"))
+                    .cursor_pointer()
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|d| d.border_1().border_color(rgb(style::FOCUS)))
+                    .flex()
+                    .size_full()
+                    .gap(px(6.))
+                    .items_center()
+                    .px(px(20.))
+                    .child(
+                        icon(
+                            if collapsed {
+                                "ChevronRight"
+                            } else {
+                                "ChevronDown"
+                            },
+                            style::FG_TERTIARY,
+                        )
+                        .size(px(12.)),
+                    )
+                    .child(release(name))
+                    .child(hint(n.to_string()))
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        if !v.collapsed.remove(name) {
+                            v.collapsed.insert(name);
+                        }
+                        v.refresh_page(cx);
+                        cx.notify();
+                    }))
+                    .test_support(),
+            )
+    }
+    fn empty(&self, p: &Page, cx: &Context<'_, Self>) -> Div {
+        let item = &self.catalog.items[&p.route];
+        let mut body = div()
+            .p(px(20.))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .items_start();
+        if item.id.starts_with("shared/") {
+            return body.child(note(if self.library.demo.is_some() {
+                "This shared view is empty."
+            } else {
+                "Shared with you"
+            }));
+        }
+        if item.albums() {
+            body = body
+                .child(note(if item.id == "unsorted" {
+                    "Albums outside your lists appear here."
+                } else {
+                    "No albums yet."
+                }))
+                .child(
+                    button("Add here")
+                        .px(px(10.))
+                        .bg(rgb(style::BG_SELECTED))
+                        .child("Add albums")
+                        .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Add, w, cx))),
+                );
+        } else {
+            body = body.child(note("Your folders and lists appear here."));
+        }
+        body
+    }
+    fn preface(&self, p: &Page, available: f32, header: f32, cx: &Context<'_, Self>) -> (Div, f32) {
+        let mut top = div().w_full().flex().flex_col().flex_shrink_0();
+        let mut height = header + 54.;
+        top = top
+            .child(if p.route == "root" {
+                heading("Collection").pt(px(20.)).px(px(20.)).h(px(header))
+            } else {
+                self.panorama(p, available, header)
+            })
+            .child(self.strip(p, cx));
+        if let Some(h) = &self.header {
+            height += 142.;
+            top = top.child(self.editor(p, h, available, cx));
+        }
+        if let Some(first) = p.description.lines().next() {
+            height += 34.;
+            top =
+                top.child(
+                    div()
+                        .flex()
+                        .px(px(20.))
+                        .gap(px(12.))
+                        .items_center()
+                        .pb(px(6.))
+                        .h(px(34.))
+                        .child(note(plain(first)).truncate().flex_1().min_w_0())
+                        .child(button("More description").child("More").on_click(
+                            cx.listener(|v, _, w, cx| v.open(Dialog::Description, w, cx)),
+                        )),
+                );
+        }
+        (top.h(px(height)), height)
+    }
+    fn location(&self, item: &crate::navigation::Item, cx: &Context<'_, Self>) -> Div {
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .p(px(20.))
+            .gap(px(12.))
+            .child(heading(item.name.clone()));
+        for id in &item.children {
+            if let Some(child) = self.catalog.items.get(id) {
+                let target = id.clone();
+                body = body.child(
+                    div()
+                        .id(format!("child-{id}"))
+                        .cursor_pointer()
+                        .flex()
+                        .gap(px(9.))
+                        .items_center()
+                        .child(icon(&child.icon, child.color))
+                        .child(child.name.clone())
+                        .on_click(cx.listener(move |v, _, w, cx| v.go(&target, w, cx))),
+                );
+            }
+        }
+        body
+    }
+    pub(super) fn center(
+        &mut self,
+        width: f32,
+        height: f32,
+        layout: &Layout,
+        p: &Page,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let left = if layout.drawer { 0. } else { layout.sidebar };
+        let available = width - left - if layout.overlay { 0. } else { layout.panel };
+        let item = &self.catalog.items[&p.route];
+        let pane = div()
+            .relative()
+            .min_w_0()
+            .flex_1()
+            .h_full()
+            .overflow_hidden();
+        let mut scroll = div()
+            .id("view")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .on_scroll(cx.listener(|v, _, _, cx| {
+                v.remember_scroll(cx);
+                cx.notify();
+            }));
+        if !item.albums() && item.kind.is_none() && item.id != "root" {
+            let body = self.location(item, cx);
+            return pane.child(scroll.child(self.destination(body, item, cx)));
+        }
+        if p.gatefold && !p.order.is_empty() {
+            return pane.child(self.fold(p, available, left, height, cx));
+        }
+        let header = if p.route == "root" {
+            46.
+        } else if width < 1100. {
+            96.
+        } else if width >= 1600. {
+            160.
+        } else {
+            130.
+        };
+        let (top, mut y) = self.preface(p, available, header, cx);
+        scroll = scroll.child(top);
+        if p.order.is_empty() && p.albums.is_empty() {
+            return pane.child(scroll.child(self.empty(p, cx)));
+        }
+        let grid = p.layout == "grid";
+        let cols = if grid {
+            count((available - 24.) / 172.).max(1)
+        } else {
+            1
+        };
+        self.columns = cols;
+        self.metrics.clear();
+        let size = ((available - 24.) / units(cols)).floor() - 16.;
+        let row_h = match (grid, item.albums()) {
+            (true, true) => size + 102.,
+            (true, false) => 112.,
+            (false, true) if available >= 500. => 36.,
+            _ => 52.,
+        };
+        let offset = -f32::from(self.scroll.offset().y);
+        let mut sticky = None;
+        for (name, range) in &p.sections {
+            if !name.is_empty() {
+                if offset > y {
+                    sticky = Some((*name, p.counts[name]));
+                    scroll = scroll.child(div().h(px(28.)));
+                } else {
+                    scroll = scroll.child(self.group_heading(name, p.counts[name], cx));
+                }
+                y += 28.;
+                if self.collapsed.contains(name) {
+                    continue;
+                }
+            }
+            let rows = range.len().div_ceil(cols);
+            let start = count((offset - y) / row_h).saturating_sub(1).min(rows);
+            let end = (count((offset + height - y) / row_h) + 2).min(rows);
+            self.metrics.push(Band {
+                top: y,
+                height: row_h,
+                range: range.clone(),
+            });
+            scroll = scroll.child(div().h(px(units(start) * row_h)));
+            for line in start..end {
+                let mut row = div().w_full().flex().h(px(row_h)).gap(px(16.)).px(px(20.));
+                let first = range.start + line * cols;
+                for index in first..(first + cols).min(range.end) {
+                    row = row.child(self.cell(p, index, size, grid, cx));
+                }
+                scroll = scroll.child(row);
+            }
+            scroll = scroll.child(div().h(px(units(rows - end) * row_h)));
+            y = units(rows).mul_add(row_h, y);
+        }
+        pane.child(scroll).when_some(sticky, |d, (name, len)| {
+            d.child(
+                self.group_heading(name, len, cx)
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .occlude(),
+            )
+        })
+    }
+}
+impl Workspace {
+    pub(super) fn services(p: &Page, id: &str, small: bool, cx: &Context<'_, Self>) -> Div {
+        let mut bar = div()
+            .flex()
+            .gap(px(if small { 6. } else { 12. }))
+            .items_center()
+            .text_color(rgb(style::FG_SECONDARY))
+            .h(px(20.));
+        for link in p.links.get(id).into_iter().flatten() {
+            let (text, short) = match link.service.as_str() {
+                "spotify" => ("Spotify", "Sp"),
+                "apple-music" => ("Apple Music", "AM"),
+                "tidal" => ("Tidal", "Ti"),
+                "qobuz" => ("Qobuz", "Q"),
+                "youtube-music" => ("YouTube Music", "YT"),
+                _ => continue,
+            };
+            let url = link.url.clone();
+            bar = bar.child(
+                div()
+                    .id(format!("service-{id}-{text}"))
+                    .aria_label(text)
+                    .cursor_pointer()
+                    .text_size(px(if small { 11. } else { 12. }))
+                    .hover(|d| d.underline().text_color(rgb(style::FG_PRIMARY)))
+                    .tooltip(move |_, cx| gpui_cn::Tooltip::build(text, cx))
+                    .child(
+                        if small && p.links.get(id).is_some_and(|links| links.len() > 2) {
+                            short.to_owned()
+                        } else {
+                            format!("{text} ↗")
+                        },
+                    )
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        cx.stop_propagation();
+                        v.send(Action::Service(url.clone()));
+                    })),
+            );
+        }
+        bar
+    }
+    fn album_cell(
+        &self,
+        p: &Page,
+        a: &Album,
+        size: f32,
+        grid: bool,
+        selected: bool,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let title = div()
+            .truncate()
+            .min_w_0()
+            .font_weight(FontWeight(if selected { 550. } else { 500. }))
+            .child(a.title.clone());
+        let artist = note(a.artist_credit.clone())
+            .truncate()
+            .text_size(px(12.))
+            .min_w_0();
+        let kind = release(order::group(a));
+        let detail = note(kind)
+            .text_size(px(11.))
+            .text_color(rgb(style::FG_TERTIARY));
+        if grid {
+            let cover = div()
+                .relative()
+                .mb(px(6.))
+                .child(self.covers.sleeve(a, size))
+                .when(selected, |c| {
+                    c.child(
+                        div()
+                            .absolute()
+                            .inset(px(-3.))
+                            .rounded(px(8.))
+                            .border_2()
+                            .border_color(rgb(style::FOCUS)),
+                    )
+                });
+            return div()
+                .w(px(size))
+                .flex()
+                .flex_col()
+                .child(cover)
+                .child(title)
+                .child(artist)
+                .child(div().flex().gap(px(8.)).child(hint(year(a))).child(detail))
+                .child(Self::services(p, &a.id, true, cx));
+        }
+        let mut row = div()
+            .min_w_0()
+            .flex_1()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(self.covers.sleeve(a, 26.));
+        if size < 460. {
+            row = row.child(div().flex_1().min_w_0().child(title).child(artist));
+        } else {
+            row = row.child(title.flex_1()).child(artist.flex_1());
+        }
+        if size > 550. {
+            row = row.child(detail.w(px(74.)));
+        }
+        row = row.child(hint(year(a)).w(px(76.)).text_right());
+        if size > 670. {
+            row = row.child(Self::services(p, &a.id, true, cx).w(px(110.)));
+        }
+        row
+    }
+    fn child_cell(&self, id: &str, grid: bool) -> Div {
+        let mut body = div().flex_1().min_w_0();
+        let Some(child) = self.catalog.items.get(id) else {
+            return body;
+        };
+        if grid {
+            body = body
+                .p(px(12.))
+                .rounded_md()
+                .bg(rgb(style::BG_RAISED))
+                .h(px(98.))
+                .hover(|d| d.bg(rgb(style::BG_HOVER)));
+        }
+        let n = child.count.unwrap_or_else(|| {
+            if child.folder() {
+                child.children.len()
+            } else {
+                0
+            }
+        });
+        let title = || {
+            div()
+                .font_weight(FontWeight(550.))
+                .truncate()
+                .child(child.name.clone())
+        };
+        let mut row = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(icon(&child.icon, child.color).size(px(if grid { 20. } else { 16. })));
+        if grid {
+            row = row.child(div().flex_1());
+        } else {
+            row = row.child(title().min_w_0().flex_1());
+        }
+        body = body.child(row.child(hint(n.to_string())));
+        if grid {
+            body = body.child(title().mt(px(8.)));
+        }
+        if let Some(first) = child.description.lines().next() {
+            body = body.child(note(plain(first)).text_size(px(12.)).truncate());
+        }
+        body
+    }
+    fn cell(
+        &self,
+        p: &Page,
+        index: usize,
+        size: f32,
+        grid: bool,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
+        let id = &p.order[index];
+        let selected = self.cursor_id.as_ref() == Some(id);
+        let mut cell = div()
+            .id(format!("sleeve-{id}"))
+            .relative()
+            .cursor_pointer()
+            .w(px(size))
+            .flex()
+            .rounded_md();
+        if !grid {
+            cell = cell
+                .h_full()
+                .items_center()
+                .gap(px(6.))
+                .px(px(6.))
+                .when(selected, |d| d.bg(rgb(style::BG_SELECTED)))
+                .hover(|d| d.bg(rgb(style::BG_HOVER)));
+        }
+        if let Some(a) = p.albums.get(id) {
+            cell = cell.child(self.album_cell(p, a, size, grid, selected, cx));
+        } else {
+            cell = cell.child(self.child_cell(id, grid));
+        }
+        if self.device.editing && p.sort.as_str() == "manual" {
+            cell = self.movable(cell, p, index, grid, cx);
+        }
+        let target = id.clone();
+        cell.on_click(cx.listener(move |v, _, w, cx| v.activate(&target, w, cx)))
+            .test_support()
     }
 }

@@ -572,7 +572,7 @@ mod tests {
             let user = auth.account(&client, false).await?;
             assert_eq!(user.admitted, agreed);
             if agreed {
-                crate::workspace::tests::live(origin, &client, &user).await?;
+                crate::workspace::tests::live(origin, &client, &user, &browser).await?;
             } else {
                 assert!(auth.account(&client, true).await?.admitted);
             }

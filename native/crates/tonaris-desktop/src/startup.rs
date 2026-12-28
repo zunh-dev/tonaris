@@ -83,6 +83,7 @@ pub enum Screen {
 #[derive(Clone)]
 pub struct Library {
     pub name: String,
+    pub artwork: Option<(Arc<tonaris_sync::Artwork>, tokio::runtime::Handle)>,
     pub copy: Arc<CollectionSnapshot>,
     pub demo: Option<Arc<tonaris_sync::core::wire::SharedSnapshot>>,
     pub offline: bool,
@@ -93,6 +94,7 @@ impl Library {
     pub fn demo(b: &DemoBackend) -> Self {
         Self {
             name: sleeves::NAME.into(),
+            artwork: None,
             copy: b.subscribe().borrow().clone(),
             demo: Some(b.shared.clone()),
             offline: false,
@@ -117,6 +119,7 @@ pub enum Action {
     Edit(Vec<Mutation>),
     Remember(tonaris_sync::Device),
     ReloadInbox,
+    Service(String),
 }
 
 pub struct WindowState {
@@ -187,15 +190,7 @@ impl Controller {
     }
 
     async fn demo(mut self, mut backend: DemoBackend) {
-        while let Some(action) = self.actions.recv().await {
-            if let Action::Terms | Action::Privacy | Action::Help = action {
-                let path = match action {
-                    Action::Terms => "terms",
-                    Action::Help => "help",
-                    _ => "privacy",
-                };
-                let _ = open(format!("{}/{path}", self.options.web)).await;
-            }
+        while let Some(action) = self.next().await {
             if let Action::Edit(items) = action {
                 if backend.edit(items).await.is_err() {
                     self.show(Screen::Retry(Fault::Local));
@@ -209,6 +204,12 @@ impl Controller {
     async fn next(&mut self) -> Option<Action> {
         loop {
             let url = match self.actions.recv().await? {
+                Action::Service(url) => {
+                    if let Ok(link) = tonaris_sync::core::links::parse_link(&url) {
+                        let _ = open(link.url).await;
+                    }
+                    continue;
+                }
                 Action::Help => format!("{}/help", self.options.web),
                 Action::Terms => format!("{}/terms", self.options.web),
                 Action::Privacy => format!("{}/privacy", self.options.web),
@@ -387,6 +388,10 @@ impl Controller {
         let mut refresh = interval(Duration::from_secs(30));
         refresh.tick().await;
         let client = auth.client()?;
+        let cache = Arc::new(
+            tonaris_sync::Artwork::new(client.clone(), account, 512 * 1024 * 1024)
+                .map_err(|_| Fault::Local)?,
+        );
         let mut inbox = None;
         let mut fetching = None;
         let mut reload = true;
@@ -413,6 +418,7 @@ impl Controller {
             }
             self.show(Screen::Library(Library {
                 name: who.name.clone(),
+                artwork: Some((cache.clone(), tokio::runtime::Handle::current())),
                 creator: who.creator,
                 inbox: inbox.clone(),
                 copy: copy.clone(),

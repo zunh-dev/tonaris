@@ -82,6 +82,10 @@ Anchor a live selector beneath the sleeve. Show a moving window of up to 21 cove
 
 In Manual, show an insertion line and destination as the person drags a handle. Offer the same movement by keys and **Move to position**. Restrict a grouped move to the same section. Announce the resulting position. Under another sort offer **Switch to manual order**. This changes personal arrangement. Dropping on a different container is a separate action (DS-139).
 
+*As built in #727.* The desktop reads complete views on a worker and builds the visible rows with one extra row on either side. Each personal display change goes through the normal sync queue. Select **Edit header** in Edit to choose a cover or **Color only**. Use **Top**, **Bottom**, **−** and **+** to adjust vertical position. Save sends only the fields changed since opening the editor.
+
+In Manual, enter Edit to drag a card or a row’s grip. Click a grip to enter a position. In either mode, Display offers Move to position. Alt+Up and Alt+Down move one place. Hold Shift too to move to an end of the current group. In Gatefold, press / to search by artist, title or position.
+
 ## DS-136. List and Album
 
 View starts clean. Edit shows checkboxes, manual handles and editable cells. Mark the selected segment and give the toolbar a thin accent edge in Edit. Remember mode per device. Follow DS-45 for edit intent. When leaving Edit commit valid fields. Keep an invalid field focused with its message and a discard action. Respect the current permissions in both modes.

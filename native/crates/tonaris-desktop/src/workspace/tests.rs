@@ -156,6 +156,7 @@ pub async fn live(
     origin: &str,
     api: &tonaris_sync::Client,
     user: &crate::auth::Identity,
+    browser: &reqwest::Client,
 ) -> anyhow::Result<()> {
     use tonaris_sync::{Paths, Session, Status, Store};
     let temp = tempfile::tempdir()?;
@@ -173,11 +174,21 @@ pub async fn live(
     let data = Library {
         copy: session.snapshot(),
         name: user.name.clone(),
+        artwork: None,
         creator: user.creator,
         inbox: Some(Arc::new(inbox)),
         demo: None,
         offline: false,
     };
+    let other = tempfile::tempdir()?;
+    sync_positions(
+        &session,
+        api,
+        &data,
+        Paths::at(other.path(), other.path(), origin, &user.id)?,
+        browser,
+    )
+    .await?;
     let device = check_routes(data)?;
     let saved = device.clone();
     session.local(move |s| s.remember(&saved)).await?;
@@ -310,6 +321,7 @@ fn exercise_reset(cx: &mut TestAppContext) -> anyhow::Result<()> {
         Screen::Library(Library {
             copy,
             name: "Robin".into(),
+            artwork: None,
             creator: false,
             inbox: None,
             demo: None,
@@ -358,4 +370,272 @@ fn check_destinations(shell: &Entity<Workspace>, id: &str, w: &mut Window, cx: &
         v.nav.reconcile(&v.catalog);
         v.add(w, cx);
     });
+}
+
+#[test]
+fn presentation_uses_original_fields_and_one_personal_order() -> anyhow::Result<()> {
+    use serde_json::{json, to_value};
+    let (_temp, mut store) = local_store()?;
+    let mut data = Library::demo(&DemoBackend::open()?);
+    let catalog = Catalog::read(&data.copy, &Inbox::default(), None, false)?;
+    let list = catalog
+        .items
+        .values()
+        .find(|i| i.name == "Late night")
+        .context("list")?;
+    let p = page::Page::read(&data, list)?;
+    assert_eq!(p.order.len(), 8);
+    let first = p.header(&json!({})).context("first")?;
+    assert_eq!(first.title, "Night Bus Hymns");
+    assert_eq!(p.header(&json!({"headerAlbumId":"lost"})), Some(first));
+    let mut h = display::Header::new(&p);
+    h.draft["headerPosition"] = json!(0);
+    let edit = h.save().context("header")?;
+    let envelope = to_value(&edit)?;
+    assert_eq!(envelope["base"], json!({"headerPosition":null}));
+    assert_eq!(
+        envelope["args"],
+        json!({"viewKey":list.id,"headerPosition":0})
+    );
+    let manual = p
+        .update(json!({"sortMode":"manual","sortDir":"asc","grouped":true}))
+        .context("manual")?;
+    store.enqueue(&[edit, manual])?;
+    data.copy = store.snapshot();
+    let grouped = page::Page::read(&data, list)?;
+    assert_eq!(grouped.saved["headerPosition"], 0);
+    assert_eq!(grouped.order.len(), 8);
+    let span = grouped.group(0).context("Albums")?;
+    assert!(span.len() > 1 && span.len() < 8);
+    assert!(grouped.move_item(0, span.end, true).is_none());
+    let movement = grouped.move_item(0, 1, true).context("move")?;
+    let wire = to_value(&movement)?;
+    assert_eq!(wire["name"], "order.set");
+    let keys = wire["args"]["keys"].as_object().context("keys")?;
+    assert!(keys.contains_key(&grouped.order[0]));
+    for id in keys.keys() {
+        assert!(wire["base"].get(id).is_some());
+    }
+    store.enqueue(&[movement])?;
+    data.copy = store.snapshot();
+    let after = page::Page::read(&data, list)?;
+    assert_eq!(after.order[1], grouped.order[0]);
+    assert_eq!(after.sequence.len(), p.order.len());
+    assert_eq!(after.albums, p.albums);
+    let combined = after.update(json!({"grouped":false})).context("combined")?;
+    store.enqueue(&[combined])?;
+    data.copy = store.snapshot();
+    assert_eq!(page::Page::read(&data, list)?.order, after.sequence);
+    let root = page::Page::read(&data, &catalog.items["root"])?;
+    assert_eq!(root.layout, "grid");
+    assert!(root.move_item(1, 0, false).is_some());
+    let inbox = page::Page::read(&data, &catalog.items["unsorted"])?;
+    assert_eq!(inbox.order.len(), 2);
+    for id in inbox.order {
+        assert!(data.copy.memberships(&id)?.is_empty());
+    }
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn presentation_controls(cx: &mut TestAppContext) {
+    let result = exercise_display(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn exercise_display(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    use crate::backend::DesktopBackend as _;
+    cx.update(crate::init)?;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut demo = DemoBackend::open()?;
+    let mut entity = None;
+    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
+        let shell = cx.new(|cx| Workspace::new(Library::demo(&demo), tx, w, cx));
+        entity = Some(shell.clone());
+        gpui_kit::base::Root::new(shell, w, cx)
+    });
+    let shell = entity.context("shell")?;
+    cx.run_until_parked();
+    for (control, field, value) in [
+        ("Rows", "layout", "rows"),
+        ("Name", "sortMode", "name"),
+        ("Release type", "grouped", "true"),
+        ("Gatefold", "gatefold", "true"),
+        ("Manual", "sortMode", "manual"),
+    ] {
+        cx.update_window(window.into(), |_, w, cx| {
+            w.render_frame(cx);
+            if !matches!(control, "Rows" | "Gatefold") {
+                w.press("v", cx);
+                w.render_frame(cx);
+            }
+            assert!(!w.find_all(control).is_empty(), "missing {control}");
+            w.click(control, cx);
+        })?;
+        let updates = std::iter::from_fn(|| rx.try_recv().ok())
+            .find_map(|e| {
+                if let Action::Edit(items) = e {
+                    Some(items)
+                } else {
+                    None
+                }
+            })
+            .context("expected edit")?;
+        let args = &serde_json::to_value(&updates[0])?["args"];
+        assert_eq!(
+            args[field]
+                .as_str()
+                .map_or_else(|| args[field].to_string(), str::to_owned),
+            value
+        );
+        tokio::runtime::Builder::new_current_thread()
+            .build()?
+            .block_on(demo.edit(updates))?;
+        cx.update(|cx| shell.update(cx, |v, cx| v.receive(Library::demo(&demo), cx)));
+        cx.run_until_parked();
+    }
+    cx.update_window(window.into(), |_, w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find_all("active-sleeve").len(), 1);
+        assert_eq!(w.find_all("location-root").len(), 1);
+        w.press("right", cx);
+        let view = shell.read(cx);
+        let Some(p) = &view.page else { return false };
+        assert_eq!(view.active_index(p), 1);
+        w.press("alt-up", cx);
+        true
+    })?
+    .then_some(())
+    .context("Gatefold unavailable")?;
+    assert!(std::iter::from_fn(|| rx.try_recv().ok()).any(|a| matches!(a, Action::Edit(_))));
+    Ok(())
+}
+
+/// A second live reader must observe an actual committed position, including
+/// the null base for a previously unplaced album. Never use a real library.
+async fn sync_positions(
+    session: &tonaris_sync::Session,
+    api: &tonaris_sync::Client,
+    data: &Library,
+    paths: tonaris_sync::Paths,
+    browser: &reqwest::Client,
+) -> anyhow::Result<()> {
+    use serde_json::json;
+    use tokio::time::{Duration, timeout};
+    use tonaris_sync::{Session, Status, Store, core::ids::Ids};
+    let limit = Duration::from_secs(10);
+    let reader = Session::start(api.clone(), Store::open(paths, None)?)?;
+    let mut snapshots = reader.subscribe();
+    timeout(limit, snapshots.wait_for(|s| s.status == Status::Live)).await??;
+    let mut ids = Ids::default();
+    let mut next = || {
+        ids.generate()
+            .map(|id| id.to_string())
+            .map_err(anyhow::Error::msg)
+    };
+    let list = next()?;
+    let mut edits = vec![serde_json::from_value(
+        json!({"name":"container.create","mutationId":next()?,"args":{"name":"Desktop order","id":list,"parentId":null,"kind":"list"}}),
+    )?];
+    for title in ["Anchor", "Second"] {
+        edits.push(serde_json::from_value(json!({"name":"album.create","mutationId":next()?,"args":{"id":next()?,"title":title,"artistCredit":"Example","originalYear":2004,"recordingYearStart":null,"recordingYearEnd":null,"releaseType":null,"isLive":null,"listId":list}}))?);
+    }
+    edits.push(
+        page::patch(
+            Some(&list),
+            &json!({}),
+            json!({"sortMode":"manual","sortDir":"asc","layout":"grid","gatefold":false}),
+        )
+        .context("display")?,
+    );
+    session.local(move |s| s.enqueue(&edits)).await?;
+    timeout(
+        limit,
+        snapshots.wait_for(|s| {
+            s.count("membership", &list).ok() == Some(2)
+                && s.record::<serde_json::Value>("view", &list)
+                    .is_ok_and(|v| v.is_some())
+        }),
+    )
+    .await??;
+    let read = || -> anyhow::Result<_> {
+        let mut current = data.clone();
+        current.copy = reader.snapshot();
+        let catalog = Catalog::read(&current.copy, &Inbox::default(), None, false)?;
+        page::Page::read(&current, &catalog.items[&list])
+    };
+    let before = read()?;
+    timeout(
+        limit,
+        browser
+            .post("http://localhost/order")
+            .body(list.clone())
+            .send(),
+    )
+    .await??
+    .error_for_status()?;
+    let command = before.move_item(1, 0, false).context("move to top")?;
+    session.local(move |s| s.enqueue(&[command])).await?;
+    timeout(
+        limit,
+        snapshots.wait_for(|s| s.count("position", &list).ok() == Some(1)),
+    )
+    .await??;
+    let after = read()?;
+    assert_eq!(after.order[0], before.order[1]);
+    assert_eq!(before.albums, after.albums);
+    reader.stop().await;
+    Ok(())
+}
+
+#[test]
+fn layout_compares_both_fields_and_preserves_markdown_literals() -> anyhow::Result<()> {
+    use serde_json::json;
+    let start = json!({"gatefold":null,"layout":null});
+    let edit = page::patch(Some("unsorted"), &start, json!({"gatefold":true})).context("fold")?;
+    let body = serde_json::to_value(edit)?;
+    assert_eq!(body["base"], start);
+    assert_eq!(
+        body["args"],
+        json!({"viewKey":"unsorted","gatefold":true,"layout":null})
+    );
+    let defaults = json!({"layout":"rows","gatefold":false});
+    let body = serde_json::to_value(page::patch(None, &defaults, json!({"layout":"grid"})))?;
+    assert_eq!(body["base"], defaults);
+    assert_eq!(body["args"], json!({"layout":"grid","gatefold":false}));
+    assert_eq!(content::plain("A*Teens and **B**"), "A*Teens and B");
+    Ok(())
+}
+
+#[test]
+fn hidden_group_is_absent_from_navigation_but_keeps_manual_positions() -> anyhow::Result<()> {
+    use serde_json::json;
+    let mut data = Library::demo(&DemoBackend::open()?);
+    let (_temp, mut store) = local_store()?;
+    let catalog = Catalog::read(&data.copy, &Inbox::default(), None, false)?;
+    let list = catalog
+        .items
+        .values()
+        .find(|i| i.name == "Late night")
+        .context("list")?;
+    let edit = page::patch(
+        Some(&list.id),
+        &json!({}),
+        json!({"grouped":true,"sortMode":"manual","sortDir":"asc"}),
+    )
+    .context("choice")?;
+    store.enqueue(&[edit])?;
+    data.copy = store.snapshot();
+    let mut p = page::Page::read(&data, list)?;
+    let full = p.sequence.clone();
+    let count = p.counts["album"];
+    p.collapse(&std::collections::HashSet::from(["album"]));
+    assert_eq!(p.order.len(), full.len() - count);
+    assert_eq!(p.sequence, full);
+    assert!(
+        p.order
+            .iter()
+            .all(|id| tonaris_sync::core::order::group(&p.albums[id]) != "album")
+    );
+    Ok(())
 }
