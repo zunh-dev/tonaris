@@ -25,6 +25,7 @@ pub struct Options {
     pub web: String,
     pub demo: bool,
     pub smoke: bool,
+    pub preset: Option<(u16, u16)>,
 }
 impl Options {
     pub fn parse() -> anyhow::Result<Self> {
@@ -35,6 +36,7 @@ impl Options {
             std::env::var("TONARIS_WEB_URL").unwrap_or_else(|_| "https://tonaris.app".into());
         let mut demo = false;
         let mut smoke = false;
+        let mut preset = None;
         while let Some(flag) = args.next() {
             match flag.as_str() {
                 "--api-url" => {
@@ -49,7 +51,11 @@ impl Options {
                 }
                 "--demo" => demo = true,
                 "--smoke" => smoke = true,
-                _ => anyhow::bail!("Expected --demo, --api-url or --web-url"),
+                "--compact" => preset = Some((960, 680)),
+                "--wide" => preset = Some((1728, 1080)),
+                _ => anyhow::bail!(
+                    "Expected --demo, --compact, --wide, --smoke, --api-url or --web-url"
+                ),
             }
         }
         Ok(Self {
@@ -57,6 +63,7 @@ impl Options {
             web: api_origin(&web)?,
             demo,
             smoke,
+            preset,
         })
     }
 }
@@ -70,14 +77,30 @@ pub enum Screen {
     Update(String),
     Terms,
     Discard,
-    Library {
-        name: String,
-        copy: Arc<CollectionSnapshot>,
-        demo: Option<Arc<tonaris_sync::core::wire::SharedSnapshot>>,
-        offline: bool,
-    },
+    Library(Library),
 }
 
+#[derive(Clone)]
+pub struct Library {
+    pub name: String,
+    pub copy: Arc<CollectionSnapshot>,
+    pub demo: Option<Arc<tonaris_sync::core::wire::SharedSnapshot>>,
+    pub offline: bool,
+    pub creator: bool,
+    pub inbox: Option<Arc<crate::navigation::Inbox>>,
+}
+impl Library {
+    pub fn demo(b: &DemoBackend) -> Self {
+        Self {
+            name: sleeves::NAME.into(),
+            copy: b.subscribe().borrow().clone(),
+            demo: Some(b.shared.clone()),
+            offline: false,
+            creator: false,
+            inbox: Some(Arc::default()),
+        }
+    }
+}
 #[derive(Clone)]
 pub enum Action {
     SignIn,
@@ -90,7 +113,10 @@ pub enum Action {
     Terms,
     Privacy,
     Download,
+    Help,
     Edit(Vec<Mutation>),
+    Remember(tonaris_sync::Device),
+    ReloadInbox,
 }
 
 pub struct WindowState {
@@ -114,12 +140,9 @@ impl WindowState {
         } else {
             None
         };
-        let initial = demo.as_ref().map_or(Screen::Starting, |b| Screen::Library {
-            name: sleeves::NAME.into(),
-            copy: b.subscribe().borrow().clone(),
-            demo: Some(b.shared.clone()),
-            offline: false,
-        });
+        let initial = demo
+            .as_ref()
+            .map_or(Screen::Starting, |b| Screen::Library(Library::demo(b)));
         let (out, screens) = watch::channel(initial);
         let controller = Controller {
             actions: inbox,
@@ -165,17 +188,20 @@ impl Controller {
 
     async fn demo(mut self, mut backend: DemoBackend) {
         while let Some(action) = self.actions.recv().await {
+            if let Action::Terms | Action::Privacy | Action::Help = action {
+                let path = match action {
+                    Action::Terms => "terms",
+                    Action::Help => "help",
+                    _ => "privacy",
+                };
+                let _ = open(format!("{}/{path}", self.options.web)).await;
+            }
             if let Action::Edit(items) = action {
                 if backend.edit(items).await.is_err() {
                     self.show(Screen::Retry(Fault::Local));
                     continue;
                 }
-                self.show(Screen::Library {
-                    name: sleeves::NAME.into(),
-                    copy: backend.subscribe().borrow().clone(),
-                    demo: Some(backend.shared.clone()),
-                    offline: false,
-                });
+                self.show(Screen::Library(Library::demo(&backend)));
             }
         }
     }
@@ -183,6 +209,7 @@ impl Controller {
     async fn next(&mut self) -> Option<Action> {
         loop {
             let url = match self.actions.recv().await? {
+                Action::Help => format!("{}/help", self.options.web),
                 Action::Terms => format!("{}/terms", self.options.web),
                 Action::Privacy => format!("{}/privacy", self.options.web),
                 Action::Download => "https://github.com/zunh-dev/tonaris/releases/latest".into(),
@@ -359,26 +386,47 @@ impl Controller {
         let mut copies = backend.subscribe();
         let mut refresh = interval(Duration::from_secs(30));
         refresh.tick().await;
+        let client = auth.client()?;
+        let mut inbox = None;
+        let mut fetching = None;
+        let mut reload = true;
         loop {
             let copy = copies.borrow_and_update().clone();
             if copy.status == Status::SignedOut {
                 return Err(Fault::Expired);
             }
-            self.show(Screen::Library {
+            if copy.status != Status::Live {
+                inbox = None;
+                fetching = None;
+                reload = true;
+            } else if reload && fetching.is_none() {
+                reload = false;
+                fetching = Some(Box::pin(crate::backend::inbox(&client)));
+            }
+            self.show(Screen::Library(Library {
                 name: who.name.clone(),
+                creator: who.creator,
+                inbox: inbox.clone(),
                 copy: copy.clone(),
                 demo: None,
                 offline: offline || copy.status == Status::Reconnecting,
-            });
+            }));
             tokio::select! {
                 action=self.next()=>match action{
                     Some(Action::SignOut) if self.confirm(account).await?=>return Ok(true),
                     Some(Action::Edit(items))=>backend.edit(items).await.map_err(|_|Fault::Local)?,
+                    Some(Action::Remember(device))=>backend.remember(device).await.map_err(|_|Fault::Local)?,
+                    Some(Action::ReloadInbox)=>reload=true,
                     Some(Action::Retry)|None=>return Ok(false),
                     _=>(),
                 },
+                next=async{match &mut fetching{Some(job)=>job.await,None=>std::future::pending().await}}=>{
+                    fetching=None;
+                    inbox=Some(Arc::new(next));
+                }
                 result=copies.changed()=>result.map_err(|_|Fault::Local)?,
                 _=refresh.tick(),if !offline=>{
+                    reload=true;
                     match auth.keep_alive().await{
                         Err(e) if e!=Fault::Offline=>return Err(e),
                         _=>(),
@@ -432,6 +480,7 @@ mod tests {
             id: "local".into(),
             name: "Robin".into(),
             admitted: true,
+            creator: false,
         };
         let (send, actions) = mpsc::unbounded_channel();
         let (screens, mut states) = watch::channel(Screen::Starting);
@@ -443,6 +492,7 @@ mod tests {
                 web: url.into(),
                 demo: false,
                 smoke: false,
+                preset: None,
             },
         };
         assert!(controller.confirm(&paths).await?);
@@ -451,7 +501,7 @@ mod tests {
         let listen = controller.collection(&auth, &who, &paths, &mut backend, true);
         let work = async {
             states
-                .wait_for(|s| matches!(s, Screen::Library { offline: true, .. }))
+                .wait_for(|s| matches!(s, Screen::Library(Library { offline: true, .. })))
                 .await?;
             let edit = serde_json::from_value(
                 json!({"name":"album.update","mutationId":"local","args":{"id":id,"title":"Piano sketches"},"base":{"title":"Before"}}),
@@ -461,7 +511,7 @@ mod tests {
             send.send(Action::SignOut).map_err(|_| Fault::Local)?;
             states.wait_for(|s| matches!(s, Screen::Discard)).await?;
             send.send(Action::Cancel).map_err(|_| Fault::Local)?;
-            states.wait_for(|s|matches!(s,Screen::Library{copy,..} if copy.search("album","piano sketches",8).is_ok_and(|r|r.0==1))).await?;
+            states.wait_for(|s|matches!(s,Screen::Library(Library{copy,..}) if copy.search("album","piano sketches",8).is_ok_and(|r|r.0==1))).await?;
             send.send(Action::SignOut).map_err(|_| Fault::Local)?;
             states.wait_for(|s| matches!(s, Screen::Discard)).await?;
             send.send(Action::Discard).map_err(|_| Fault::Local)?;

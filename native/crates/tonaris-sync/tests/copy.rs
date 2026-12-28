@@ -43,6 +43,9 @@ fn copy_is_atomic_across_gaps_and_restart() -> Result<()> {
         last_view: Some("unsorted".into()),
         show_lists: Some(true),
         window: Some([10, 20, 1200, 820]),
+        expanded: vec!["folder".into()],
+        sidebar_width: Some(230),
+        ..Device::default()
     };
     store.remember(&device)?;
     drop(store);

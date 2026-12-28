@@ -104,6 +104,7 @@ pub struct Identity {
     pub id: String,
     pub name: String,
     pub admitted: bool,
+    pub creator: bool,
 }
 
 #[derive(Default)]
@@ -172,6 +173,7 @@ impl Auth {
             id: grant.id.clone(),
             name: grant.name.clone(),
             admitted: grant.accepted == version(),
+            creator: false,
         };
         drop(state);
         Some(identity)
@@ -335,6 +337,7 @@ impl Auth {
             id: account.id,
             name,
             admitted: account.terms_agreed,
+            creator: account.role == tonaris_sync::core::wire::AccountRole::Creator,
         })
     }
 
@@ -568,7 +571,9 @@ mod tests {
             let client = auth.client()?;
             let user = auth.account(&client, false).await?;
             assert_eq!(user.admitted, agreed);
-            if !agreed {
+            if agreed {
+                crate::workspace::tests::live(origin, &client, &user).await?;
+            } else {
                 assert!(auth.account(&client, true).await?.admitted);
             }
             drop((client, auth));

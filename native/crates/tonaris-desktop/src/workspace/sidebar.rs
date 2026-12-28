@@ -1,0 +1,423 @@
+use super::{Dialog, Edge, Workspace};
+use crate::{
+    navigation::Row,
+    style::{self, icon},
+};
+use gpui_cn::Tooltip;
+use gpui_kit::TestSupportExt as _;
+use gpui_kit::{
+    CursorStyle, Div, FontWeight, KeyDownEvent, MouseButton, Stateful, Window, div, prelude::*, px,
+    rgb, svg, uniform_list,
+};
+
+impl Workspace {
+    pub(super) fn tree_view(&self, width: f32, cx: &Context<'_, Self>) -> Div {
+        let list = uniform_list(
+            "locations",
+            self.rows.len(),
+            cx.processor(move |v, range: std::ops::Range<usize>, w, cx| {
+                range
+                    .map(|index| {
+                        v.tree_row(
+                            &v.rows[index],
+                            width,
+                            v.keyboard && v.sidebar.is_focused(w) && v.cursor == index,
+                            cx,
+                        )
+                    })
+                    .collect()
+            }),
+        )
+        .track_scroll(&self.tree)
+        .flex_1()
+        .min_h_0()
+        .w_full();
+        let brand = self.brand(cx);
+        let mut footer = div()
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(rgb(style::BORDER_SUBTLE))
+            .py(px(8.));
+        for id in ["settings", "activity"] {
+            footer = footer.child(self.tree_row(
+                &Row {
+                    id: id.into(),
+                    level: 0,
+                },
+                width,
+                false,
+                cx,
+            ));
+        }
+        div()
+            .flex()
+            .flex_col()
+            .h_full()
+            .flex_shrink_0()
+            .w(px(width))
+            .bg(rgb(style::BG_APP))
+            .border_r_1()
+            .border_color(rgb(style::BORDER_SUBTLE))
+            .child(brand)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .track_focus(&self.sidebar)
+                    .key_context("Sidebar")
+                    .on_key_down(cx.listener(Self::tree_key))
+                    .child(list),
+            )
+            .child(footer)
+    }
+
+    fn tree_row(&self, row: &Row, width: f32, focused: bool, cx: &Context<'_, Self>) -> Div {
+        let line = div().flex().w_full().h(px(28.)).px(px(8.)).items_center();
+        let id = &row.id;
+        let Some(item) = self.catalog.items.get(id) else {
+            return line
+                .pl(px(16.))
+                .pt(px(6.))
+                .text_color(rgb(style::FG_TERTIARY))
+                .text_size(px(11.))
+                .font_weight(FontWeight(550.))
+                .child(id.trim_start_matches(':').to_owned());
+        };
+        let expanded = self.nav.expanded.contains(id);
+        let selected = self.nav.current.id == *id;
+        let symbol = if item.icon == "folder" && expanded {
+            "FolderOpen"
+        } else {
+            &item.icon
+        };
+        let path = self
+            .catalog
+            .path(id)
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>()
+            .join("  /  ");
+        let mut guides = div().flex().h_full();
+        let mut space = width - 188.;
+        for _ in 0..row.level {
+            if space < 12. {
+                break;
+            }
+            guides = guides.child(
+                div()
+                    .w(px(12.))
+                    .h_full()
+                    .pl(px(8.))
+                    .child(div().w(px(1.)).h_full().bg(rgb(style::BORDER_SUBTLE))),
+            );
+            space -= 12.;
+        }
+        let target = id.clone();
+        let mut body = div()
+            .id(format!("location-{id}"))
+            .aria_label(item.label())
+            .flex()
+            .items_center()
+            .h(px(26.))
+            .min_w_0()
+            .flex_1()
+            .pr(px(8.))
+            .rounded(px(5.))
+            .cursor_pointer()
+            .text_color(rgb(style::FG_SECONDARY))
+            .when(!selected, |d| d.hover(|h| h.bg(rgb(style::BG_HOVER))))
+            .when(selected, |d| {
+                d.bg(rgb(style::BG_SELECTED))
+                    .font_weight(FontWeight(550.))
+                    .text_color(rgb(style::FG_PRIMARY))
+            })
+            .when(focused, |d| d.border_2().border_color(rgb(style::FOCUS)))
+            .tooltip(move |_, cx| Tooltip::build(path.clone(), cx))
+            .on_click(cx.listener(move |v, _, w, cx| {
+                v.keyboard = false;
+                v.go(&target, w, cx);
+            }));
+        if item.folder() {
+            body = body.child(Self::disclosure(item, expanded, cx).test_support());
+        } else {
+            body = body.pl(px(if row.level == 0 && item.kind.is_none() {
+                8.
+            } else {
+                20.
+            }));
+        }
+        body = body.child(icon(symbol, item.color)).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .ml(px(7.))
+                .child(item.name.clone()),
+        );
+        if let Some(count) = item.count {
+            body = body.child(
+                hint(count.to_string())
+                    .ml(px(4.))
+                    .when(matches!(id.as_str(), "invitations" | "approvals"), |d| {
+                        d.bg(rgb(style::BG_SELECTED)).rounded_md().px(px(5.))
+                    }),
+            );
+        }
+        line.child(guides).child(body.test_support())
+    }
+
+    fn brand(&self, cx: &Context<'_, Self>) -> Div {
+        let demo = self.library.demo.is_some();
+        let name = self.library.name.clone();
+        div()
+            .flex()
+            .w_full()
+            .h(px(56.))
+            .flex_shrink_0()
+            .items_center()
+            .px(px(16.))
+            .gap(px(8.))
+            .child(
+                div()
+                    .id("home")
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .font_weight(FontWeight(650.))
+                    .text_size(px(16.))
+                    .child(
+                        div()
+                            .size(px(26.))
+                            .rounded_md()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(rgb(style::BG_RAISED))
+                            .child(
+                                svg()
+                                    .data(include_bytes!("../../assets/chorus.svg"))
+                                    .w(px(21.))
+                                    .h(px(17.))
+                                    .text_color(rgb(style::FOCUS)),
+                            ),
+                    )
+                    .child("Tonaris")
+                    .on_click(cx.listener(|v, _, w, cx| v.go("root", w, cx))),
+            )
+            .child(div().flex_1())
+            .when(demo, |d| d.child(hint("Demo")))
+            .child(
+                div()
+                    .id("account")
+                    .aria_label("Account")
+                    .flex()
+                    .size(px(26.))
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(rgb(style::BG_SELECTED))
+                    .text_color(rgb(style::FOCUS))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .cursor_pointer()
+                    .child(
+                        name.chars()
+                            .next()
+                            .unwrap_or('?')
+                            .to_uppercase()
+                            .to_string(),
+                    )
+                    .tooltip(move |_, cx| Tooltip::build(name.clone(), cx))
+                    .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Account, w, cx)))
+                    .test_support(),
+            )
+    }
+    fn disclosure(
+        item: &crate::navigation::Item,
+        expanded: bool,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let id = &item.id;
+        let folder = id.clone();
+
+        div()
+            .id(format!("fold-{id}"))
+            .aria_label(format!(
+                "{} {}",
+                if expanded { "Collapse" } else { "Expand" },
+                item.name
+            ))
+            .w(px(20.))
+            .flex_shrink_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                icon(
+                    if expanded {
+                        "ChevronDown"
+                    } else {
+                        "ChevronRight"
+                    },
+                    style::FG_TERTIARY,
+                )
+                .size(px(12.)),
+            )
+            .on_click(cx.listener(move |v, _, _, cx| {
+                cx.stop_propagation();
+                v.keyboard = false;
+                v.nav.fold(&folder);
+                v.rebuild(false);
+                v.cursor = v
+                    .rows
+                    .iter()
+                    .position(|row| row.id == folder)
+                    .unwrap_or_default();
+                v.save();
+                cx.notify();
+            }))
+    }
+    fn tree_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if e.keystroke.modifiers.modified() || self.dialog.is_some() {
+            return;
+        }
+        let Some(row) = self.rows.get(self.cursor) else {
+            return;
+        };
+        let id = row.id.clone();
+        let Some(item) = self.catalog.items.get(&id) else {
+            return;
+        };
+        let key = e.keystroke.key.as_str();
+        let last = self.rows.len().saturating_sub(1);
+        let mut next = self.cursor;
+        self.keyboard = true;
+        match key {
+            "home" => next = 0,
+            "end" => next = last,
+            "up" => {
+                next = next.saturating_sub(1);
+                if self.rows[next].id.starts_with(':') {
+                    next = next.saturating_sub(1);
+                }
+            }
+            "down" => {
+                next = (next + 1).min(last);
+                if self.rows[next].id.starts_with(':') {
+                    next = (next + 1).min(last);
+                }
+            }
+            "left" if self.nav.expanded.contains(&id) && item.folder() => {
+                self.nav.fold(&id);
+                self.rebuild(false);
+                self.save();
+            }
+            "left" => {
+                if let Some(parent) = &item.parent {
+                    next = self
+                        .rows
+                        .iter()
+                        .position(|r| r.id == *parent)
+                        .unwrap_or_default();
+                }
+            }
+            "right" if item.folder() && !self.nav.expanded.contains(&id) => {
+                self.nav.fold(&id);
+                self.rebuild(false);
+                self.save();
+            }
+            "right" if !item.children.is_empty() => next = (next + 1).min(last),
+            "enter" => {
+                self.go(&id, w, cx);
+                if w.viewport_size().width >= px(760.) {
+                    self.sidebar.focus(w, cx);
+                }
+            }
+            _ => return,
+        }
+        self.cursor = next.min(self.rows.len().saturating_sub(1));
+        self.show_cursor();
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub(super) fn resize(&mut self, edge: Edge, width: Option<f32>, cx: &mut Context<'_, Self>) {
+        match edge {
+            Edge::Sidebar => {
+                self.device.sidebar_width = width.map(|n| n.round().clamp(200., 360.) as u16);
+            }
+            Edge::Panel => {
+                self.device.panel_width = width.map(|n| n.round().clamp(320., 560.) as u16);
+            }
+        }
+        cx.notify();
+    }
+    pub(super) fn divider(edge: Edge, width: f32, cx: &Context<'_, Self>) -> Stateful<Div> {
+        let sidebar = edge == Edge::Sidebar;
+        let label = if sidebar {
+            "Resize sidebar"
+        } else {
+            "Resize panel"
+        };
+        div()
+            .id(label)
+            .aria_label(label)
+            .tab_stop(true)
+            .focusable()
+            .cursor(CursorStyle::ResizeLeftRight)
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .w(px(8.))
+            .when(sidebar, |d| d.left(px(width - 4.)))
+            .when(!sidebar, |d| d.right(px(width - 4.)))
+            .hover(|h| h.bg(rgb(style::BORDER_STRONG).opacity(0.35)))
+            .focus_visible(|h| h.bg(rgb(style::FOCUS)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |v, e: &gpui_kit::MouseDownEvent, _, cx| {
+                    if e.click_count == 2 {
+                        v.drag = None;
+                        v.resize(edge, None, cx);
+                        v.save();
+                    } else {
+                        v.drag = Some(edge);
+                    }
+                    cx.stop_propagation();
+                }),
+            )
+            .on_key_down(cx.listener(move |v, e: &KeyDownEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), "left" | "right") {
+                    v.resize(
+                        edge,
+                        Some(
+                            width
+                                + if (e.keystroke.key == "right") == sidebar {
+                                    16.
+                                } else {
+                                    -16.
+                                },
+                        ),
+                        cx,
+                    );
+                    v.save();
+                    cx.stop_propagation();
+                }
+            }))
+    }
+}
+
+pub(super) fn hint(label: impl Into<String>) -> Div {
+    div()
+        .font_family(style::MONO)
+        .font_weight(FontWeight::NORMAL)
+        .text_size(px(11.))
+        .line_height(px(16.))
+        .text_color(rgb(style::FG_TERTIARY))
+        .child(label.into())
+}

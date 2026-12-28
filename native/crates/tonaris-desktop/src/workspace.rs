@@ -1,0 +1,496 @@
+mod content;
+mod dialogs;
+mod sidebar;
+mod toolbar;
+
+use crate::{
+    browse::Browse,
+    menu,
+    navigation::{Catalog, Navigation, Row},
+    startup::{Action, Library},
+    style,
+};
+use gpui_kit::{
+    Entity, FocusHandle, KeyDownEvent, MouseButton, ScrollHandle, ScrollStrategy, Task,
+    UniformListScrollHandle, Window, div, point, prelude::*, px, rgb,
+};
+use std::sync::Arc;
+use tokio::sync::mpsc;
+use tonaris_sync::Device;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dialog {
+    Search,
+    Account,
+    Path,
+    Display,
+    Add,
+    More,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Edge {
+    Sidebar,
+    Panel,
+}
+struct Layout {
+    sidebar: f32,
+    drawer: bool,
+    panel: f32,
+    overlay: bool,
+}
+
+pub struct Workspace {
+    actions: mpsc::UnboundedSender<Action>,
+    library: Library,
+    catalog: Catalog,
+    nav: Navigation,
+    device: Device,
+    rows: Vec<Row>,
+    cursor: usize,
+    tree: UniformListScrollHandle,
+    scroll: ScrollHandle,
+    focus: FocusHandle,
+    sidebar: FocusHandle,
+    dialog_focus: FocusHandle,
+    previous: Option<FocusHandle>,
+    dialog: Option<Dialog>,
+    drawer: bool,
+    drag: Option<Edge>,
+    browse: Entity<Browse>,
+    load: Option<Task<()>>,
+    pending_share: Option<String>,
+    keyboard: bool,
+    form: dialogs::Form,
+}
+
+impl Workspace {
+    pub fn new(
+        library: Library,
+        actions: mpsc::UnboundedSender<Action>,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
+        let browse = cx.new(|cx| {
+            Browse::new(
+                library.copy.clone(),
+                library.demo.clone(),
+                actions.clone(),
+                w,
+                cx,
+            )
+        });
+        let focus = cx.focus_handle();
+        focus.focus(w, cx);
+        cx.observe_window_activation(w, |v, w, _| {
+            if w.is_window_active() {
+                v.send(Action::ReloadInbox);
+            }
+        })
+        .detach();
+        let device = library.copy.device.clone();
+        let catalog = Catalog::default();
+        let nav = Navigation::restore(&device, &catalog);
+        let mut view = Self {
+            actions,
+            library: library.clone(),
+            catalog,
+            nav,
+            device,
+            rows: vec![],
+            cursor: 0,
+            tree: UniformListScrollHandle::new(),
+            scroll: ScrollHandle::new(),
+            focus,
+            sidebar: cx.focus_handle().tab_stop(true),
+            dialog_focus: cx.focus_handle(),
+            previous: None,
+            dialog: None,
+            drawer: false,
+            drag: None,
+            browse,
+            load: None,
+            pending_share: None,
+            keyboard: false,
+            form: dialogs::Form::new(w, cx),
+        };
+        view.receive(library, cx);
+        view
+    }
+    fn send(&self, action: Action) {
+        let _ = self.actions.send(action);
+    }
+    pub fn receive(&mut self, library: Library, cx: &mut Context<'_, Self>) {
+        let changed = !Arc::ptr_eq(&self.library.copy, &library.copy)
+            || match (&self.library.inbox, &library.inbox) {
+                (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+                (None, None) => false,
+                _ => true,
+            };
+        if !self.catalog.items.is_empty() && !changed {
+            return;
+        }
+        if self.library.inbox.is_some() && library.inbox.is_none() {
+            self.catalog
+                .items
+                .retain(|id, _| !id.starts_with("shared/"));
+            if let Some(shared) = self.catalog.items.get_mut("shared") {
+                shared.children.clear();
+            }
+            self.nav.reconcile(&self.catalog);
+            self.rebuild(false);
+        }
+        self.library = library.clone();
+        self.browse
+            .update(cx, |v, cx| v.update_copy(library.copy.clone(), cx));
+        let build = cx.background_spawn(async move {
+            let empty = crate::navigation::Inbox::default();
+            Catalog::read(
+                &library.copy,
+                library.inbox.as_deref().unwrap_or(&empty),
+                library.demo.as_deref(),
+                library.creator,
+            )
+        });
+        self.load = Some(cx.spawn(async move |view, cx| {
+            let next = build.await;
+            let _ = view.update(cx, |v, cx| {
+                if let Ok(catalog) = next {
+                    v.install(catalog);
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+    fn install(&mut self, catalog: Catalog) {
+        let initial = self.catalog.items.is_empty();
+        self.catalog = catalog;
+        if initial {
+            if self.library.demo.is_some() && self.device.last_view.is_none() {
+                self.device.expanded.push("shared".into());
+                self.device.last_view = self
+                    .catalog
+                    .items
+                    .values()
+                    .find(|i| i.name == "Late night")
+                    .map(|i| i.id.clone());
+            }
+            if self.library.inbox.is_none() && !self.library.offline {
+                self.pending_share = self
+                    .device
+                    .last_view
+                    .clone()
+                    .filter(|s| s.starts_with("shared/"));
+            }
+            self.nav = Navigation::restore(&self.device, &self.catalog);
+        } else {
+            self.nav.reconcile(&self.catalog);
+        }
+        if self.library.inbox.is_some()
+            && let Some(id) = self.pending_share.take()
+            && self.catalog.items.contains_key(&id)
+        {
+            self.nav.current.id = id;
+            self.nav.reveal(&self.catalog);
+        }
+        self.rebuild(initial);
+    }
+    fn rebuild(&mut self, reveal: bool) {
+        let cursor = self.rows.get(self.cursor).map(|row| row.id.clone());
+        self.rows = self.catalog.visible(&self.nav.expanded);
+        let target = if reveal {
+            Some(&self.nav.current.id)
+        } else {
+            cursor.as_ref()
+        };
+        self.cursor = self
+            .rows
+            .iter()
+            .position(|row| Some(&row.id) == target)
+            .unwrap_or_default();
+        if reveal {
+            self.show_cursor();
+        }
+    }
+    fn show_cursor(&self) {
+        self.tree
+            .scroll_to_item(self.cursor, ScrollStrategy::Nearest);
+    }
+    fn save(&mut self) {
+        self.device.last_view = Some(self.nav.current.id.clone());
+        self.device.expanded = self.nav.expanded.iter().cloned().collect();
+        self.device.expanded.sort();
+        self.send(Action::Remember(self.device.clone()));
+    }
+    fn go(&mut self, id: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.catalog.items.contains_key(id) {
+            self.navigate(w, cx, |nav| nav.open(id.into()));
+        }
+    }
+    fn navigate(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut Navigation),
+    ) {
+        self.pending_share = None;
+        self.nav.current.scroll = self.scroll.offset().y.into();
+        change(&mut self.nav);
+        self.scroll
+            .set_offset(point(px(0.), px(self.nav.current.scroll)));
+        self.nav.reveal(&self.catalog);
+        self.rebuild(true);
+        self.drawer = false;
+        self.close(w, cx);
+        self.focus.focus(w, cx);
+        self.save();
+        cx.notify();
+    }
+    fn layout(&self, width: f32) -> Layout {
+        let drawer = width < 760.;
+        let sidebar = if (drawer && !self.drawer) || (!drawer && self.device.sidebar_hidden) {
+            0.
+        } else {
+            f32::from(
+                self.device
+                    .sidebar_width
+                    .unwrap_or(if width < 1100. { 200 } else { 240 }),
+            )
+            .clamp(200., 360.)
+        };
+        let overlay = width < 1100.;
+        let current = &self.nav.current;
+        let docked = !overlay
+            && self
+                .catalog
+                .items
+                .get(&current.id)
+                .is_some_and(|item| item.albums() && !item.id.starts_with("shared/"));
+        let panel = if docked || current.panel {
+            f32::from(self.device.panel_width.unwrap_or(380)).clamp(320., 560.)
+        } else {
+            0.
+        };
+        let sidebar = if overlay || sidebar == 0. {
+            sidebar
+        } else {
+            sidebar.min((width - 440. - panel).max(200.))
+        };
+        let panel = if overlay {
+            panel.min(width)
+        } else {
+            panel.min(width - 440. - sidebar)
+        };
+        Layout {
+            sidebar,
+            drawer,
+            panel,
+            overlay,
+        }
+    }
+    fn toggle_sidebar(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let narrow = w.viewport_size().width < px(760.);
+        if narrow {
+            self.drawer = !self.drawer;
+            self.nav.current.panel = false;
+        } else {
+            self.device.sidebar_hidden = !self.device.sidebar_hidden;
+            self.save();
+        }
+        if (narrow && !self.drawer) || (!narrow && self.device.sidebar_hidden) {
+            self.focus.focus(w, cx);
+        } else {
+            self.sidebar.focus(w, cx);
+        }
+        cx.notify();
+    }
+    fn toggle_panel(&mut self, cx: &mut Context<'_, Self>) {
+        self.drawer = false;
+        self.nav.current.panel = !self.nav.current.panel;
+        self.nav.current.selection = None;
+        cx.notify();
+    }
+    fn toggle_edit(&mut self, cx: &mut Context<'_, Self>) {
+        if self.dialog.is_some() || self.nav.current.id.starts_with("shared/") {
+            return;
+        }
+        self.device.editing = !self.device.editing;
+        self.save();
+        cx.notify();
+    }
+    fn open(&mut self, dialog: Dialog, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog == Some(dialog) {
+            self.close(w, cx);
+            return;
+        }
+        if self.dialog.is_none() {
+            self.previous = w.focused(cx);
+        }
+        self.dialog = Some(dialog);
+        self.dialog_focus.focus(w, cx);
+        if dialog == Dialog::Add {
+            self.form.focus(w, cx);
+        }
+        if dialog == Dialog::Search {
+            self.browse.update(cx, |b, cx| b.focus(w, cx));
+        }
+        cx.notify();
+    }
+    fn close(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog.take().is_some() {
+            self.previous
+                .take()
+                .unwrap_or_else(|| self.focus.clone())
+                .focus(w, cx);
+            cx.notify();
+        }
+    }
+    fn finish_drag(
+        &mut self,
+        _: &gpui_kit::MouseUpEvent,
+        _: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.drag.take().is_some() {
+            self.save();
+            cx.notify();
+        }
+    }
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let key = e.keystroke.key.as_str();
+        if self.dialog.is_some() {
+            if key == "escape" {
+                self.close(w, cx);
+            }
+            return;
+        }
+        if e.keystroke.modifiers.platform
+            || e.keystroke.modifiers.control
+            || e.keystroke.modifiers.alt
+        {
+            return;
+        }
+        match key {
+            "escape" if self.drawer => self.toggle_sidebar(w, cx),
+            "escape" if self.nav.current.panel => self.toggle_panel(cx),
+            "[" => self.toggle_sidebar(w, cx),
+            "f6" => {
+                self.keyboard = true;
+                if self.sidebar.is_focused(w) {
+                    self.focus.focus(w, cx);
+                } else if self.layout(w.viewport_size().width.into()).sidebar > 0. {
+                    if let Some(position) =
+                        self.rows.iter().position(|r| r.id == self.nav.current.id)
+                    {
+                        self.cursor = position;
+                    }
+                    self.show_cursor();
+                    self.sidebar.focus(w, cx);
+                } else {
+                    self.toggle_sidebar(w, cx);
+                }
+                cx.notify();
+            }
+            "e" => self.toggle_edit(cx),
+            "v" => self.open(Dialog::Display, w, cx),
+            "c" => self.open(Dialog::Add, w, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+}
+
+impl Render for Workspace {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let width = f32::from(w.viewport_size().width);
+        let layout = self.layout(width);
+        let mut frame = div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .bg(rgb(style::BG_PANEL))
+            .track_focus(&self.focus)
+            .key_context("Workspace")
+            .on_key_down(cx.listener(Self::key))
+            .on_action(cx.listener(|v, _: &menu::Search, w, cx| v.open(Dialog::Search, w, cx)))
+            .on_action(cx.listener(|v, _: &menu::Sidebar, w, cx| v.toggle_sidebar(w, cx)))
+            .on_action(cx.listener(|v, _: &menu::ToggleEdit, _, cx| v.toggle_edit(cx)))
+            .on_action(cx.listener(|v, _: &menu::Display, w, cx| v.open(Dialog::Display, w, cx)))
+            .on_action(cx.listener(|v, _: &menu::AddAlbums, w, cx| v.open(Dialog::Add, w, cx)))
+            .on_action(cx.listener(|v, _: &menu::GoBack, w, cx| {
+                if v.dialog.is_none() {
+                    v.navigate(w, cx, |nav| nav.step(false));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &menu::GoForward, w, cx| {
+                if v.dialog.is_none() {
+                    v.navigate(w, cx, |nav| nav.step(true));
+                }
+            }))
+            .on_action(cx.listener(|v, _: &menu::Settings, w, cx| v.go("settings", w, cx)))
+            .on_action(|_: &menu::Minimize, w, _| w.minimize_window())
+            .on_action(|_: &menu::Zoom, w, _| w.zoom_window())
+            .on_action(cx.listener(|v, _: &menu::Help, _, _| v.send(Action::Help)))
+            .on_mouse_move(cx.listener(|v, e: &gpui_kit::MouseMoveEvent, w, cx| {
+                if let Some(edge) = v.drag {
+                    v.resize(
+                        edge,
+                        Some(f32::from(if edge == Edge::Sidebar {
+                            e.position.x
+                        } else {
+                            w.viewport_size().width - e.position.x
+                        })),
+                        cx,
+                    );
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::finish_drag))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_drag));
+        if self.catalog.items.is_empty() {
+            return frame.child(div().m_auto().child("Opening your collection…"));
+        }
+        frame = frame.child(self.toolbar(width, &layout, w, cx));
+        let mut body = div()
+            .flex()
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden();
+        if layout.sidebar > 0. && !layout.drawer {
+            body = body.child(self.tree_view(layout.sidebar, cx));
+        }
+        body = body.child(self.center(width, &layout, cx));
+        if layout.panel > 0. {
+            body = body.child(self.panel(&layout, cx));
+        }
+        if layout.drawer && layout.sidebar > 0. {
+            body = body
+                .child(div().absolute().inset_0().occlude().on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|v, _, w, cx| v.toggle_sidebar(w, cx)),
+                ))
+                .child(
+                    self.tree_view(layout.sidebar, cx)
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .occlude(),
+                );
+        }
+        if layout.sidebar > 0. {
+            body = body.child(Self::divider(Edge::Sidebar, layout.sidebar, cx));
+        }
+        if layout.panel > 0. {
+            body = body.child(Self::divider(Edge::Panel, layout.panel, cx));
+        }
+        frame = frame.child(body);
+        if let Some(dialog) = self.dialog {
+            frame = frame.child(self.popup(dialog, cx));
+        }
+        frame
+    }
+}
+#[cfg(test)]
+pub mod tests;

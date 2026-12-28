@@ -92,6 +92,15 @@ impl Paths {
             |id| format!("share-{}.sqlite", digest(id)),
         ))
     }
+    /// Geometry is available before authentication and contains no account data.
+    pub fn window_file(&self) -> Option<PathBuf> {
+        Some(
+            self.data
+                .parent()?
+                .join(format!("window-{}.json", digest(&self.origin))),
+        )
+    }
+
     /// Hold this handle for the life of a desktop instance. The lock is outside
     /// the account directories so a sign-out cannot free it while the app runs.
     /// # Errors

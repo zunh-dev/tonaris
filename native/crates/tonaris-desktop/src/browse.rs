@@ -59,6 +59,15 @@ impl Browse {
         view
     }
 
+    pub fn focus(&self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let field = if self.editing.is_some() {
+            &self.title
+        } else {
+            &self.search
+        };
+        field.update(cx, |s, cx| s.focus(w, cx));
+    }
+
     pub fn update_copy(&mut self, copy: Arc<CollectionSnapshot>, cx: &Context<'_, Self>) {
         let changed = !Arc::ptr_eq(&copy, &self.copy);
         self.copy = copy;
@@ -196,7 +205,12 @@ fn find(
 
 impl Render for Browse {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let column = div().w_full().flex().flex_col().gap(px(8.));
+        let column = div()
+            .key_context("Input")
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(8.));
         if self.editing.is_some() {
             return column
                 .child("Album title")

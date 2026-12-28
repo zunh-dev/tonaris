@@ -24,6 +24,11 @@ use tonaris_core::{
 pub struct Device {
     pub last_view: Option<String>,
     pub show_lists: Option<bool>,
+    pub sidebar_width: Option<u16>,
+    pub panel_width: Option<u16>,
+    pub sidebar_hidden: bool,
+    pub editing: bool,
+    pub expanded: Vec<String>,
     pub window: Option<[i32; 4]>,
 }
 
@@ -328,8 +333,27 @@ impl CollectionSnapshot {
         self.check()?;
         crate::outbox::reports(&locked(&self.read)?.db)
     }
+    /// One scan for the list badges, without decoding album or membership records.
     /// # Errors
+    /// Returns storage or access errors.
+    pub fn list_counts(&self) -> Result<HashMap<String, usize>> {
+        self.check()?;
+        let read = locked(&self.read)?;
+        let mut query=read.db.prepare("SELECT owner,count(*) FROM records WHERE kind='membership' AND visible!='null' GROUP BY owner")?;
+        let pairs = query
+            .query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)?)))?
+            .map(|pair| {
+                let (key, n) = pair?;
+                Ok((key, usize::try_from(n)?))
+            })
+            .collect::<Result<_>>()?;
+        drop(query);
+        drop(read);
+        Ok(pairs)
+    }
+
     /// Counting albums does not load their full records into the window.
+    /// # Errors
     /// Fails for an invalidated snapshot or storage errors.
     pub fn album_count(&self) -> Result<i64> {
         self.check()?;
