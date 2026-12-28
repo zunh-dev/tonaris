@@ -70,11 +70,15 @@ Settings → Connections SHALL list each connection with its client name, mode, 
 - **THEN** he gets `404`, and Anna's client still works
 
 ### Requirement: Connection management stays in the app
-Listing and revoking connections SHALL be app-only (X-03): `/v1/connections` SHALL take the session cookie only, and no MCP tool SHALL manage connections. MCP tokens (audience `/mcp`) SHALL be refused on `/v1`, and tokens without the `/mcp` audience SHALL be refused on `/mcp` (TS-62).
+Listing and revoking AI connections SHALL be app-only (X-03, FR-11.13). `/v1/connections` SHALL accept a web session or a native API grant and omit native grants. No MCP tool SHALL manage connections. MCP tokens SHALL be refused on `/v1` and native tokens SHALL be refused on `/mcp` (TS-62).
 
 #### Scenario: An MCP token on /v1
 - **WHEN** a client sends its MCP access token to `/v1/connections`
 - **THEN** it gets `401`, and nothing is listed
+
+#### Scenario: A desktop grant
+- **WHEN** a person lists AI connections with the desktop app
+- **THEN** the list excludes their desktop sign-ins and the desktop token cannot call MCP
 
 ### Requirement: Agents read the whole collection and what is shared with the person
 Both modes SHALL read the person's whole collection through MCP: folders, lists, albums, Unsorted, Trash, custom fields and Shared with me (FR-10.2, FR-10.7). Folders, lists and albums others share with the person SHALL be readable as in the app's viewer pages (FR-07), naming who shares them. Nothing else SHALL be readable, and the read tools SHALL be the only tools a Read-only connection is offered, each marked read-only.
