@@ -1,5 +1,5 @@
 //! Parse locally. Only the API follows short links and identifies releases (TS-40).
-use crate::{tables::MAX_LINK_LENGTH, wire::Service};
+use crate::{normalize::space, tables::MAX_LINK_LENGTH, wire::Service};
 use url::Url;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +31,9 @@ pub struct Parsed {
     pub kind: Kind,
     pub id: String,
     pub album_id: Option<String>,
+    pub storefront: Option<String>,
+    pub locale: Option<String>,
+    pub slug: Option<String>,
     pub url: String,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +76,9 @@ fn link(service: Service, kind: Kind, id: &str, url: String) -> Parsed {
         kind,
         id: id.into(),
         url,
+        storefront: None,
+        locale: None,
+        slug: None,
         album_id: (kind == Kind::Album).then(|| id.into()),
     }
 }
@@ -108,11 +114,13 @@ fn param(url: &Url, key: &str) -> Option<String> {
 }
 fn apple(url: &Url, mut parts: &[&str]) -> Option<Parsed> {
     let mut base = String::from("https://music.apple.com");
+    let mut storefront = None;
     if let [store, rest @ ..] = parts
         && locale(store)
     {
         base.push('/');
         base.push_str(&store.to_ascii_lowercase());
+        storefront = Some(store.to_ascii_lowercase());
         parts = rest;
     }
     let ([section, id] | [section, _, id]) = parts else {
@@ -144,14 +152,17 @@ fn apple(url: &Url, mut parts: &[&str]) -> Option<Parsed> {
             format!("{base}/album/{id}?i={song}"),
         );
         track.album_id = Some((*id).into());
+        track.storefront = storefront;
         return Some(track);
     }
-    Some(link(
+    let mut parsed = link(
         Service::AppleMusic,
         kind,
         id,
         format!("{base}/{}/{id}", section.to_ascii_lowercase()),
-    ))
+    );
+    parsed.storefront = storefront;
+    Some(parsed)
 }
 
 fn youtube(url: &Url, parts: &[&str]) -> Option<Parsed> {
@@ -191,29 +202,36 @@ fn youtube(url: &Url, parts: &[&str]) -> Option<Parsed> {
 }
 
 fn qobuz_store(parts: &[&str]) -> Option<Parsed> {
+    let mut store = None;
     let parts = match parts {
         [lang, tail @ ..]
             if lang
                 .split_once('-')
                 .is_some_and(|(a, b)| locale(a) && locale(b)) =>
         {
+            store = Some(lang.to_ascii_lowercase());
             tail
         }
         _ => parts,
     };
-    let [kind, _, id] = parts else { return None };
+    let [kind, slug, id] = parts else { return None };
     let section = match kind.to_ascii_lowercase().as_str() {
         "album" => "album",
         "playlists" => "playlist",
         _ => return None,
     };
-    standard(Service::Qobuz, &[section, id])
+    let mut parsed = standard(Service::Qobuz, &[section, id])?;
+    if parsed.kind == Kind::Album {
+        parsed.locale = store;
+        parsed.slug = Some((*slug).into());
+    }
+    Some(parsed)
 }
 
 /// # Errors
 /// A recognized short link needs resolution on the API. Other refusals are unsupported.
 pub fn parse_link(input: &str) -> Result<Parsed, LinkError> {
-    let text = input.trim();
+    let text = input.trim_matches(space);
     if text.encode_utf16().count() > MAX_LINK_LENGTH {
         return Err(LinkError::Unsupported);
     }

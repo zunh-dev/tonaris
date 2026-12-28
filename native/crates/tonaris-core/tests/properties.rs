@@ -12,7 +12,8 @@ fn folder(id: usize, parent: Option<usize>) -> Container {
         id: id.to_string(),
         kind: ContainerKind::Folder,
         parent_id: parent.map(|i| i.to_string()),
-        name: "Folder".into(),
+        extra: std::collections::BTreeMap::new(),
+        name: format!("Folder {id}"),
         icon: None,
         description: None,
         color: None,
@@ -95,6 +96,22 @@ fn inherited_color_and_local_glyph() {
     assert_eq!(glyph(&rows[0]), "skull");
     assert_eq!(glyph(&rows[1]), "list");
 }
+#[test]
+fn moves_and_renames_check_both_kinds() {
+    let mut rows = [folder(0, None), folder(1, None), folder(2, Some(0))];
+    rows[1].name = "Jazz".into();
+    rows[1].kind = ContainerKind::List;
+    rows[2].name = "JAZZ".into();
+    let tree = Tree::new(&rows);
+    assert_eq!(tree.check_move("1", Some("0")), Err(MoveError::Duplicate));
+    assert_eq!(tree.check_name(None, "jazz", Some("1")), Ok(()));
+    assert_eq!(tree.check_name(None, " ", None), Err(MoveError::Blank));
+    assert_eq!(
+        tree.check_name(None, &"a".repeat(201), None),
+        Err(MoveError::TooLong)
+    );
+}
+
 #[test]
 fn contextual_suggestions() {
     for (path, label) in [

@@ -1,10 +1,12 @@
 //! Validate an album-list document before constructing any mutations (FR-02.13).
 use crate::{
     links::{Kind, parse_link},
+    normalize::space,
     tables::{MAX_ALBUM_TEXT_LENGTH, MAX_BATCH_ITEMS, MAX_LINK_LENGTH},
     wire::{CommandAlbumImportArgsDetails as Details, ReleaseType, Service},
 };
 use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 use std::collections::HashSet;
 use url::Url;
 
@@ -29,8 +31,9 @@ pub enum Reason {
     Duplicate,
     Provider,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invalid {
+    pub title: Option<String>,
     pub position: Option<usize>,
     pub reason: Reason,
 }
@@ -49,10 +52,10 @@ fn secure_artwork(raw: &str) -> bool {
 /// # Errors
 /// Returns the first local field error. The API checks account capacity on save.
 pub fn validate_album(details: &Details, artwork: Option<&str>) -> Result<(), Reason> {
-    if details.title.trim().is_empty() {
+    if details.title.trim_matches(space).is_empty() {
         return Err(Reason::MissingTitle);
     }
-    if details.artist_credit.trim().is_empty() {
+    if details.artist_credit.trim_matches(space).is_empty() {
         return Err(Reason::MissingArtist);
     }
     if details.original_year.is_none() && details.recording_year_start.is_none() {
@@ -103,7 +106,7 @@ struct Document {
     artist: Option<Artist>,
     #[serde(default, deserialize_with = "optional")]
     provider: Option<Service>,
-    albums: Vec<Row>,
+    albums: Vec<Value>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -127,7 +130,7 @@ struct Row {
 }
 
 fn year(date: &str) -> Option<u64> {
-    let mut parts = date.trim().split('-');
+    let mut parts = date.trim_matches(space).split('-');
     let number = |raw: &str, size| {
         (raw.len() == size && raw.bytes().all(|c| c.is_ascii_digit()))
             .then(|| raw.parse::<u64>().ok())
@@ -162,15 +165,15 @@ fn read(row: Row, artist: Option<&Artist>, provider: Option<&Service>) -> Result
     };
     let artwork_url = row
         .cover
-        .map(|c| c.url.trim().to_owned())
+        .map(|c| c.url.trim_matches(space).to_owned())
         .filter(|s| !s.is_empty());
     let details = Details {
-        title: row.title.trim().into(),
+        title: row.title.trim_matches(space).into(),
         artist_credit: row
             .artist
             .as_ref()
             .or(artist)
-            .map_or("", |a| a.name.trim())
+            .map_or("", |a| a.name.trim_matches(space))
             .into(),
         original_year: Some(year(&row.release_date).ok_or(Reason::Date)?),
         recording_year_start: None,
@@ -197,13 +200,20 @@ fn read(row: Row, artist: Option<&Artist>, provider: Option<&Service>) -> Result
 /// # Errors
 /// Invalid input rejects the whole list. Row numbers start at one.
 pub fn album_list(text: &str) -> Result<Vec<Imported>, Invalid> {
-    let doc: Document = serde_json::from_str(text).map_err(|_| Invalid {
+    let format = Invalid {
         position: None,
+        title: None,
         reason: Reason::Format,
-    })?;
+    };
+    let raw: Value = serde_json::from_str(text).map_err(|_| format.clone())?;
+    if !raw.is_object() || raw.get("artist").is_some_and(|v| !v.is_object()) {
+        return Err(format);
+    }
+    let doc: Document = serde_json::from_value(raw).map_err(|_| format)?;
     if !(1..=MAX_BATCH_ITEMS).contains(&doc.albums.len()) {
         return Err(Invalid {
             position: None,
+            title: None,
             reason: Reason::Count,
         });
     }
@@ -211,11 +221,26 @@ pub fn album_list(text: &str) -> Result<Vec<Imported>, Invalid> {
     doc.albums
         .into_iter()
         .enumerate()
-        .map(|(i, row)| {
+        .map(|(i, raw)| {
+            let title = raw["title"]
+                .as_str()
+                .map(|name| name.trim_matches(space).to_owned());
             let error = |reason| Invalid {
+                title: title.clone(),
                 position: Some(i + 1),
                 reason,
             };
+            // Serde also accepts positional arrays for structs. The import
+            // format requires objects at each level, just like the web parser.
+            if !raw.is_object()
+                || raw.get("artist").is_some_and(|v| !v.is_object())
+                || raw
+                    .get("cover")
+                    .is_some_and(|v| !v.is_null() && !v.is_object())
+            {
+                return Err(error(Reason::Format));
+            }
+            let row = serde_json::from_value(raw).map_err(|_| error(Reason::Format))?;
             let album = read(row, doc.artist.as_ref(), doc.provider.as_ref()).map_err(error)?;
             if !seen.insert(album.link.clone()) {
                 return Err(error(Reason::Duplicate));

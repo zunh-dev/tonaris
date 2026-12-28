@@ -1,5 +1,5 @@
 //! FR-03.5. Parse a small Markdown subset into native text runs. HTML stays text.
-use crate::normalize::word;
+use crate::normalize::{space, word};
 use url::Url;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +35,7 @@ fn marker(line: &str) -> Option<(bool, u16, &str)> {
         (true, s[..at].parse().ok()?, &s[at + 1..])
     };
     let body = tail.trim_start_matches([' ', '\t']);
-    (body.len() < tail.len() && !body.is_empty() && !body.starts_with(char::is_whitespace))
+    (body.len() < tail.len() && !body.is_empty() && !body.starts_with(space))
         .then_some((ordered, n, body))
 }
 
@@ -43,7 +43,7 @@ pub fn parse(text: &str) -> Vec<Block> {
     let mut blocks = Vec::new();
     let mut separated = true;
     for raw in text.replace("\r\n", "\n").replace('\r', "\n").lines() {
-        let line = raw.trim_end();
+        let line = raw.trim_end_matches(space);
         if line.is_empty() {
             separated = true;
             continue;
@@ -67,7 +67,7 @@ pub fn parse(text: &str) -> Vec<Block> {
                 });
             }
         } else {
-            let runs = inline(line.trim_start(), true, 0);
+            let runs = inline(line.trim_start_matches(space), true, 0);
             match blocks.last_mut() {
                 Some(Block::Paragraph(lines)) if !separated => lines.push(runs),
                 Some(Block::List { items, .. })
@@ -86,7 +86,7 @@ pub fn parse(text: &str) -> Vec<Block> {
 }
 
 fn web(href: &str) -> bool {
-    !href.contains(|c: char| c.is_whitespace() || matches!(c, '<' | '>'))
+    !href.contains(|c: char| space(c) || matches!(c, '<' | '>'))
         && href.split_once("://").is_some_and(|(scheme, _)| {
             scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")
         })
@@ -107,7 +107,7 @@ fn labeled(text: &str) -> Option<(&str, &str, usize)> {
         }
     };
     let label = &text[1..at];
-    if label.trim().is_empty() {
+    if label.trim_matches(space).is_empty() {
         return None;
     }
     let value = text[at + 1..].strip_prefix('(')?;
@@ -119,7 +119,7 @@ fn labeled(text: &str) -> Option<(&str, &str, usize)> {
                 return web(&value[..i]).then_some((label, &value[..i], at + 3 + i));
             }
             ')' => depth -= 1,
-            _ if c.is_whitespace() => return None,
+            _ if space(c) => return None,
             _ => {}
         }
     }
@@ -128,7 +128,7 @@ fn labeled(text: &str) -> Option<(&str, &str, usize)> {
 
 fn bare(text: &str) -> Option<&str> {
     let mut href = text
-        .split(|c: char| c.is_whitespace() || matches!(c, '<' | '>'))
+        .split(|c: char| space(c) || matches!(c, '<' | '>'))
         .next()?;
     loop {
         let trimmed = href.trim_end_matches(['.', ',', ';', ':', '!', '?', '\'', '"', '*', '_']);
@@ -143,7 +143,7 @@ fn bare(text: &str) -> Option<&str> {
 fn emphasis(s: &str, mark: char, previous: Option<char>) -> Option<(bool, &str, usize)> {
     let strong = s[1..].starts_with(mark);
     let width = if strong { 2 } else { 1 };
-    if s[width..].starts_with(char::is_whitespace) || (mark == '_' && previous.is_some_and(word)) {
+    if s[width..].starts_with(space) || (mark == '_' && previous.is_some_and(word)) {
         return None;
     }
     let mut chars = s[width..].char_indices().skip(1);
@@ -161,7 +161,7 @@ fn emphasis(s: &str, mark: char, previous: Option<char>) -> Option<(bool, &str, 
             chars.next();
             continue;
         }
-        if (strong && !double) || s[..close].ends_with(char::is_whitespace) {
+        if (strong && !double) || s[..close].ends_with(space) {
             continue;
         }
         if strong && s[close + 2..].starts_with(mark) {
@@ -206,7 +206,7 @@ fn inline(source: &str, links: bool, depth: usize) -> Line {
             )
         } else if links
             && matches!(c, 'h' | 'H')
-            && previous.is_none_or(|ch| ch.is_whitespace() || ch == '(')
+            && previous.is_none_or(|ch| space(ch) || ch == '(')
             && let Some(href) = bare(s)
         {
             (

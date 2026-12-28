@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use tonaris_core::wire::{
-    Batch, Bootstrap, Change, Command, Container, ContainerIcon, Entity, ErrorCode, Mutation,
-    MutationResult, Outcome, Problem,
+    Batch, Bootstrap, Change, Command, Container, ContainerIcon, Entity, ErrorCode, KnownOutcome,
+    Mutation, MutationResult, Outcome, Problem,
 };
 
 type Test = Result<(), Box<dyn std::error::Error>>;
@@ -54,6 +54,41 @@ fn patch_null_and_batch_dependency_survive() -> Test {
     ]});
     let batch: Batch = serde_json::from_value(value.clone())?;
     assert_eq!(serde_json::to_value(batch)?, value);
+    Ok(())
+}
+
+#[test]
+fn incomplete_known_rows_are_not_deletions() -> Test {
+    let mut event = json!({"seq":7,"entity":"album","id":"a","op":"update","mutationId":null});
+    assert!(serde_json::from_value::<Change>(event.clone()).is_err());
+    event["data"] = json!({"id":"a","title":"A","artistCredit":"B","originalYear":1990});
+    assert!(serde_json::from_value::<Change>(event.clone()).is_err());
+    event["data"] = json!({"id":"a","title":"A","artistCredit":"B","originalYear":1990,
+      "releaseType":null,"recordingYearStart":null,"recordingYearEnd":null,"isLive":null,"artworkUrl":null,"futureFlag":true});
+    let change: Change = serde_json::from_value(event.clone())?;
+    assert_eq!(serde_json::to_value(change)?, event);
+    Ok(())
+}
+
+#[test]
+fn conflict_base_and_failure_details_survive() -> Test {
+    for base in [None, Some(Value::Null)] {
+        let mut item = json!({"field":"description","current":"Seattle","attempted":"Aberdeen"});
+        if let Some(value) = base {
+            item["base"] = value;
+        }
+        let conflict = json!({"status":"conflict","conflicts":[item]});
+        let outcome: KnownOutcome = serde_json::from_value(conflict.clone())?;
+        assert_eq!(serde_json::to_value(outcome)?, conflict);
+    }
+    let unknown = json!({"status":"failed","code":"new_code","problem":{"status":409,"code":"new_code","type":"about:blank","title":"Conflict","detail":"Example"}});
+    let outcome: Outcome = serde_json::from_value(unknown.clone())?;
+    let Outcome::Known(KnownOutcome::Failed(ref failure)) = outcome else {
+        return Err("missing failure".into());
+    };
+    assert_eq!(failure.local_code(), &ErrorCode::InternalError);
+    assert_eq!(failure.problem.local_code(), &ErrorCode::InternalError);
+    assert_eq!(serde_json::to_value(outcome)?, unknown);
     Ok(())
 }
 

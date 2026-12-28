@@ -20,6 +20,7 @@ const FOLDS: &str = "../../../packages/domain/fixtures/CaseFolding-18.0.0.txt";
 struct Models {
     source: String,
     records: BTreeSet<String>,
+    entities: BTreeMap<String, String>,
     enums: BTreeMap<Vec<String>, String>,
 }
 
@@ -144,9 +145,10 @@ impl Models {
             let field = rust_field(key);
             let mut ty = match (name, key.as_str()) {
                 ("Bootstrap", "defaults") => "Defaults".into(),
-                ("Bootstrap" | "SharedSnapshot", _) if schema["type"] == "array" => {
-                    format!("Vec<{}>", entity(key)?)
+                ("Bootstrap" | "SharedSnapshot", _) if self.entities.contains_key(key) => {
+                    format!("Vec<{}>", self.entities[key])
                 }
+                ("KnownOutcomeFailed", "problem") => "Problem".into(),
                 ("ApprovalScope", "sharing") => {
                     self.tagged("KnownSharing", "kind", &schema["items"])?;
                     "Vec<Sharing>".into()
@@ -165,12 +167,21 @@ impl Models {
                     fields,
                     "#[serde(default,skip_serializing_if=\"Option::is_none\")]"
                 )?;
-                if nullable(schema) {
+                if nullable(schema) || ty == "Value" {
                     write!(fields, "#[serde(deserialize_with=\"present\")]")?;
                 }
                 ty = format!("Option<{ty}>");
             }
+            if required && nullable(schema) {
+                write!(fields, "#[serde(deserialize_with=\"required_nullable\")]")?;
+            }
             writeln!(fields, "pub {field}: {ty},")?;
+        }
+        if matches!(name, "Bootstrap" | "SharedSnapshot" | "Defaults")
+            || self.entities.values().any(|entry| entry == name)
+        {
+            fields
+                .push_str("#[serde(flatten)] pub extra: std::collections::BTreeMap<String,Value>,");
         }
         writeln!(
             self.source,
@@ -211,21 +222,39 @@ impl Models {
     }
 }
 
-fn entity(key: &str) -> Result<&'static str> {
-    Ok(match key {
-        "albums" => "Album",
-        "containers" => "Container",
-        "memberships" => "Membership",
-        "links" => "Link",
-        "fields" => "Field",
-        "fieldValues" => "FieldValue",
-        "views" => "View",
-        "positions" => "Position",
-        "trashUnits" => "TrashUnit",
-        "references" => "Reference",
-        "defaults" => "Defaults",
-        other => return Err(format!("missing entity mapping: {other}").into()),
-    })
+// Bind stream variants to their corresponding snapshot rows. Unrelated new
+// snapshot properties go through the ordinary field generator.
+fn records(m: &mut Models, change: &Value, props: &Value) -> Result<()> {
+    let mut variants = String::new();
+    for variant in change["oneOf"]
+        .as_array()
+        .ok_or("missing change variants")?
+    {
+        let tag = variant["properties"]["entity"]["const"]
+            .as_str()
+            .ok_or("missing entity tag")?;
+        let name = tag.to_upper_camel_case();
+        let data = &variant["properties"]["data"];
+        let key = format!("{tag}s");
+        let body = if props[&key]["items"]["properties"].is_object() {
+            m.entities.insert(key.clone(), name.clone());
+            &props[&key]["items"]
+        } else if props[tag]["properties"].is_object() {
+            &props[tag]
+        } else {
+            // A future stream-only change has no row in this client's local copy.
+            continue;
+        };
+        m.record(&name, body)?;
+        let ty = if nullable(data) {
+            format!("Option<{name}>")
+        } else {
+            name.clone()
+        };
+        write!(variants, "{name}({ty}) => {tag:?},")?;
+    }
+    writeln!(m.source, "records!{{{variants}}}")?;
+    Ok(())
 }
 
 fn wire() -> Result<String> {
@@ -258,21 +287,7 @@ fn wire() -> Result<String> {
         "Operation",
         values(&components["Change"]["oneOf"][0]["properties"]["op"]),
     )?;
-    let entities: Vec<&str> = components["Change"]["oneOf"]
-        .as_array()
-        .ok_or("missing change variants")?
-        .iter()
-        .filter_map(|v| v["properties"]["entity"]["const"].as_str())
-        .collect();
-    writeln!(m.source, "pub const ENTITY_NAMES: &[&str] = &{entities:?};")?;
-    for (key, s) in props.as_object().ok_or("missing bootstrap")? {
-        if key != "seq" {
-            m.record(
-                entity(key)?,
-                if s["type"] == "array" { &s["items"] } else { s },
-            )?;
-        }
-    }
+    records(&mut m, &components["Change"], props)?;
     m.record("Bootstrap", bootstrap)?;
     for key in ["StreamLive", "StreamReset", "SharedInvalidate", "Problem"] {
         m.record(key, &components[key])?;

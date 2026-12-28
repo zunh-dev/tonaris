@@ -7,6 +7,34 @@ fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Optio
     T::deserialize(d).map(Some)
 }
 
+// Serde otherwise treats an absent Option field as an explicit null.
+fn required_nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    Option::<T>::deserialize(d)
+}
+
+macro_rules! records {
+    ($($kind:ident($ty:ty) => $tag:literal,)*) => {
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+        #[serde(tag = "entity", content = "data")]
+        pub enum Record {
+            $(#[serde(rename = $tag)] $kind($ty),)*
+        }
+
+        impl TryFrom<Payload> for Entity {
+            type Error = serde_json::Error;
+
+            fn try_from(Payload {entity, data}: Payload) -> Result<Self, Self::Error> {
+                match entity.as_str() {
+                    $($tag => serde_json::from_value(data).map(Record::$kind).map(Self::Known),)*
+                    _ => Ok(Self::Unknown {entity, data}),
+                }
+            }
+        }
+    };
+}
+
 macro_rules! open_enum {
     ($name:ident { $($item:ident => $text:literal,)* }) => {
         #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -42,12 +70,24 @@ macro_rules! open_enum {
 
 include!(concat!(env!("OUT_DIR"), "/wire.rs"));
 
-impl Problem {
-    pub const fn local_code(&self) -> &ErrorCode {
-        match &self.code {
-            ErrorCode::Unknown(_) => &ErrorCode::InternalError,
+impl ErrorCode {
+    pub const fn local_code(&self) -> &Self {
+        match self {
+            Self::Unknown(_) => &Self::InternalError,
             code => code,
         }
+    }
+}
+
+impl Problem {
+    pub const fn local_code(&self) -> &ErrorCode {
+        self.code.local_code()
+    }
+}
+
+impl KnownOutcomeFailed {
+    pub const fn local_code(&self) -> &ErrorCode {
+        self.code.local_code()
     }
 }
 
@@ -102,43 +142,21 @@ pub struct Change {
     pub seq: u64,
     pub id: String,
     pub op: Operation,
+    #[serde(deserialize_with = "required_nullable")]
     pub mutation_id: Option<String>,
     #[serde(flatten)]
     pub entity: Entity,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, try_from = "Payload")]
 pub enum Entity {
     Known(Record),
-    Unknown {
-        #[serde(deserialize_with = "unknown_entity")]
-        entity: String,
-        data: Value,
-    },
+    Unknown { entity: String, data: Value },
 }
 
-// A broken known record must not become a successful, ignored stream change.
-fn unknown_entity<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-    let name = String::deserialize(d)?;
-    if ENTITY_NAMES.contains(&name.as_str()) {
-        return Err(serde::de::Error::custom("invalid record for known entity"));
-    }
-    Ok(name)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "entity", content = "data", rename_all = "camelCase")]
-pub enum Record {
-    Album(Option<Album>),
-    Container(Option<Container>),
-    Membership(Option<Membership>),
-    Link(Option<Link>),
-    Field(Option<Field>),
-    FieldValue(Option<FieldValue>),
-    View(Option<View>),
-    Position(Option<Position>),
-    TrashUnit(Option<TrashUnit>),
-    Reference(Option<Reference>),
-    Defaults(Defaults),
+#[derive(Deserialize)]
+struct Payload {
+    entity: String,
+    data: Value,
 }

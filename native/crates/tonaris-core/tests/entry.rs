@@ -51,6 +51,13 @@ fn service_destinations() -> Test {
 
 #[test]
 fn canonical_links() -> Test {
+    let store =
+        parse_link("https://www.qobuz.com/fr-fr/album/my-record/abc123").map_err(|_| "Qobuz")?;
+    assert_eq!(store.slug.as_deref(), Some("my-record"));
+    assert_eq!(store.locale.as_deref(), Some("fr-fr"));
+    let apple =
+        parse_link("https://music.apple.com/US/album/42?i=45").map_err(|_| "Apple Music")?;
+    assert_eq!(apple.storefront.as_deref(), Some("us"));
     for (input, canonical, target) in [
         (
             "spotify:playlist:1KQ1Pf4ikoK1jBbOtOHvOv",
@@ -198,6 +205,7 @@ fn album_lists_are_all_or_nothing() -> Test {
     assert_eq!(validate_album(&details, None), Err(Reason::Date));
     for (field, bad, reason) in [
         ("title", json!(""), Reason::MissingTitle),
+        ("title", json!("\u{feff} "), Reason::MissingTitle),
         ("artist", json!({"name":" "}), Reason::MissingArtist),
         ("title", json!("🎹".repeat(1_001)), Reason::TooLong),
         (
@@ -227,6 +235,18 @@ fn album_lists_are_all_or_nothing() -> Test {
         assert_eq!(error.reason, reason);
         second[field] = previous;
     }
+    for bad in [
+        json!({"title":"Rain","release_date":"1977"}),
+        json!({"title":"Rain","release_date":"1977","url":"https://tidal.com/album/43","artist":["Band"]}),
+    ] {
+        let error = album_list(&input(&bad))
+            .err()
+            .ok_or("accepted malformed row")?;
+        assert_eq!(error.position, Some(2));
+        assert_eq!(error.title.as_deref(), Some("Rain"));
+        assert_eq!(error.reason, Reason::Format);
+    }
+    assert!(album_list(&json!({"artist":["Band"],"albums":[first]}).to_string()).is_err());
     assert!(album_list(&json!({"albums":vec![first;201]}).to_string()).is_err());
     Ok(())
 }

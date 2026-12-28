@@ -91,27 +91,46 @@ fn active(row: &Value) -> bool {
     row["trashed"] != true
 }
 
+// The fixtures only carry the columns that affect ordering or search.
+fn container(row: &Value) -> serde_json::Result<Container> {
+    serde_json::from_value(json!({
+        "id":row.get("id").unwrap_or_else(|| &row["ref"]), "kind":row["kind"],
+        "name":row["name"], "parentId":row["parent"],
+        "description":null,"color":null,"icon":null
+    }))
+}
+fn album(row: &Value) -> serde_json::Result<Album> {
+    serde_json::from_value(json!({
+        "id":row.get("id").unwrap_or_else(|| &row["ref"]), "title":row["title"],
+        "artistCredit":row.get("artistCredit").unwrap_or_else(|| &row["artist"]),
+        "originalYear":row["originalYear"], "recordingYearStart":row["recordingYearStart"],
+        "recordingYearEnd":row["recordingYearEnd"], "releaseType":row["releaseType"],
+        "isLive":row["isLive"],"artworkUrl":null
+    }))
+}
+
 #[test]
 fn search() -> Test {
     let cases: SearchCases = serde_json::from_str(include_str!(
         "../../../../packages/domain/fixtures/search.json"
     ))?;
-    let containers:Vec<Container>=cases.containers.iter().filter(|row|active(row)).map(|row|
-        serde_json::from_value(json!({"id":row["ref"],"name":row["name"],"parentId":row["parent"],"kind":row["kind"]}))).collect::<Result<_,_>>()?;
-    let albums: Vec<Album> = cases
+    let containers = cases
+        .containers
+        .iter()
+        .filter(|row| active(row))
+        .map(container)
+        .collect::<Result<Vec<_>, _>>()?;
+    let albums = cases
         .albums
         .iter()
         .filter(|row| active(row))
-        .map(|row| {
-            serde_json::from_value(
-                json!({"id":row["ref"],"title":row["title"],"artistCredit":row["artist"]}),
-            )
-        })
-        .collect::<Result<_, _>>()?;
+        .map(album)
+        .collect::<Result<Vec<_>, _>>()?;
     let mut memberships = vec![];
     for album in cases.albums.iter().filter(|row| active(row)) {
         for list in album["lists"].as_array().ok_or("lists")? {
             memberships.push(Membership {
+                extra: std::collections::BTreeMap::new(),
                 album_id: album["ref"].as_str().ok_or("id")?.into(),
                 list_id: list.as_str().ok_or("list")?.into(),
                 added_at: String::new(),
@@ -150,12 +169,18 @@ fn search() -> Test {
 
 #[test]
 fn location_uses_folded_path_then_list_id() -> Test {
-    let containers: Vec<Container> = serde_json::from_value(json!([
+    let containers = json!([
         {"id":"a","name":"Älbums","kind":"list"},
         {"id":"b","name":"Albums","kind":"list"},
         {"id":"c","name":"Jazz","kind":"list"}
-    ]))?;
+    ])
+    .as_array()
+    .ok_or("lists")?
+    .iter()
+    .map(container)
+    .collect::<Result<Vec<_>, _>>()?;
     let memberships = ["c", "b", "a"].map(|list_id| Membership {
+        extra: std::collections::BTreeMap::new(),
         list_id: list_id.into(),
         album_id: "r".into(),
         added_at: String::new(),
@@ -170,8 +195,18 @@ fn sorting_and_grouping() -> Test {
     let data: Value = serde_json::from_str(include_str!(
         "../../../../packages/domain/fixtures/order.json"
     ))?;
-    let albums: Vec<Album> = serde_json::from_value(data["albums"].clone())?;
-    let containers: Vec<Container> = serde_json::from_value(data["containers"].clone())?;
+    let albums: Vec<Album> = data["albums"]
+        .as_array()
+        .ok_or("albums")?
+        .iter()
+        .map(album)
+        .collect::<Result<_, _>>()?;
+    let containers: Vec<Container> = data["containers"]
+        .as_array()
+        .ok_or("containers")?
+        .iter()
+        .map(container)
+        .collect::<Result<_, _>>()?;
     let album_keys = serde_json::from_value(data["albumKeys"].clone())?;
     let container_keys = serde_json::from_value(data["containerKeys"].clone())?;
     let ids = |rows: &[&Album]| rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>();

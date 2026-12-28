@@ -1,7 +1,8 @@
 //! Borrow the active snapshot. Shared views get their own tree so paths never
 //! walk into inaccessible ancestors.
 use crate::{
-    tables::MAX_CONTAINER_DEPTH,
+    normalize::{name_key, space},
+    tables::{MAX_CONTAINER_DEPTH, MAX_NAME_LENGTH},
     wire::{Container, ContainerColor, ContainerIcon, ContainerKind},
 };
 use std::collections::{HashMap, HashSet};
@@ -12,6 +13,9 @@ pub enum MoveError {
     NotFolder,
     Cycle,
     TooDeep,
+    Duplicate,
+    Blank,
+    TooLong,
 }
 
 #[derive(Debug)]
@@ -66,6 +70,33 @@ impl<'a> Tree<'a> {
     }
 
     /// # Errors
+    /// Check a proposed name against active siblings of either kind. Exclude
+    /// the item being renamed or moved so case-only changes remain valid.
+    pub fn check_name(
+        &self,
+        parent: Option<&str>,
+        name: &str,
+        exclude: Option<&str>,
+    ) -> Result<(), MoveError> {
+        let name = name.trim_matches(space);
+        if name.is_empty() {
+            return Err(MoveError::Blank);
+        }
+        if name.chars().count() > MAX_NAME_LENGTH {
+            return Err(MoveError::TooLong);
+        }
+        let key = name_key(name);
+        if self
+            .children(parent)
+            .iter()
+            .any(|row| Some(row.id.as_str()) != exclude && name_key(&row.name) == key)
+        {
+            return Err(MoveError::Duplicate);
+        }
+        Ok(())
+    }
+
+    /// # Errors
     /// Reports an invalid destination, cycle or depth beyond the collection limit.
     pub fn check_move(&self, id: &str, parent: Option<&str>) -> Result<(), MoveError> {
         let source = self.rows.get(id).ok_or(MoveError::Missing)?;
@@ -81,6 +112,7 @@ impl<'a> Tree<'a> {
         } else {
             0
         };
+        self.check_name(parent, &source.name, Some(id))?;
         let mut stack = vec![(*source, above + 1)];
         let mut seen = HashSet::new();
         while let Some((row, d)) = stack.pop() {
