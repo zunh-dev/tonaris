@@ -80,19 +80,6 @@ impl Workspace {
             cx.notify();
         }
     }
-    fn sort(&mut self, descending: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
-        let key = &self.nav.current.id;
-        let view = self.view();
-        let albums = self.catalog.items[key].albums();
-        if let Ok(id) = Ids::default().generate()
-            && let Ok(edit) = serde_json::from_value(json!({
-                "name":"view.set","mutationId":id.to_string(),"args":{"viewKey":key,"sortMode":if albums{"year"}else{"name"},"sortDir":if descending{"desc"}else{"asc"}},"base":{"sortMode":view["sortMode"],"sortDir":view["sortDir"]}
-            }))
-        {
-            self.send(Action::Edit(vec![edit]));
-        }
-        self.close(w, cx);
-    }
     fn account(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         body = body.child(heading(self.library.name.clone()));
         if self.library.demo.is_some() {
@@ -120,42 +107,6 @@ impl Workspace {
             );
         }
         body
-    }
-
-    fn display(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
-        let item = &self.catalog.items[&self.nav.current.id];
-        if (item.kind.is_some() || matches!(item.id.as_str(), "root" | "unsorted"))
-            && !item.id.starts_with("shared/")
-        {
-            let (asc, desc) = if item.albums() {
-                ("Oldest first", "Newest first")
-            } else {
-                ("Name A to Z", "Name Z to A")
-            };
-            for (label, direction) in [(asc, false), (desc, true)] {
-                body = body.child(
-                    button(label)
-                        .justify_start()
-                        .px(px(8.))
-                        .child(label)
-                        .on_click(cx.listener(move |v, _, w, cx| v.sort(direction, w, cx))),
-                );
-            }
-        }
-        body.child(
-            button("Toggle sidebar")
-                .justify_start()
-                .px(px(8.))
-                .child(if self.device.sidebar_hidden {
-                    "Show sidebar"
-                } else {
-                    "Toggle sidebar"
-                })
-                .on_click(cx.listener(|v, _, w, cx| {
-                    v.close(w, cx);
-                    v.toggle_sidebar(w, cx);
-                })),
-        )
     }
 
     fn more(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
@@ -190,6 +141,9 @@ impl Workspace {
     }
     pub(super) fn popup(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let (title, width) = match kind {
+            Dialog::Index => ("Go to album", 410.),
+            Dialog::Position => ("Move to position", 300.),
+            Dialog::Description => ("Description", 500.),
             Dialog::Search => ("Search", 460.),
             Dialog::Path => ("Path", 380.),
             Dialog::Account => ("Account", 300.),
@@ -258,6 +212,12 @@ impl Workspace {
     fn popup_body(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
         match kind {
+            Dialog::Index | Dialog::Position => self.index_form(body, cx),
+            Dialog::Description => body.child(note(
+                self.page
+                    .as_ref()
+                    .map_or_default(|p| p.description.replace('*', "")),
+            )),
             Dialog::Search => body.child(self.browse.clone()),
             Dialog::Account => self.account(body, cx),
             Dialog::Display => self.display(body, cx),

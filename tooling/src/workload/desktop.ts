@@ -25,6 +25,9 @@ try {
   await $.cwd(
     "native",
   )`TONARIS_BENCHMARK=${file} cargo test --release --locked -p tonaris-sync --test workload -- --ignored --nocapture`;
+  await $.cwd(
+    "native/crates/tonaris-desktop",
+  )`TONARIS_BENCHMARK=${file} cargo test --release --locked collection_frames -- --ignored --nocapture`;
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

@@ -25,6 +25,7 @@ pub struct Inbox {
 pub struct Item {
     pub id: String,
     pub name: String,
+    pub description: String,
     pub owner: Option<String>,
     pub icon: String,
     pub color: u32,
@@ -38,6 +39,7 @@ impl Item {
         Self {
             id: id.into(),
             name: name.into(),
+            description: String::new(),
             owner: None,
             icon: icon.into(),
             color: style::FG_SECONDARY,
@@ -262,6 +264,7 @@ impl Catalog {
                 let mut item = Item::new(&id, &row.name, glyph(row), counts.get(&row.id).copied());
                 item.parent = Some(location.clone());
                 item.kind = Some(row.kind.clone());
+                item.description = row.description.clone().unwrap_or_default();
                 let inherited = row.color.as_ref().or(color);
                 item.color = style::folder(inherited);
                 if item.folder() {

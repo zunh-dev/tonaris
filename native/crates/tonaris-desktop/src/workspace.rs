@@ -1,5 +1,12 @@
+mod art;
+#[cfg(test)]
+mod benchmark;
 mod content;
 mod dialogs;
+mod display;
+mod fold;
+mod moves;
+mod page;
 mod sidebar;
 mod toolbar;
 
@@ -26,6 +33,9 @@ enum Dialog {
     Display,
     Add,
     More,
+    Index,
+    Position,
+    Description,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Edge {
@@ -64,6 +74,18 @@ pub struct Workspace {
     pending_share: Option<String>,
     keyboard: bool,
     form: dialogs::Form,
+    page: Option<Arc<page::Page>>,
+    page_load: Option<Task<()>>,
+    covers: art::Covers,
+    header: Option<display::Header>,
+    collapsed: std::collections::HashSet<&'static str>,
+    index: Entity<gpui_cn::InputState>,
+    cursor_id: Option<String>,
+    message: Option<String>,
+    columns: usize,
+    metrics: Vec<content::Band>,
+    scrubbing: bool,
+    failure: Option<&'static str>,
 }
 
 impl Workspace {
@@ -93,6 +115,9 @@ impl Workspace {
         let device = library.copy.device.clone();
         let catalog = Catalog::default();
         let nav = Navigation::restore(&device, &catalog);
+        let index = cx.new(|cx| gpui_cn::InputState::new(w, cx).placeholder("Position or album"));
+        cx.subscribe(&index, |_, _, _: &gpui_cn::InputEvent, cx| cx.notify())
+            .detach();
         let mut view = Self {
             actions,
             library: library.clone(),
@@ -118,6 +143,18 @@ impl Workspace {
             pending_share: None,
             keyboard: false,
             form: dialogs::Form::new(w, cx),
+            page: None,
+            page_load: None,
+            covers: art::Covers::default(),
+            header: None,
+            collapsed: std::collections::HashSet::default(),
+            index,
+            cursor_id: None,
+            message: None,
+            columns: 1,
+            metrics: vec![],
+            scrubbing: false,
+            failure: None,
         };
         view.receive(library, cx);
         view
@@ -143,6 +180,8 @@ impl Workspace {
                 shared.children.clear();
             }
             self.nav.reconcile(&self.catalog);
+            self.page = None;
+            self.page_load = None;
             self.rebuild(false);
         }
         self.library = library.clone();
@@ -162,6 +201,7 @@ impl Workspace {
             let _ = view.update(cx, |v, cx| {
                 if let Ok(catalog) = next {
                     v.install(catalog);
+                    v.refresh_page(cx);
                 }
                 cx.notify();
             });
@@ -202,6 +242,55 @@ impl Workspace {
             self.nav.reveal(&self.catalog);
         }
         self.rebuild(initial);
+    }
+    fn refresh_page(&mut self, cx: &Context<'_, Self>) {
+        let Some(item) = self.catalog.items.get(&self.nav.current.id).cloned() else {
+            return;
+        };
+        if self.page.as_ref().is_none_or(|p| p.route != item.id) {
+            self.page = None;
+            self.header = None;
+            self.collapsed.clear();
+            self.cursor_id = None;
+            self.message = None;
+        }
+        self.failure = None;
+        let library = self.library.clone();
+        let data = cx.background_spawn(async move { page::Page::read(&library, &item) });
+        self.page_load = Some(cx.spawn(async move |view, cx| {
+            let result = data.await;
+            let _ = view.update(cx, |v, cx| {
+                if result.as_ref().is_ok_and(|p| {
+                    v.nav.current.id != p.route || !v.catalog.items.contains_key(&p.route)
+                }) {
+                    return;
+                }
+                v.failure = result.is_err().then_some("Couldn’t load this view.");
+                v.page = result.ok().map(Arc::new);
+                if let Some(page) = &v.page {
+                    if v.cursor_id
+                        .as_ref()
+                        .is_none_or(|id| !page.order.contains(id))
+                    {
+                        v.cursor_id = v
+                            .nav
+                            .current
+                            .selection
+                            .clone()
+                            .filter(|id| page.order.contains(id));
+                    }
+                    if v.nav
+                        .current
+                        .selection
+                        .as_ref()
+                        .is_some_and(|id| !page.albums.contains_key(id))
+                    {
+                        v.nav.current.selection = None;
+                    }
+                }
+                cx.notify();
+            });
+        }));
     }
     fn rebuild(&mut self, reveal: bool) {
         let cursor = self.rows.get(self.cursor).map(|row| row.id.clone());
@@ -264,6 +353,7 @@ impl Workspace {
             .set_offset(point(px(0.), px(self.nav.current.scroll)));
         self.nav.reveal(&self.catalog);
         self.rebuild(true);
+        self.refresh_page(cx);
         self.drawer = false;
         self.close(w, cx);
         self.focus.focus(w, cx);
@@ -381,6 +471,12 @@ impl Workspace {
             self.form.destination = Some(self.nav.current.id.clone());
             self.form.focus(w, cx);
         }
+        if matches!(dialog, Dialog::Index | Dialog::Position) {
+            self.index.update(cx, |f, cx| {
+                f.set_value("", w, cx);
+                f.focus(w, cx);
+            });
+        }
         if dialog == Dialog::Search {
             self.browse.update(cx, |b, cx| b.focus(w, cx));
         }
@@ -404,6 +500,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.scrubbing = false;
         if self.drag.take().is_some() {
             self.save();
             cx.notify();
@@ -435,6 +532,10 @@ impl Workspace {
                 self.path_key(key, w, cx);
                 return;
             }
+            if matches!(self.dialog, Some(Dialog::Index | Dialog::Position)) && key == "enter" {
+                self.jump(w, cx);
+                return;
+            }
             if key == "escape" {
                 self.close(w, cx);
             }
@@ -442,6 +543,10 @@ impl Workspace {
         }
         if key == "l" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
             self.open(Dialog::Path, w, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if !self.sidebar.is_focused(w) && self.collection_key(e, w, cx) {
             cx.stop_propagation();
             return;
         }
@@ -543,10 +648,17 @@ impl Render for Workspace {
         if layout.sidebar > 0. && !layout.drawer {
             body = body.child(self.tree_view(layout.sidebar, cx));
         }
-        let albums = self.preview();
-        body = body.child(self.center(width, &layout, &albums, cx));
-        if layout.panel > 0. {
-            body = body.child(self.panel(&layout, &albums, cx));
+        let page = self.page.clone().filter(|p| {
+            p.route == self.nav.current.id && self.catalog.items.contains_key(&p.route)
+        });
+        if let Some(page) = page {
+            body =
+                body.child(self.center(width, w.viewport_size().height.into(), &layout, &page, cx));
+            if layout.panel > 0. {
+                body = body.child(self.panel(&layout, &page, cx));
+            }
+        } else {
+            body = body.child(div().m_auto().child(self.failure.unwrap_or("Opening…")));
         }
         if layout.drawer && layout.sidebar > 0. {
             body = body
@@ -572,6 +684,7 @@ impl Render for Workspace {
         if let Some(dialog) = self.dialog {
             frame = frame.child(self.popup(dialog, cx));
         }
+        self.schedule_art(cx);
         frame
     }
 }
