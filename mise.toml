@@ -9,7 +9,7 @@ _.path = ["./tooling/bin"]
 [tasks.desktop-dev]
 description = "Open the native Tonaris window"
 dir = "native/crates/tonaris-desktop"
-run = "cargo run --locked"
+run = "cargo run --locked --"
 
 [tasks.desktop-check]
 description = "Check the Rust workspace and isolated desktop package"

@@ -9,6 +9,7 @@
     "dev": "bun --bun vite dev",
     "preview": "bun --bun vite preview",
     "start": "bun server.ts",
+    "test:desktop-auth": "bun --bun playwright test --config playwright.desktop.config.ts",
     "test:e2e": "bun --bun playwright test --project=chromium --project=pixel",
     "test:e2e:firefox": "bun --bun playwright test --project=firefox",
     "test:e2e:webkit": "E2E_INSECURE_COOKIES=1 bun --bun playwright test --project=webkit --project=iphone",

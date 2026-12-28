@@ -1,0 +1,99 @@
+{
+  "rootId": "019cc9e2-a600-759e-a7c6-66f03cc807a2",
+  "role": "view",
+  "seq": 0,
+  "owner": {
+    "displayName": "Mira",
+    "avatarHue": 330
+  },
+  "containers": [
+    {
+      "id": "019cc9e2-a600-759e-a7c6-66f03cc807a2",
+      "kind": "list",
+      "parentId": null,
+      "name": "Summer 2026",
+      "description": null,
+      "color": "orange",
+      "icon": "star"
+    }
+  ],
+  "albums": [
+    {
+      "id": "019cca50-8300-7e99-8304-2c0e5659040e",
+      "title": "Sunbleached",
+      "artistCredit": "Coral Static",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2026,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/sunbleached.png",
+      "description": null
+    },
+    {
+      "id": "019ccb9a-1a00-74dd-817c-bf10d7e40532",
+      "title": "Tidal Postcards",
+      "artistCredit": "Lena Ivers",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2025,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/postcards.png",
+      "description": null
+    },
+    {
+      "id": "019ccd1a-9f80-742b-ae49-181ca2e43cd9",
+      "title": "Heatwave Radio",
+      "artistCredit": "Palmyra",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2024,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/heatwave.png",
+      "description": null
+    }
+  ],
+  "memberships": [
+    {
+      "listId": "019cc9e2-a600-759e-a7c6-66f03cc807a2",
+      "albumId": "019cca50-8300-7e99-8304-2c0e5659040e",
+      "addedAt": "2026-03-07T22:00:00.000Z"
+    },
+    {
+      "listId": "019cc9e2-a600-759e-a7c6-66f03cc807a2",
+      "albumId": "019ccb9a-1a00-74dd-817c-bf10d7e40532",
+      "addedAt": "2026-03-08T04:00:00.000Z"
+    },
+    {
+      "listId": "019cc9e2-a600-759e-a7c6-66f03cc807a2",
+      "albumId": "019ccd1a-9f80-742b-ae49-181ca2e43cd9",
+      "addedAt": "2026-03-08T11:00:00.000Z"
+    }
+  ],
+  "links": [
+    {
+      "albumId": "019cca50-8300-7e99-8304-2c0e5659040e",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/a78Ttp2OcSlBO0yIZHOWJo"
+    },
+    {
+      "albumId": "019ccb9a-1a00-74dd-817c-bf10d7e40532",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/295705061"
+    },
+    {
+      "albumId": "019ccd1a-9f80-742b-ae49-181ca2e43cd9",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/TQaqkk3BOHmvdw3K5B4yHF"
+    },
+    {
+      "albumId": "019ccd1a-9f80-742b-ae49-181ca2e43cd9",
+      "service": "tidal",
+      "url": "https://tidal.com/album/127990048"
+    }
+  ],
+  "fields": [],
+  "fieldValues": []
+}

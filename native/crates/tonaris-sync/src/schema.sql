@@ -8,6 +8,13 @@ CREATE TABLE IF NOT EXISTS meta (
     device TEXT NOT NULL DEFAULT '{}'
 );
 INSERT OR IGNORE INTO meta(singleton,version) VALUES(1,1);
+CREATE TABLE IF NOT EXISTS last_sync (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1), finished INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS sync_time AFTER UPDATE OF seq ON meta WHEN NEW.seq IS NOT NULL
+BEGIN
+    INSERT OR REPLACE INTO last_sync VALUES(1,unixepoch());
+END;
 CREATE TABLE IF NOT EXISTS records (
     kind TEXT NOT NULL, id TEXT NOT NULL, body TEXT, overlay TEXT,
     owner TEXT, target TEXT, visible TEXT GENERATED ALWAYS AS (coalesce(overlay,body)) VIRTUAL,

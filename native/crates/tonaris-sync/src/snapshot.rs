@@ -182,6 +182,7 @@ struct Read {
 #[derive(Debug, Clone)]
 pub struct CollectionSnapshot {
     pub seq: Option<u64>,
+    pub last_sync: Option<i64>,
     pub(crate) awaiting: Option<u64>,
     pub device: Device,
     pub status: Status,
@@ -202,6 +203,17 @@ impl CollectionSnapshot {
         elsewhere: HashSet<String>,
     ) -> Result<Self> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Self::from_db(db, access, epoch, previous, dirty, elsewhere)
+    }
+
+    pub(crate) fn from_db(
+        db: Connection,
+        access: Access,
+        epoch: &Arc<AtomicU64>,
+        previous: Option<&Self>,
+        dirty: &Dirty,
+        elsewhere: HashSet<String>,
+    ) -> Result<Self> {
         db.execute_batch("BEGIN")?;
         // The first read pins this transaction to the exact WAL commit.
         let (seq, device): (Option<i64>, String) =
@@ -225,6 +237,7 @@ impl CollectionSnapshot {
         }
         Ok(Self {
             seq,
+            last_sync: db.query_row("SELECT max(finished) FROM last_sync", [], |row| row.get(0))?,
             awaiting: db
                 .query_row(
                     "SELECT max(wait_for) FROM saves WHERE stage IN ('delayed','waiting')",
@@ -315,6 +328,18 @@ impl CollectionSnapshot {
         self.check()?;
         crate::outbox::reports(&locked(&self.read)?.db)
     }
+    /// # Errors
+    /// Counting albums does not load their full records into the window.
+    /// Fails for an invalidated snapshot or storage errors.
+    pub fn album_count(&self) -> Result<i64> {
+        self.check()?;
+        Ok(locked(&self.read)?.db.query_row(
+            "SELECT count(*) FROM records WHERE kind='album' AND visible!='null'",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Local input only. These attempts cannot be sent again automatically.
     /// # Errors
     /// Returns storage errors or rejects a snapshot from a previous session.
