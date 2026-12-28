@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
+import { streamingServices } from "@tonaris/domain";
+import destinations from "@tonaris/domain/fixtures/service-links.json";
+
 import { appLink } from "./app-links";
+import { ordered } from "./service-choices";
 
 describe("appLink (TS-43)", () => {
   test("an album and a track of each service", () => {
@@ -55,4 +59,21 @@ describe("appLink (TS-43)", () => {
     expect(appLink("https://example.com/album/1")).toBeUndefined();
     expect(appLink("https://spotify.link/AbCdEf")).toBeUndefined();
   });
+});
+
+const service = (value: string) => {
+  const known = streamingServices.find((item) => item === value);
+  if (!known) throw new Error(value);
+  return known;
+};
+
+test("the album sheet offers saved links in order and chooses the matching desktop app", () => {
+  for (const { order, links, services } of destinations.albums) {
+    const choices = ordered(
+      links.map((link) => ({ url: link.url, appUrl: link.appUrl, service: service(link.service) })),
+      order.map(service),
+    );
+    expect(choices.map((link) => link.service)).toEqual(services.map(service));
+    for (const link of choices) expect(appLink(link.url) ?? null).toBe(link.appUrl);
+  }
 });
