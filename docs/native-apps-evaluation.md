@@ -2,6 +2,8 @@
 
 Migrated from Linear (`Tonaris: native apps` initiative and document `Native apps: first evaluation`).
 
+**Desktop decision, 28 December 2026 (#719).** The native desktop app uses `tonaris-core` and `tonaris-sync` directly (TS-29). The iOS and Android apps could reuse their local collection logic and sync engine through UniFFI. This leaves the N0–N3 plans below unchanged.
+
 ## Initiative summary
 
 Native iOS and Android apps for Tonaris, on the same API as the web app (PRD section 2.2; TS-01, TS-28, TS-29, TS-30).
@@ -74,11 +76,11 @@ Added while planning: the stores' reviewers can't receive email codes, so one re
 ## How much of the design needs rethinking
 
 * **Visuals: a little.** Colors, type sizes and spacing carry over as values. Every component has to be rebuilt in SwiftUI or Jetpack Compose, following each platform's own conventions. For example, the "Mine | Shared" switch might become a tab bar on iOS and a bottom bar on Android.
-* **Scope: a lot. This is the real rethink.** X-04 makes edits desktop-only "in the browser", and the PRD leaves native apps unspecified (section 2.2).
+* **Scope: a lot. This is the real rethink.** X-04 makes edits desktop-only "in the browser", and the PRD leaves native mobile apps unspecified (section 2.2).
   * A browse-only native app offers little over the installed web app. You'd mainly get instant and offline opening, and a smoother feel.
   * The most useful native feature for a music saver is the **share sheet**: in Spotify, tap Share → Tonaris, and the album is saved. That's an edit (`album.capture`). Its follow-up questions (which album was meant, missing details) would need a design that fits a small share sheet.
   * *Since 14 November 2026:* [#521 (TON-236)](https://github.com/zunh-dev/tonaris/issues/521) brings share-sheet saving into Unsorted to the web app first. Android's installed app can take shared links (Web Share Target), but Safari on iPhone can't, so on iPhone it needs a Shortcut or this initiative's share extension.
-* **Offline use.** PRD section 2.3 says online only. A native app keeps the collection in a local database anyway, so offline browsing and search come almost free. Offline writes are where conflicts and the full set of write states (pending, failed, conflict, unconfirmed) reach the phone.
+* **Offline use.** PRD section 2.3 requires a connection for the web app. A native app keeps the collection in a local database anyway, so offline browsing and search come almost free. Offline writes are where conflicts and the full set of write states (pending, failed, conflict, unconfirmed) reach the phone.
 
 ### The size depends on scope
 

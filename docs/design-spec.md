@@ -20,6 +20,10 @@ This spec defines how Tonaris looks, reads, and behaves on screen: visual system
 
 ---
 
+## Desktop app
+
+The native Rust and GPUI app offers the full workspace on Apple Silicon Macs and Linux (PRD sections 2.2 and 2.3, #719). Windows follows later. It uses the Tonaris dark palette and Inter (DS-10) and the shared save states. The offline view distinguishes locally queued edits from confirmed saves. The web app keeps its existing connection rules (DS-81). The desktop layouts, keyboard map and platform controls will go through visual review in #721.
+
 ## Web redesign (#630)
 
 These decisions supersede earlier web mockups and values below.
