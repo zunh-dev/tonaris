@@ -15,13 +15,7 @@
 
 import type { SSEPayload } from "elysia";
 
-import {
-  activeNativeGrants,
-  activeSessionIds,
-  headSeq,
-  readChanges,
-  type Database,
-} from "@tonaris/db";
+import { activeSessionIds, headSeq, readChanges, type Database } from "@tonaris/db";
 import type { Change, StreamLive, StreamReset } from "@tonaris/domain";
 
 import type { LogError } from "../observability";
@@ -52,14 +46,7 @@ export type SessionCheck = { active(ids: readonly string[]): Promise<Set<string>
 /** The sessions in the database. */
 function databaseSessions(db: Database): SessionCheck {
   return {
-    async active(ids) {
-      const now = new Date();
-      const [web, native] = await Promise.all([
-        activeSessionIds(db, ids, now),
-        activeNativeGrants(db, ids, now),
-      ]);
-      return new Set([...web, ...native]);
-    },
+    active: (ids) => activeSessionIds(db, ids),
   };
 }
 

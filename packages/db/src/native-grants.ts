@@ -1,6 +1,6 @@
 // Desktop authorizations (TS-30). Better Auth keeps the authorization's reference on every
 // rotation. The current refresh row is the live grant, independent of the browser session.
-import { and, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { uuidv7 } from "@tonaris/domain";
 
@@ -76,17 +76,23 @@ export async function nativeAccount(
   return row?.user;
 }
 
-export async function activeNativeGrants(
-  db: Database,
-  ids: readonly string[],
-  now: Date,
-): Promise<string[]> {
-  if (!ids.length) return [];
-  const rows = await db
-    .select({ id: tokens.referenceId })
+export function activeNativeGrants(db: Database, ids: readonly string[], now: Date) {
+  return db
+    .select({ id: sql<string>`${tokens.referenceId}`.as("id") })
     .from(tokens)
     .where(and(current(now), inArray(tokens.referenceId, [...ids])));
-  return rows.flatMap((row) => (row.id ? [row.id] : []));
+}
+
+/** Serialize redemption of a code, including a retry arriving before the first exchange
+ * commits. A redeemed code still identifies its grant after refresh rotation. */
+export async function nativeCodeGrant(tx: Transaction, hash: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"desktop-code:" + hash}))`);
+  const [grant] = await tx
+    .select({ userId: tokens.userId, grantId: tokens.referenceId })
+    .from(tokens)
+    .where(and(eq(tokens.clientId, desktopClientId), eq(tokens.authorizationCodeId, hash)))
+    .limit(1);
+  return grant;
 }
 
 export async function revokeNativeGrants(
@@ -106,13 +112,19 @@ export async function revokeNativeGrants(
       ),
     )
     .returning({ id: tokens.referenceId });
-  if (rows.length)
-    await recordInLedger(tx, {
-      type: "connection.revoked",
-      userId,
-      clientId: desktopClientId,
-      ...(filter.only ? { grantId: filter.only } : {}),
-    });
+  // Many rotated tokens can belong to one grant. Replay must preserve a desktop that
+  // completed its own email change, even if another desktop was signed out at the time.
+  const grants = new Set(rows.flatMap(({ id }) => (id ? [id] : [])));
+  await Promise.all(
+    [...grants].map((grantId) =>
+      recordInLedger(tx, {
+        type: "connection.revoked",
+        userId,
+        clientId: desktopClientId,
+        grantId,
+      }),
+    ),
+  );
 }
 
 /** Lock in the same order as recovery and deletion, then rotate on this transaction. */

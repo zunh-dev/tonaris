@@ -286,7 +286,7 @@ export function createAuth({
       }),
       // Signs desktop and MCP access tokens; JWKS at /auth/jwks. Sessions stay cookies, never JWTs.
       jwt({ disableSettingJwtHeader: true }),
-      // The OAuth 2.1 authorization server for MCP (TS-61): access tokens are JWTs bound to `/mcp`, refresh
+      // OAuth 2.1 for MCP and desktop (TS-61, TS-30). JWTs are bound to `/mcp` or `/v1`. Refresh
       // tokens rotate. Sign-in and consent are pages of the web app; DCR stays on as the fallback to CIMD.
       mcp({
         resource: mcpResource(config.apiOrigin),

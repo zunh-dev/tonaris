@@ -13,7 +13,7 @@ import type { DesktopAuth } from "./desktop";
 import type { SignInLimiter } from "./sign-in-limits";
 
 /**
- * The only Better Auth endpoints the API serves: what sign-in, the OAuth authorization server for MCP (TS-61) and
+ * The only Better Auth endpoints the API serves: what sign-in, the OAuth server for desktop and MCP (TS-30, TS-61) and
  * the feedback board's sign-in need, and nothing else, so no upgrade or plugin exposes more (such as `/update-user`, which would change
  * the display name around /v1, or the JWT plugin's `/token`, which would sign a session).
  */
@@ -28,7 +28,7 @@ const exposedEndpoints = new Set([
   "POST /auth/passkey/verify-authentication",
   "GET /auth/get-session",
   "POST /auth/sign-out",
-  // OAuth 2.1 for MCP clients: authorization with PKCE, tokens, revocation, open registration (DCR), and the
+  // OAuth 2.1 for desktop and MCP clients: authorization with PKCE, tokens, revocation, open registration (DCR), and the
   // keys that verify access tokens.
   "GET /auth/oauth2/authorize",
   "POST /auth/oauth2/token",
@@ -159,6 +159,25 @@ export function authRoutes({ auth, desktop, limiter, clientIpHeader }: AuthRoute
     });
 }
 
+async function browserSession(
+  auth: Auth,
+  request: Request,
+  responseHeaders: { "set-cookie"?: string | string[] | undefined },
+) {
+  const { headers, response: session } = await auth.api.getSession({
+    headers: request.headers,
+    returnHeaders: true,
+  });
+  const cookies = headers.getSetCookie();
+  if (cookies.length > 0) responseHeaders["set-cookie"] = cookies;
+  if (!session) throw new ProblemError(401, "unauthenticated", "Sign in to continue.");
+  return {
+    user: { ...session.user, displayName: session.user.name },
+    sessionId: session.session.id,
+    accessExpiresAt: undefined,
+  };
+}
+
 /**
  * `signedIn: true` on a route requires a session and resolves `principal` (TS-30), `account` and `sessionId`,
  * which change streams end with (TS-23). A renewed session cookie is passed on, so the cookie rolls with the
@@ -168,29 +187,15 @@ export function authRoutes({ auth, desktop, limiter, clientIpHeader }: AuthRoute
 export function sessionGuard(auth: Auth, desktop: DesktopAuth) {
   return new Elysia({ name: "session-guard" }).macro({
     signedIn: {
-      async derive({ request, set }): Promise<{
-        principal: Extract<Principal, { kind: "user" }>;
-        account: Account;
-        sessionId: string;
-        accessExpiresAt: number | undefined;
-      }> {
-        if (hasBearerToken(request)) {
-          return desktop.authenticate(request);
-        }
-        const { headers, response: session } = await auth.api.getSession({
-          headers: request.headers,
-          returnHeaders: true,
-        });
-        const cookies = headers.getSetCookie();
-        if (cookies.length > 0) set.headers["set-cookie"] = cookies;
-        if (!session) {
-          throw new ProblemError(401, "unauthenticated", "Sign in to continue.");
-        }
-        const { user } = session;
+      async derive({ request, set }) {
+        const bearer = hasBearerToken(request);
+        const { user, sessionId, accessExpiresAt } = bearer
+          ? await desktop.authenticate(request)
+          : await browserSession(auth, request, set.headers);
         const account: Account = {
           id: user.id,
           email: user.email,
-          displayName: user.name || null,
+          displayName: user.displayName || null,
           avatarHue: user.avatarHue ?? null,
           about: user.about ?? null,
           role: user.role === "creator" ? "creator" : "user",
@@ -200,9 +205,9 @@ export function sessionGuard(auth: Auth, desktop: DesktopAuth) {
           kind: "user",
           userId: user.id,
           role: account.role,
-          client: "web",
+          client: bearer ? "native" : "web",
         };
-        return { principal, account, sessionId: session.session.id, accessExpiresAt: undefined };
+        return { principal, account, sessionId, accessExpiresAt };
       },
     },
   });

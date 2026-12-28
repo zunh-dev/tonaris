@@ -82,7 +82,7 @@ export {
   type FirstPartyClient,
 } from "./first-party-clients";
 export {
-  activeNativeGrants,
+  nativeCodeGrant,
   desktopClientId,
   desktopScope,
   nativeAccount,

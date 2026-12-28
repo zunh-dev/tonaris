@@ -397,6 +397,21 @@ describe("only the sign-in endpoints are exposed", () => {
   });
 });
 
+async function checkRevocation(id: string) {
+  for (let i = 0; i < 100 && !t.ledger.appended.length; i++) {
+    // oxlint-disable-next-line no-await-in-loop
+    await Bun.sleep(20);
+  }
+  expect(t.ledger.appended).toMatchObject([
+    {
+      type: "connection.revoked",
+      userId: id,
+      clientId: "tonaris-desktop",
+      grantId: expect.any(String),
+    },
+  ]);
+}
+
 describe("desktop OAuth (TS-30)", () => {
   test.each(["http://127.0.0.1:49154/callback", "http://[::1]:65123/callback"])(
     "public client with S256 and %s",
@@ -492,18 +507,21 @@ describe("desktop OAuth (TS-30)", () => {
     expect((await desktop.me(first.access_token)).status).toBe(401);
     expect((await desktop.refresh(first.refresh_token)).status).toBe(400);
     expect((await desktop.me(second.access_token)).status).toBe(200);
-    for (let i = 0; i < 100 && !t.ledger.appended.length; i++) {
-      // oxlint-disable-next-line no-await-in-loop
-      await Bun.sleep(20);
-    }
-    expect(t.ledger.appended).toMatchObject([
-      {
-        type: "connection.revoked",
-        userId: id,
-        clientId: "tonaris-desktop",
-        grantId: expect.any(String),
-      },
-    ]);
+    await checkRevocation(id);
+  });
+
+  test("retrying a redeemed code ends its stream and records the revocation after rotation", async () => {
+    const { id, cookie } = await t.signIn("owner@example.com");
+    const desktop = desktopHarness(t);
+    const { tokenRequest } = mcpHarness(() => t);
+    const form = await desktop.codeForm(cookie);
+    const issued = desktopTokens.parse(await (await tokenRequest(form)).json());
+    const next = desktopTokens.parse(await (await desktop.refresh(issued.refresh_token)).json());
+    const stream = await t.openStream({ authorization: `Bearer ${next.access_token}` });
+    expect((await tokenRequest(form)).status).toBe(400);
+    expect((await desktop.me(next.access_token)).status).toBe(401);
+    expect(await stream.endsWithin(1_000)).toBe(true);
+    await checkRevocation(id);
   });
 
   test("simultaneous refreshes revoke that grant alone", async () => {

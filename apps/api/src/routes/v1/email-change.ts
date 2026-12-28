@@ -1,6 +1,6 @@
 // Changing the sign-in email (FR-11.4, DS-93, TS-73): a code to the current address, then one to the new address,
 // then the swap, which changes the email, ends the account's other sessions and writes the audit log in one
-// transaction. App-only (X-03): the routes take the session cookie, and MCP tokens never reach /v1 (TS-62). Codes
+// transaction. App-only (X-03): the routes accept web and native sessions. MCP tokens never reach /v1 (TS-62). Codes
 // follow sign-in's rules and limits (TS-70, TS-104).
 
 import { Elysia } from "elysia";

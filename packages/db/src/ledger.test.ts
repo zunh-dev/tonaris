@@ -24,6 +24,7 @@ import { createAdmissionInvitation, revokeAdmissionInvitation } from "./admissio
 import { ledgerStore } from "./ledger";
 import { replayLedger } from "./ledger-replay";
 import { revokeConnection } from "./mcp";
+import { desktopClientId, revokeNativeGrants } from "./native-grants";
 import { removePasskey } from "./passkeys";
 import {
   admissionInvitations,
@@ -32,6 +33,7 @@ import {
   jobs,
   oauthClients,
   oauthConsents,
+  oauthRefreshTokens,
   passkeys,
   shareGrants,
   shareLinks,
@@ -215,6 +217,35 @@ describe("the file store", () => {
 });
 
 describe("the replay", () => {
+  test("a desktop email change preserves its own grant during restore", async () => {
+    const kept = uuidv7();
+    const ended = uuidv7();
+    const clientId = desktopClientId;
+    const userId = anna.userId;
+    await t.db.insert(oauthClients).values({ id: uuidv7(), clientId, redirectUris: [] });
+    const rows = [kept, ended, ended].map((referenceId, index) => ({
+      id: uuidv7(),
+      token: uuidv7(),
+      clientId,
+      userId,
+      referenceId,
+      scopes: ["account:full", "offline_access"],
+      expiresAt: new Date(Date.now() + 60_000),
+      revoked: index === 1 ? new Date() : null,
+    }));
+    await t.db.insert(oauthRefreshTokens).values(rows);
+    await t.db.transaction((tx) => revokeNativeGrants(tx, userId, { keep: kept }));
+    const events = await queued();
+    expect(events).toMatchObject([
+      { type: "connection.revoked", userId, clientId, grantId: ended },
+    ]);
+    await t.db.insert(oauthRefreshTokens).values(rows).onConflictDoNothing();
+    await replayLedger(t.db, events);
+    await replayLedger(t.db, events);
+    expect(
+      await t.db.select({ id: oauthRefreshTokens.referenceId }).from(oauthRefreshTokens),
+    ).toEqual([{ id: kept }]);
+  });
   test("brings a restored database past the events, and a second replay changes nothing", async () => {
     // The state as a backup held it: a live link and grant, a Trash unit, a connection, an invitation, passkeys.
     const doom = await list("Doom");

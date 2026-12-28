@@ -185,7 +185,7 @@ export function localApp(db: Database, options: LocalAppOptions = {}) {
   };
 
   /**
-   * Opens the account's change stream as `cookie`, read until the server ends it, for tests of what ends one
+   * Opens a change stream with a cookie or desktop token, read until the server ends it, for tests of what ends one
    * (TS-23). `endsWithin(ms)` answers whether it ended by then; `close()` leaves it.
    */
   const openStream = async (

@@ -1,9 +1,10 @@
 // Account lookups outside Better Auth: the creator bootstrap (TS-71), which sessions are still live for the change
 // streams (TS-23), and agreement to the terms (TON-131). Emails are email keys (TS-70).
 
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 
 import type { Database } from "./client";
+import { activeNativeGrants } from "./native-grants";
 import { sessions, users } from "./schema";
 
 export type UserRow = typeof users.$inferSelect;
@@ -37,9 +38,10 @@ export async function activeSessionIds(
 ): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const rows = await db
-    .select({ id: sessions.id })
+    .select({ id: sql<string>`${sessions.id}::text`.as("id") })
     .from(sessions)
-    .where(and(inArray(sessions.id, [...ids]), gt(sessions.expiresAt, now)));
+    .where(and(inArray(sessions.id, [...ids]), gt(sessions.expiresAt, now)))
+    .unionAll(activeNativeGrants(db, ids, now));
   return new Set(rows.map((row) => row.id));
 }
 

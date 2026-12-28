@@ -8,16 +8,16 @@ import {
   desktopClientId,
   desktopScope,
   nativeAccount,
+  nativeCodeGrant,
   nativeRefresh,
   revokeNativeGrants,
   type Database,
 } from "@tonaris/db";
-import { termsVersion, type Account, type Principal } from "@tonaris/domain";
 
 import { ProblemError } from "../problem";
 import type { SyncHub } from "../sync/hub";
 import type { Auth } from "./auth";
-import { rotateInTransaction } from "./transaction";
+import { exchangeInTransaction } from "./transaction";
 
 const claimsSchema = z.object({
   azp: z.literal(desktopClientId),
@@ -30,6 +30,10 @@ const claimsSchema = z.object({
   // Sender-bound tokens must never work as bearer credentials.
   cnf: z.undefined().optional(),
 });
+
+// Better Auth stores authorization codes and refresh tokens with this digest.
+const tokenHash = (value: string) =>
+  new Bun.CryptoHasher("sha256").update(value).digest("base64url");
 
 const fail = () => new ProblemError(401, "unauthenticated", "This token isn't valid for this API.");
 
@@ -82,22 +86,12 @@ export function desktopAuth(
     if (!claims) throw fail();
     const user = await nativeAccount(db, claims.sub, claims.grant_id);
     if (!user) throw fail();
-    const account: Account = {
-      id: user.id,
-      email: user.email,
-      displayName: user.displayName || null,
-      avatarHue: user.avatarHue,
-      about: user.about,
-      role: user.role,
-      termsAgreed: user.termsVersion === termsVersion,
-    };
-    const principal: Principal = {
-      kind: "user",
-      userId: user.id,
-      role: user.role,
-      client: "native",
-    };
-    return { account, principal, sessionId: claims.grant_id, accessExpiresAt: claims.exp * 1000 };
+    return { user, sessionId: claims.grant_id, accessExpiresAt: claims.exp * 1000 };
+  }
+
+  function endGrant(grantId: string) {
+    hub.endSession(grantId);
+    wakeJobs();
   }
 
   async function handle(request: Request, endpoint: string): Promise<Response | undefined> {
@@ -126,16 +120,39 @@ export function desktopAuth(
     )
       return invalid("invalid_request");
     const params = new URLSearchParams(await request.clone().text());
-    if (!params.getAll("client_id").includes(desktopClientId)) return undefined;
-    if (new Set(params.keys()).size !== params.size || request.headers.has("authorization"))
-      return invalid("invalid_request");
-    if (
-      !revoke &&
-      (params.get("resource") !== audience ||
-        (params.has("scope") && !fullScope(params.get("scope"))))
-    )
-      return invalid("invalid_target");
-    if (!revoke && params.get("grant_type") !== "refresh_token") return undefined;
+    const desktop = params.getAll("client_id").includes(desktopClientId);
+    if (desktop) {
+      if (
+        new Set(params.keys()).size !== params.size ||
+        request.headers.has("authorization") ||
+        params.has("client_secret") ||
+        params.has("client_assertion")
+      )
+        return invalid("invalid_request");
+      if (
+        !revoke &&
+        (params.get("resource") !== audience ||
+          (params.has("scope") && !fullScope(params.get("scope"))))
+      )
+        return invalid("invalid_target");
+    }
+    if (!revoke && params.get("grant_type") === "authorization_code") {
+      const code = params.get("code");
+      if (!code) return invalid("invalid_request");
+      // The provider removes tokens on a duplicate code exchange. Handle desktop grants
+      // here so this revocation also reaches the ledger and open streams.
+      const exchange = await db.transaction(async (tx) => {
+        const prior = await nativeCodeGrant(tx, tokenHash(code));
+        if (!prior?.grantId)
+          return { response: desktop ? await exchangeInTransaction(tx, auth, request) : undefined };
+        if (!desktop) return { response: invalid("invalid_grant") };
+        await revokeNativeGrants(tx, prior.userId, { only: prior.grantId });
+        return { response: invalid("invalid_grant"), ended: prior.grantId };
+      });
+      if (exchange.ended) endGrant(exchange.ended);
+      return exchange.response;
+    }
+    if (!desktop || (!revoke && params.get("grant_type") !== "refresh_token")) return undefined;
     const token = params.get(revoke ? "token" : "refresh_token");
     if (!token) return invalid("invalid_request");
     const claims = revoke && token.includes(".") ? await verify(token) : undefined;
@@ -147,19 +164,16 @@ export function desktopAuth(
             revoked: null,
             expiresAt: new Date(claims.exp * 1000),
           }
-        : await nativeRefresh(tx, new Bun.CryptoHasher("sha256").update(token).digest("base64url"));
+        : await nativeRefresh(tx, tokenHash(token));
       if (!row?.grantId || row.expiresAt <= new Date())
         return { response: revoke ? new Response() : invalid("invalid_grant") };
       if (revoke || row.revoked) {
         await revokeNativeGrants(tx, row.userId, { only: row.grantId });
         return { response: revoke ? new Response() : invalid("invalid_grant"), ended: row.grantId };
       }
-      return { response: await rotateInTransaction(tx, auth, request) };
+      return { response: await exchangeInTransaction(tx, auth, request) };
     });
-    if (result.ended) {
-      hub.endSession(result.ended);
-      wakeJobs();
-    }
+    if (result.ended) endGrant(result.ended);
     return result.response;
   }
   return { authenticate, handle };
