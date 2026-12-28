@@ -94,7 +94,7 @@ The substantial first-version scope is accepted. Work is delivered in increments
 
 ### 2.3 Connectivity and language
 
-- **Native desktop.** After the first sync, people can browse and search their synced collection offline. The app keeps the collection and queued edits in local SQLite across restarts. On reconnect it checks saved state before retrying, preserves input and shows conflicts for review (FR-09.3, FR-13.5).
+- **Native desktop.** After the first sync, people can browse and search their synced, owned collection offline. Shared results require current access (FR-12.3). The app keeps the collection and queued edits in local SQLite across restarts. On reconnect it checks saved state before retrying, preserves input and shows conflicts for review (FR-09.3, FR-13.5).
 - **Web.** Normal use requires an internet connection, including in the installed web app.
   - Report connection failures and preserve input (FR-13).
   - Distinguish pending or unconfirmed saves from confirmed saved state (FR-09.3).

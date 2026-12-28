@@ -770,7 +770,7 @@ Error `code`s:
 | Client | SDK |
 | --- | --- |
 | Web | Eden treaty typed from `type App`, exported by `apps/api` as a type-only import, so no server code is bundled. Used by the TanStack DB collections and SSR loaders. |
-| Native desktop | GPUI calls two Rust crates directly. `tonaris-core` uses shared domain fixtures for search, ordering and other local behavior. `tonaris-sync` implements TS-28 against the API contract. It stores the synced collection and queued writes in SQLite per account and API origin. Offline browsing and search use that copy. Reconnect reconciles pending writes before retry (TS-22). The API still decides permissions and validates every write. |
+| Native desktop | GPUI calls two Rust crates directly. `tonaris-core` uses shared domain fixtures for search, ordering and other local behavior. `tonaris-sync` implements TS-28 against the API contract. It stores the synced collection and queued writes in SQLite per account and API origin. Offline browsing and search use the owned collection. The client must revalidate access before showing shared results after a disconnect (FR-12.3). On reconnect, `tonaris-sync` reconciles unconfirmed outcomes with the same mutation IDs and sends queued edits (TS-22). The API still decides permissions and validates every write. |
 | Native mobile (#523) | Swift and Kotlin can use clients generated from the OpenAPI document. Keep both Rust crates independent of GPUI so mobile apps can reuse them through UniFFI. |
 | AI agents | MCP tools, not the REST API (TS-63) |
 
@@ -792,8 +792,8 @@ Eden types and the OpenAPI document both derive from the same Zod schemas, so th
 
 **Native clients** use the same Better Auth OAuth 2.1 authorization server as MCP (TS-61).
 
-- The pre-registered first-party `tonaris-desktop` public client (#722) has no secret. It requests full account access and `offline_access` with PKCE S256 and skips the consent screen. The person signs in on the web host with an email code or passkey.
-- Desktop accepts only `http://127.0.0.1:<port>/callback` and `http://[::1]:<port>/callback` on an ephemeral port. The first-party iOS and Android public clients (#528) will use claimed HTTPS redirects.
+- Only the pre-registered first-party desktop, iOS and Android public clients get full account scope without a consent screen. They have no secret. `tonaris-desktop` (#722) also requests `offline_access` and requires PKCE S256. The person signs in on the web host with an email code or passkey.
+- Desktop accepts only `http://127.0.0.1:<port>/callback` and `http://[::1]:<port>/callback` on an ephemeral port. The mobile clients (#528) will use claimed HTTPS redirects and rotating refresh tokens.
 - Desktop access tokens last one hour and have audience `${API_ORIGIN}/v1`. The API ignores cookies on bearer requests and keeps MCP and native audiences separate. Refresh tokens last 30 days and rotate on use. Reuse revokes the grant.
 - Web sessions keep using the cookie.
 
