@@ -6,5 +6,5 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Test all presentation, grouping, hierarchy, membership, layout and reorder scenarios with core, GPUI and sync tests.
-- [ ] 2.2 Measure interaction with a 500-album list among 50,000 albums. Check desktop builds, review and archive.
+- [x] 2.1 Test all presentation, grouping, hierarchy, membership, layout and reorder scenarios with core, GPUI and sync tests.
+- [x] 2.2 Measure interaction with a 500-album list among 50,000 albums. Check desktop builds, review and archive.
