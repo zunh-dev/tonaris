@@ -7,3 +7,137 @@ pub const FG_SECONDARY: u32 = 0x00c5_c5c9;
 pub const FG_TERTIARY: u32 = 0x00a1_a1a6;
 pub const ACCENT_FILL: u32 = 0x00e8_e6e2;
 pub const ON_ACCENT: u32 = 0x0010_1012;
+
+use gpui_cn::{Theme, ThemeConfig, ThemeMode};
+use gpui_kit::{App, Svg, prelude::*, px, rgb, svg};
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use tonaris_sync::core::wire::ContainerColor;
+
+pub const BG_RAISED: u32 = 0x001f_1f22;
+pub const BG_HOVER: u32 = 0x0027_272a;
+pub const BG_SELECTED: u32 = 0x002c_2c30;
+pub const FG_DISABLED: u32 = 0x005a_5a5e;
+pub const BORDER_STRONG: u32 = 0x0075_7579;
+pub const FOCUS: u32 = 0x00cf_d4e1;
+pub const SUCCESS: u32 = 0x0043_c07a;
+pub const WARNING: u32 = 0x00ed_b345;
+pub const DANGER: u32 = 0x00f0_5653;
+pub const INFO: u32 = 0x005e_ade2;
+pub const UI: &str = "Inter Variable";
+pub const MONO: &str = "JetBrains Mono";
+const FOLDERS: [u32; 8] = [
+    0x00f2_716a,
+    0x00f5_9145,
+    0x00ea_b946,
+    0x0065_c67d,
+    0x0043_c3c3,
+    0x005d_a6ef,
+    0x00a9_8cf4,
+    0x00ec_7db5,
+];
+
+pub fn init(cx: &mut App) {
+    let mut dark = ThemeConfig::dark();
+    dark.surface = rgb(BG_APP).into();
+    dark.ink = rgb(FG_PRIMARY).into();
+    dark.accent = rgb(FOCUS).into();
+    dark.fonts.ui = Some(UI.into());
+    dark.fonts.code = Some(MONO.into());
+    dark.semantic.success = rgb(SUCCESS).into();
+    dark.semantic.warning = rgb(WARNING).into();
+    dark.semantic.destructive = rgb(DANGER).into();
+    Theme::update(cx, |t| {
+        t.dark = dark;
+        t.mode = ThemeMode::Dark;
+        t.ui_font_size = px(13.);
+        t.code_font_size = px(12.);
+    });
+}
+
+pub const fn folder(color: Option<&ContainerColor>) -> u32 {
+    use ContainerColor::{Amber, Blue, Green, Orange, Pink, Red, Teal, Unknown, Violet};
+    match color {
+        Some(Red) => FOLDERS[0],
+        Some(Orange) => FOLDERS[1],
+        Some(Amber) => FOLDERS[2],
+        Some(Green) => FOLDERS[3],
+        Some(Teal) => FOLDERS[4],
+        Some(Blue) => FOLDERS[5],
+        Some(Violet) => FOLDERS[6],
+        Some(Pink) => FOLDERS[7],
+        None | Some(Unknown(_)) => FG_SECONDARY,
+    }
+}
+
+static ICONS: LazyLock<HashMap<&str, &str>> = LazyLock::new(|| {
+    include_str!("../assets/icons.txt")
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .collect()
+});
+pub fn icon(key: &str, color: u32) -> Svg {
+    let data = ICONS
+        .get(key)
+        .or_else(|| ICONS.get("list"))
+        .copied()
+        .unwrap_or_default();
+    svg()
+        .data(data.as_bytes())
+        .size(px(16.))
+        .flex_shrink_0()
+        .text_color(rgb(color))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn luminance(c: u32) -> f64 {
+        let channel = |shift: u32| {
+            let v = f64::from((c >> shift) & 255) / 255.;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        f64::mul_add(
+            channel(0),
+            0.0722,
+            f64::mul_add(channel(8), 0.7152, channel(16) * 0.2126),
+        )
+    }
+    fn check(a: u32, b: u32, min: f64) {
+        let (x, y) = (luminance(a), luminance(b));
+        let ratio = (x.max(y) + 0.05) / (x.min(y) + 0.05);
+        assert!(ratio >= min, "{a:x} on {b:x} has contrast {ratio} < {min}");
+    }
+    #[test]
+    fn web_drawings() {
+        let drawings = tonaris_sync::core::tables::DRAWINGS;
+        assert_eq!(drawings.len(), 120);
+        for drawing in drawings {
+            assert!(
+                ICONS
+                    .get(drawing.icon)
+                    .is_some_and(|s| s.starts_with("<svg ") && s.contains("<path "))
+            );
+        }
+    }
+
+    #[test]
+    fn desktop_contrast() {
+        for surface in [BG_APP, BG_PANEL, BG_RAISED, BG_HOVER, BG_SELECTED] {
+            for ink in [FG_PRIMARY, FG_SECONDARY, FG_TERTIARY] {
+                check(ink, surface, if surface == BG_SELECTED { 4.5 } else { 5. });
+            }
+            for symbol in
+                FOLDERS
+                    .into_iter()
+                    .chain([FOCUS, BORDER_STRONG, SUCCESS, WARNING, DANGER, INFO])
+            {
+                check(symbol, surface, 3.);
+            }
+        }
+        check(ON_ACCENT, ACCENT_FILL, 4.5);
+    }
+}

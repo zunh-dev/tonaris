@@ -11,7 +11,7 @@ use tonaris_sync::{CollectionSnapshot, Status};
 
 pub struct Desktop {
     screen: Screen,
-    browse: Option<Entity<crate::browse::Browse>>,
+    workspace: Option<Entity<crate::workspace::Workspace>>,
     actions: mpsc::UnboundedSender<Action>,
     _updates: Task<()>,
 }
@@ -20,16 +20,18 @@ impl Desktop {
         let mut screens = state.screens;
         let screen = screens.borrow_and_update().clone();
         let actions = state.actions;
-        let browse = browser(&screen, &actions, w, cx);
+        let workspace = create_workspace(&screen, &actions, w, cx);
         let updates = cx.spawn_in(w, async move |view, cx| {
             while screens.changed().await.is_ok() {
                 let next = screens.borrow_and_update().clone();
                 if view
                     .update_in(cx, |v, w, cx| {
-                        if let (Screen::Library { copy, .. }, Some(browser)) = (&next, &v.browse) {
-                            browser.update(cx, |b, cx| b.update_copy(copy.clone(), cx));
+                        if let (Screen::Library(library), Some(workspace)) = (&next, &v.workspace)
+                            && library.copy.seq.is_some()
+                        {
+                            workspace.update(cx, |b, cx| b.receive(library.clone(), cx));
                         } else {
-                            v.browse = browser(&next, &v.actions, w, cx);
+                            v.workspace = create_workspace(&next, &v.actions, w, cx);
                         }
                         v.screen = next;
                         cx.notify();
@@ -42,7 +44,7 @@ impl Desktop {
         });
         Self {
             actions,
-            browse,
+            workspace,
             screen,
             _updates: updates,
         }
@@ -136,145 +138,34 @@ impl Desktop {
                 ))
                 .child(self.primary("Keep working", Action::Cancel))
                 .child(self.action("Discard and sign out", Action::Discard)),
-            Screen::Library {
-                copy,
-                name,
-                demo,
-                offline,
-            } => return self.collection(copy, name, demo.is_some(), *offline),
+            Screen::Library(library) => card
+                .child(note(if library.copy.status == Status::Reconnecting {
+                    "Waiting for a connection…"
+                } else {
+                    "Opening your collection…"
+                }))
+                .child(self.action("Retry", Action::Retry))
+                .child(self.action("Sign out", Action::SignOut)),
         };
         content.child(self.legal())
     }
-
-    fn preview(&self, copy: &CollectionSnapshot) -> Option<Div> {
-        use crate::backend::DemoBackend;
-        use gpui_kit::{Image, ImageFormat, img};
-        use serde_json::json;
-        use tonaris_sync::core::{
-            order,
-            wire::{Album, SortDir, SortMode},
-        };
-        let list = copy
-            .all("container")
-            .ok()?
-            .iter()
-            .find(|r| r["name"] == "Late night")?
-            .clone();
-        let id = list["id"].as_str()?;
-        let view = copy.record::<serde_json::Value>("view", id).ok()??;
-        let descending = view["sortDir"] == "desc";
-        let albums = copy
-            .group("membership", id)
-            .ok()?
-            .iter()
-            .filter_map(|m| copy.record::<Album>("album", m["albumId"].as_str()?).ok()?)
-            .collect::<Vec<_>>();
-        let mut rows: Vec<_> = albums.iter().collect();
-        let dir = if descending {
-            SortDir::Desc
-        } else {
-            SortDir::Asc
-        };
-        order::albums(&mut rows, &SortMode::Year, &dir, &order::Keys::default());
-        let covers = rows.into_iter().filter_map(|a| {
-            let bytes = DemoBackend::cover(a.artwork_url.as_deref()?)?;
-            Some(
-                img(std::sync::Arc::new(Image::from_bytes(
-                    ImageFormat::Webp,
-                    bytes.to_vec(),
-                )))
-                .size(px(91.))
-                .rounded_md(),
-            )
-        });
-        let toggle=serde_json::from_value(json!({"name":"view.set","mutationId":"preview","args":{"viewKey":id,"sortMode":"year","sortDir":if descending{"asc"}else{"desc"}},"base":{"sortMode":view["sortMode"],"sortDir":view["sortDir"]}})).ok()?;
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .w_full()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(title("Late night"))
-                        .child(self.action(
-                            if descending {
-                                "Newest first"
-                            } else {
-                                "Oldest first"
-                            },
-                            Action::Edit(vec![toggle]),
-                        )),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(12.))
-                        .children(covers),
-                ),
-        )
-    }
-
-    fn collection(&self, copy: &CollectionSnapshot, name: &str, demo: bool, offline: bool) -> Div {
-        let column = div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .w(px(400.))
-            .gap(px(16.))
-            .child(mark());
-        let mut content = if copy.seq.is_none() {
-            let status = match copy.status {
-                Status::Reconnecting => "Waiting for a connection…",
-                _ => "Opening your collection…",
-            };
-            column
-                .child(note(status))
-                .child(self.action("Retry", Action::Retry))
-        } else {
-            let count = copy.album_count().unwrap_or_default();
-            let mut ready = column.child(title(format!("{name} · {count} albums")));
-            if demo {
-                ready = ready.child(note("Demo · Changes last until you close this window."));
-                if let Some(preview) = self.preview(copy) {
-                    ready = ready.child(preview);
-                }
-            } else if offline {
-                ready = ready
-                    .child(note(last_sync(copy)))
-                    .child(self.action("Reconnect", Action::Retry));
-            }
-            ready.children(self.browse.clone())
-        };
-        if !demo {
-            content = content
-                .child(self.action("Sign out", Action::SignOut))
-                .child(self.legal());
-        }
-        content
-    }
 }
-fn browser(
+fn create_workspace(
     screen: &Screen,
     actions: &mpsc::UnboundedSender<Action>,
     w: &mut Window,
     cx: &mut Context<'_, Desktop>,
-) -> Option<Entity<crate::browse::Browse>> {
-    if let Screen::Library { copy, demo, .. } = screen {
-        Some(cx.new(|cx| {
-            crate::browse::Browse::new(copy.clone(), demo.clone(), actions.clone(), w, cx)
-        }))
+) -> Option<Entity<crate::workspace::Workspace>> {
+    if let Screen::Library(library) = screen
+        && library.copy.seq.is_some()
+    {
+        Some(cx.new(|cx| crate::workspace::Workspace::new(library.clone(), actions.clone(), w, cx)))
     } else {
         None
     }
 }
 
-fn last_sync(copy: &CollectionSnapshot) -> String {
+pub fn last_sync(copy: &CollectionSnapshot) -> String {
     let Some(t) = copy
         .last_sync
         .and_then(|t| time::OffsetDateTime::from_unix_timestamp(t).ok())
@@ -324,16 +215,22 @@ fn note(text: impl Into<String>) -> Div {
 }
 impl Render for Desktop {
     fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
-        div()
+        let frame = div()
             .size_full()
+            .bg(rgb(style::BG_APP))
+            .font_family(style::UI)
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .text_color(rgb(style::FG_PRIMARY));
+        if let Some(workspace) = &self.workspace {
+            return frame.child(workspace.clone());
+        }
+        frame
+            .key_context("Dialog")
             .flex()
             .items_center()
             .justify_center()
             .p(px(24.))
-            .bg(rgb(style::BG_APP))
-            .font_family("Inter Variable")
-            .text_size(px(13.))
-            .text_color(rgb(style::FG_PRIMARY))
             .child(self.gate())
     }
 }

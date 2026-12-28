@@ -1,0 +1,500 @@
+//! Locations keep identity across renames. Shared IDs are scoped to the authorized root.
+use crate::style;
+use anyhow::Result;
+use serde::Deserialize;
+use std::collections::{HashMap, HashSet};
+use tonaris_sync::{
+    CollectionSnapshot, Device, Stage,
+    core::{
+        order,
+        tree::{Tree, glyph},
+        wire::{
+            Container, ContainerKind, Position, Shared, SharedSnapshot, SortDir, SortMode, View,
+        },
+    },
+};
+
+#[derive(Default, Debug)]
+pub struct Inbox {
+    pub shared: Option<Shared>,
+    pub invitations: usize,
+    pub approvals: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub id: String,
+    pub name: String,
+    pub owner: Option<String>,
+    pub icon: String,
+    pub color: u32,
+    pub count: Option<usize>,
+    pub parent: Option<String>,
+    pub children: Vec<String>,
+    pub kind: Option<ContainerKind>,
+}
+impl Item {
+    fn new(id: &str, name: &str, icon: &str, count: Option<usize>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            owner: None,
+            icon: icon.into(),
+            color: style::FG_SECONDARY,
+            count,
+            parent: None,
+            children: vec![],
+            kind: None,
+        }
+    }
+    pub fn folder(&self) -> bool {
+        self.kind == Some(ContainerKind::Folder) || self.id == "shared"
+    }
+    pub fn albums(&self) -> bool {
+        self.kind == Some(ContainerKind::List) || self.id == "unsorted"
+    }
+    pub fn label(&self) -> String {
+        match self.kind {
+            Some(ContainerKind::Folder) => format!("Folder, {}", self.name),
+            Some(ContainerKind::List) => format!("List, {}", self.name),
+            _ => self.name.clone(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Arrangement {
+    views: HashMap<String, View>,
+    keys: HashMap<String, order::Keys>,
+    defaults: serde_json::Value,
+}
+impl Arrangement {
+    fn read(copy: &CollectionSnapshot) -> Result<Self> {
+        let mut a = Self {
+            defaults: copy.all("defaults")?.first().cloned().unwrap_or_default(),
+            ..Self::default()
+        };
+        for raw in &*copy.all("view")? {
+            let view = View::deserialize(raw)?;
+            a.views.insert(view.view_key.clone(), view);
+        }
+        for raw in &*copy.all("position")? {
+            let position = Position::deserialize(raw)?;
+            a.keys
+                .entry(position.view_key)
+                .or_default()
+                .insert(position.item_id, position.key);
+        }
+        Ok(a)
+    }
+    fn sort(&self, key: &str, rows: &mut [&Container]) {
+        if rows.len() < 2 {
+            return;
+        }
+        let view = self.views.get(key);
+        let mode = view.and_then(|v| v.sort_mode.clone()).unwrap_or_else(|| {
+            SortMode::from(
+                self.defaults["folderSortMode"]
+                    .as_str()
+                    .unwrap_or("manual")
+                    .to_owned(),
+            )
+        });
+        let dir = view.and_then(|v| v.sort_dir.clone()).unwrap_or_else(|| {
+            SortDir::from(
+                self.defaults["folderSortDir"]
+                    .as_str()
+                    .unwrap_or("asc")
+                    .to_owned(),
+            )
+        });
+        let empty = order::Keys::default();
+        order::containers(rows, &mode, &dir, self.keys.get(key).unwrap_or(&empty));
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct Catalog {
+    pub items: HashMap<String, Item>,
+    pub conflicts: usize,
+}
+impl Catalog {
+    pub fn read(
+        copy: &CollectionSnapshot,
+        inbox: &Inbox,
+        demo: Option<&SharedSnapshot>,
+        creator: bool,
+    ) -> Result<Self> {
+        let count = usize::try_from(copy.album_count()?)?;
+        let mut result = Self::default();
+        for (id, name, icon, badge) in [
+            ("root", "Collection", "Library", Some(count)),
+            (
+                "unsorted",
+                "Unsorted",
+                "Inbox",
+                Some(copy.unsorted()?.len()),
+            ),
+            (
+                "trash",
+                "Trash",
+                "Trash2",
+                Some(copy.all("trashUnit")?.len()),
+            ),
+            ("shared", "Shared with me", "Users", None),
+            ("people", "People", "Contact", None),
+            (
+                "invitations",
+                "Invitations",
+                "MailOpen",
+                Some(inbox.invitations),
+            ),
+            (
+                "approvals",
+                "Pending approvals",
+                "ShieldCheck",
+                Some(inbox.approvals),
+            ),
+            ("history", "History", "History", None),
+            ("map", "Collection map", "Orbit", None),
+            ("settings", "Settings", "Settings", None),
+            ("activity", "Activity", "Activity", None),
+            ("admin", "Creator Admin", "Shield", None),
+        ] {
+            if id != "admin" || creator {
+                result.items.insert(
+                    id.into(),
+                    Item::new(id, name, icon, badge.filter(|v| *v != 0)),
+                );
+            }
+        }
+        result.conflicts = copy
+            .saves()?
+            .iter()
+            .filter(|s| s.stage == Stage::Conflict)
+            .count();
+        let arrange = Arrangement::read(copy)?;
+        let rows = copy
+            .all("container")?
+            .iter()
+            .map(Container::deserialize)
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        result.add(&rows, None, &arrange, &copy.list_counts()?);
+        if let Some(shared) = demo {
+            let mut counts = HashMap::new();
+            for entry in &shared.memberships {
+                *counts.entry(entry.list_id.clone()).or_default() += 1;
+            }
+            result.add(&shared.containers, Some(&shared.root_id), &arrange, &counts);
+            result.owner(&shared.root_id, shared.owner.display_name.as_ref());
+        }
+        if let Some(index) = &inbox.shared {
+            let references = copy.all("reference")?;
+            let active = references
+                .iter()
+                .filter_map(|row| row["containerId"].as_str())
+                .collect::<HashSet<_>>();
+            result.add_shared(index, &active, &arrange);
+        }
+        Ok(result)
+    }
+    fn owner(&mut self, root: &str, owner: Option<&String>) {
+        if let Some(item) = self.items.get_mut(&format!("shared/{root}/{root}")) {
+            item.owner = owner.cloned();
+        }
+    }
+    fn add_shared(&mut self, index: &Shared, active: &HashSet<&str>, arrange: &Arrangement) {
+        for entry in index
+            .entries
+            .iter()
+            .filter(|e| e.available && active.contains(e.container_id.as_str()))
+        {
+            let (Some(kind), Some(name)) = (&entry.kind, &entry.name) else {
+                continue;
+            };
+            // The index puts the root beside its descendants. A shared list has no descendants.
+            let mut rows = vec![Container {
+                id: entry.container_id.clone(),
+                name: name.clone(),
+                kind: kind.clone(),
+                parent_id: None,
+                icon: entry.icon.clone(),
+                color: entry.color.clone(),
+                description: None,
+                extra: std::collections::BTreeMap::new(),
+            }];
+            rows.extend(entry.containers.iter().map(|c| Container {
+                id: c.id.clone(),
+                kind: c.kind.clone(),
+                name: c.name.clone(),
+                parent_id: c.parent_id.clone(),
+                description: None,
+                icon: c.icon.clone(),
+                color: c.color.clone(),
+                extra: std::collections::BTreeMap::new(),
+            }));
+            self.add(&rows, Some(&entry.container_id), arrange, &HashMap::new());
+            self.owner(&entry.container_id, entry.owner.display_name.as_ref());
+        }
+    }
+
+    fn add(
+        &mut self,
+        rows: &[Container],
+        share: Option<&str>,
+        arrange: &Arrangement,
+        counts: &HashMap<String, usize>,
+    ) {
+        let tree = Tree::new(rows);
+        let key =
+            |id: &str| share.map_or_else(|| id.to_owned(), |root| format!("shared/{root}/{id}"));
+        let top = if share.is_some() { "shared" } else { "root" };
+        let mut stack = vec![(None, top.to_owned(), None)];
+        while let Some((parent, location, color)) = stack.pop() {
+            let mut children = tree.children(parent).to_vec();
+            arrange.sort(parent.unwrap_or("root"), &mut children);
+            let mut ids = Vec::with_capacity(children.len());
+            for row in children {
+                let id = key(&row.id);
+                if self.items.contains_key(&id) {
+                    continue;
+                }
+                let mut item = Item::new(&id, &row.name, glyph(row), counts.get(&row.id).copied());
+                item.parent = Some(location.clone());
+                item.kind = Some(row.kind.clone());
+                let inherited = row.color.as_ref().or(color);
+                item.color = style::folder(inherited);
+                if item.folder() {
+                    stack.push((Some(&row.id), id.clone(), inherited));
+                }
+                ids.push(id.clone());
+                self.items.insert(id, item);
+            }
+            if let Some(node) = self.items.get_mut(&location) {
+                node.children.extend(ids);
+            }
+        }
+    }
+
+    pub fn path(&self, id: &str) -> Vec<&Item> {
+        let mut path = vec![];
+        let mut next = self.items.get(id);
+        while let Some(item) = next {
+            path.push(item);
+            next = item.parent.as_ref().and_then(|p| self.items.get(p));
+        }
+        path.reverse();
+        path
+    }
+
+    pub fn visible(&self, expanded: &HashSet<String>) -> Vec<Row> {
+        let mut rows = vec![];
+        let mut visit = |id: &str| {
+            if id.starts_with(':') {
+                rows.push(Row {
+                    id: id.into(),
+                    level: 0,
+                });
+                return;
+            }
+            let mut stack = vec![(id.to_owned(), 0usize)];
+            while let Some((id, level)) = stack.pop() {
+                let Some(item) = self.items.get(&id) else {
+                    continue;
+                };
+                if expanded.contains(&id) {
+                    stack.extend(
+                        item.children
+                            .iter()
+                            .rev()
+                            .map(|child| (child.clone(), level + 1)),
+                    );
+                }
+                rows.push(Row { id, level });
+            }
+        };
+        for id in ["root", "unsorted", "trash"] {
+            visit(id);
+        }
+        if let Some(root) = self.items.get("root") {
+            if !root.children.is_empty() {
+                visit(":Folders");
+            }
+            for id in &root.children {
+                visit(id);
+            }
+        }
+        for id in [
+            ":Sharing",
+            "shared",
+            "people",
+            "invitations",
+            "approvals",
+            ":Workspace",
+            "history",
+            "map",
+            "admin",
+        ] {
+            visit(id);
+        }
+        rows
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub id: String,
+    pub level: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct Place {
+    pub id: String,
+    pub selection: Option<String>,
+    pub panel: bool,
+    pub scroll: f32,
+}
+impl Place {
+    const fn new(id: String) -> Self {
+        Self {
+            id,
+            selection: None,
+            panel: false,
+            scroll: 0.,
+        }
+    }
+}
+pub struct Navigation {
+    pub current: Place,
+    pub expanded: HashSet<String>,
+    pub back: Vec<Place>,
+    pub forward: Vec<Place>,
+}
+impl Navigation {
+    pub fn restore(device: &Device, catalog: &Catalog) -> Self {
+        let id = device
+            .last_view
+            .as_ref()
+            .filter(|id| catalog.items.contains_key(*id))
+            .cloned()
+            .unwrap_or_else(|| "root".into());
+        let mut expanded = device.expanded.iter().cloned().collect::<HashSet<_>>();
+        if device.last_view.is_none() {
+            expanded.insert("shared".into());
+        }
+        let mut nav = Self {
+            current: Place::new(id),
+            expanded,
+            back: vec![],
+            forward: vec![],
+        };
+        if Some(&nav.current.id) == device.last_view.as_ref() {
+            nav.current.selection.clone_from(&device.selected_album);
+            nav.current.panel = nav.current.selection.is_some();
+            #[allow(clippy::cast_precision_loss)]
+            {
+                nav.current.scroll = device.scroll_offset.min(0) as f32;
+            }
+        }
+        nav.reveal(catalog);
+        nav
+    }
+    pub fn reconcile(&mut self, catalog: &Catalog) {
+        self.back.retain(|p| catalog.items.contains_key(&p.id));
+        self.forward.retain(|p| catalog.items.contains_key(&p.id));
+        if !catalog.items.contains_key(&self.current.id) {
+            self.current = Place::new("root".into());
+        }
+    }
+    pub fn reveal(&mut self, catalog: &Catalog) {
+        for parent in catalog.path(&self.current.id).into_iter().rev().skip(1) {
+            if parent.folder() {
+                self.expanded.insert(parent.id.clone());
+            }
+        }
+    }
+    pub fn open(&mut self, id: String) {
+        if id != self.current.id {
+            self.back
+                .push(std::mem::replace(&mut self.current, Place::new(id)));
+            self.forward.clear();
+        }
+    }
+    pub fn step(&mut self, forward: bool) {
+        let (from, to) = if forward {
+            (&mut self.forward, &mut self.back)
+        } else {
+            (&mut self.back, &mut self.forward)
+        };
+        if let Some(next) = from.pop() {
+            to.push(std::mem::replace(&mut self.current, next));
+        }
+    }
+    pub fn fold(&mut self, id: &str) {
+        if !self.expanded.remove(id) {
+            self.expanded.insert(id.into());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tonaris_sync::core::wire::{ContainerColor, ContainerIcon};
+    #[test]
+    fn large_tree_keeps_both_paths_and_uses_unknown_icon_fallback() {
+        let mut catalog = Catalog::default();
+        catalog.items.insert(
+            "root".into(),
+            Item::new("root", "Collection", "Library", None),
+        );
+        let rows = (0..10000)
+            .map(|i| Container {
+                id: i.to_string(),
+                parent_id: if i == 0 {
+                    None
+                } else if i < 32 {
+                    Some((i - 1).to_string())
+                } else {
+                    Some((i % 31).to_string())
+                },
+                name: if matches!(i, 32 | 33) {
+                    "Jazz".into()
+                } else {
+                    i.to_string()
+                },
+                kind: if i < 31 {
+                    ContainerKind::Folder
+                } else {
+                    ContainerKind::List
+                },
+                color: (i == 0).then_some(ContainerColor::Blue),
+                icon: Some(ContainerIcon::Unknown("future".into())),
+                description: None,
+                extra: std::collections::BTreeMap::new(),
+            })
+            .collect::<Vec<_>>();
+        catalog.add(&rows, None, &Arrangement::default(), &HashMap::new());
+        assert_eq!(catalog.items["31"].icon, "list");
+        assert_eq!(catalog.items["1"].icon, "folder");
+        assert_eq!(
+            catalog.items["31"].color,
+            style::folder(Some(&ContainerColor::Blue))
+        );
+        assert_eq!(catalog.path("31").len(), 33);
+        assert_eq!(
+            catalog.path("32").last().map(|n| &n.name),
+            catalog.path("33").last().map(|n| &n.name)
+        );
+        assert_ne!(catalog.items["32"].parent, catalog.items["33"].parent);
+        let expanded = (0..31).map(|i| i.to_string()).collect::<HashSet<_>>();
+        assert_eq!(
+            catalog
+                .visible(&expanded)
+                .iter()
+                .filter(|r| !r.id.starts_with(':'))
+                .count(),
+            10001
+        );
+        assert_eq!(catalog.visible(&HashSet::new()).len(), 5);
+    }
+}

@@ -84,6 +84,44 @@ impl DesktopBackend for DemoBackend {
     }
 }
 
+impl LiveBackend {
+    pub async fn remember(&mut self, device: tonaris_sync::Device) -> anyhow::Result<()> {
+        match self {
+            Self::Connected(session) => session.local(move |s| s.remember(&device)).await,
+            Self::Offline(store) => store.remember(&device),
+        }
+    }
+}
+
+pub async fn read<T: serde::de::DeserializeOwned>(
+    api: &tonaris_sync::Client,
+    path: &str,
+) -> anyhow::Result<T> {
+    let request = api
+        .request(reqwest::Method::GET, path)?
+        .timeout(std::time::Duration::from_secs(10));
+    Ok(api
+        .execute(request)
+        .await?
+        .error_for_status()?
+        .json()
+        .await?)
+}
+
+pub async fn inbox(api: &tonaris_sync::Client) -> crate::navigation::Inbox {
+    use tonaris_sync::core::wire::{Approvals, Invitations, Shared};
+    let (shared, invites, approvals) = tokio::join!(
+        read::<Shared>(api, "/v1/shared"),
+        read::<Invitations>(api, "/v1/invitations"),
+        read::<Approvals>(api, "/v1/approvals"),
+    );
+    crate::navigation::Inbox {
+        shared: shared.ok(),
+        invitations: invites.map_or(0, |v| v.invitations.len()),
+        approvals: approvals.map_or(0, |v| v.approvals.len()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

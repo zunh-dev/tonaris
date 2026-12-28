@@ -211,11 +211,11 @@ bun run test:desktop-auth
 bun run test:desktop-sync
 ```
 
-The demo uses Robin's Help collection in memory. Closing the window discards its changes. For a live account, start the API and web app first. Without overrides, the desktop client uses `https://api.tonaris.app` and `https://tonaris.app`. Flags override `TONARIS_API_URL` and `TONARIS_WEB_URL`. Unlock the login keychain on a Mac or start a Secret Service keyring in the Linux desktop session.
+Use `--compact` for 960 × 680 or `--wide` for 1728 × 1080. Without either flag, the desktop restores its last ordinary window or opens at 1280 × 800. The demo uses Robin's Help collection in memory. Closing the window discards its changes. For a live account, start the API and web app first. Without overrides, the desktop client uses `https://api.tonaris.app` and `https://tonaris.app`. Flags override `TONARIS_API_URL` and `TONARIS_WEB_URL`. Unlock the login keychain on a Mac or start a Secret Service keyring in the Linux desktop session.
 
 The browser handoff test needs Postgres, Mailpit and Playwright's Chromium. It uses a test credential store by default. Set `TONARIS_TEST_VAULT=system` to exercise a temporary OS credential entry. The test removes the entry after sign-out.
 
-After changing the Help collection, run `bun tooling/src/demo/desktop.ts` with the test database available, then `bun run format` and `cargo fmt --manifest-path native/crates/tonaris-desktop/Cargo.toml`. This exports the owned and shared snapshots and points the compiler to the matching web covers. Run `bun apps/web/scripts/desktop-welcome.tsx` after changing the web mark or agreement.
+After changing the Help collection, run `bun tooling/src/demo/desktop.ts` with the test database available, then `bun run format` and `cargo fmt --manifest-path native/crates/tonaris-desktop/Cargo.toml`. This exports the owned and shared snapshots and points the compiler to the matching web covers. Run `bun apps/web/scripts/desktop-welcome.tsx` after changing the web mark or agreement. Run `bun apps/web/scripts/desktop-icons.tsx` after changing the web container drawings.
 
 ## Working conventions
 
