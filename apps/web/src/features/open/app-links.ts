@@ -2,6 +2,7 @@
 // its app registers, naming the same album, track or playlist (TON-325). The web page stays the primary action on
 // desktop; the app is the person's second, explicit choice of the same service (FR-06.5, FR-06.6).
 
+import type { LinkTarget } from "@tonaris/domain";
 import { parseLink } from "@tonaris/providers/links";
 
 /**
@@ -18,4 +19,12 @@ export function appLink(url: string): string | undefined {
   if (service === "qobuz") return `qobuzapp://${kind}/${id}`;
   if (service === "tidal") return `tidal://${kind}/${id}`;
   return undefined;
+}
+
+/** Anchor attributes for the album sheet, including the web fallback (TS-43). */
+export function serviceDestination(url: string, target: LinkTarget) {
+  const app = target === "app" ? appLink(url) : undefined;
+  return app === undefined
+    ? { href: url, target: "_blank", rel: "noopener noreferrer" }
+    : { href: app };
 }

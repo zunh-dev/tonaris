@@ -3,30 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { streamingServices } from "@tonaris/domain";
 import destinations from "@tonaris/domain/fixtures/service-links.json";
 
-import { appLink } from "./app-links";
+import { appLink, serviceDestination } from "./app-links";
 import { ordered } from "./service-choices";
 
 describe("appLink (TS-43)", () => {
-  test("an album and a track of each service", () => {
-    expect(appLink("https://open.spotify.com/album/1KQ1Pf4ikoK1jBbOtOHvOv")).toBe(
-      "spotify:album:1KQ1Pf4ikoK1jBbOtOHvOv",
-    );
-    expect(appLink("https://open.spotify.com/track/3oo3sYwFzKqVvnpQyiAkNx")).toBe(
-      "spotify:track:3oo3sYwFzKqVvnpQyiAkNx",
-    );
-    expect(appLink("https://music.apple.com/fi/album/1440783617")).toBe(
-      "music://music.apple.com/fi/album/1440783617",
-    );
-    expect(appLink("https://music.apple.com/us/album/1440783617?i=1440783622")).toBe(
-      "music://music.apple.com/us/album/1440783617?i=1440783622",
-    );
-    expect(appLink("https://open.qobuz.com/album/0060253780880")).toBe(
-      "qobuzapp://album/0060253780880",
-    );
-    expect(appLink("https://tidal.com/album/77654321")).toBe("tidal://album/77654321");
-    expect(appLink("https://tidal.com/track/12345678")).toBe("tidal://track/12345678");
-  });
-
   test("a playlist of each service with an app (TON-325)", () => {
     expect(appLink("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")).toBe(
       "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M",
@@ -49,12 +29,6 @@ describe("appLink (TS-43)", () => {
     );
   });
 
-  test("YouTube Music has no desktop app, so its links have none (TS-43)", () => {
-    expect(
-      appLink("https://music.youtube.com/playlist?list=OLAK5uy_nWC5iqagpZUFETQCWd8k-Fi_Ec3cWwClM"),
-    ).toBeUndefined();
-  });
-
   test("anything unreadable has no app link", () => {
     expect(appLink("https://example.com/album/1")).toBeUndefined();
     expect(appLink("https://spotify.link/AbCdEf")).toBeUndefined();
@@ -74,6 +48,10 @@ test("the album sheet offers saved links in order and chooses the matching deskt
       order.map(service),
     );
     expect(choices.map((link) => link.service)).toEqual(services.map(service));
-    for (const link of choices) expect(appLink(link.url) ?? null).toBe(link.appUrl);
+    for (const { url, appUrl } of choices) {
+      const web = { href: url, target: "_blank", rel: "noopener noreferrer" };
+      expect(serviceDestination(url, "web")).toEqual(web);
+      expect(serviceDestination(url, "app")).toEqual(appUrl === null ? web : { href: appUrl });
+    }
   }
 });

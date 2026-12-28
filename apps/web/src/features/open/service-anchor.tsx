@@ -7,7 +7,7 @@ import type { ComponentProps } from "react";
 
 import type { LinkTarget, ServiceLink } from "@tonaris/domain";
 
-import { appLink } from "./app-links";
+import { serviceDestination } from "./app-links";
 
 export type Destination = Pick<ServiceLink, "service" | "url">;
 
@@ -21,16 +21,9 @@ export function ServiceAnchor({
   children,
   ...props
 }: { link: Destination } & Omit<ComponentProps<"a">, "href" | "target" | "rel">) {
-  const app = useLinkTarget() === "app" ? appLink(link.url) : undefined;
-  if (app !== undefined) {
-    return (
-      <a href={app} {...props}>
-        {children}
-      </a>
-    );
-  }
+  const destination = serviceDestination(link.url, useLinkTarget());
   return (
-    <a href={link.url} target="_blank" rel="noopener noreferrer" {...props}>
+    <a {...destination} {...props}>
       {children}
     </a>
   );

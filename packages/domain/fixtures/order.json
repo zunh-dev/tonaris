@@ -3,10 +3,10 @@
   "albums": [
     { "id": "c", "title": "Café", "artistCredit": "Été", "originalYear": 2000, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "ep", "isLive": false },
     { "id": "g", "title": "夜", "artistCredit": "青", "originalYear": null, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": null, "isLive": null },
-    { "id": "b", "title": "CAFE", "artistCredit": "", "originalYear": 2000, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "single", "isLive": null },
+    { "id": "b", "title": "CAFE", "artistCredit": "ETE", "originalYear": 2000, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "single", "isLive": null },
     { "id": "f", "title": "Æther", "artistCredit": "Bjørn", "originalYear": 2024, "recordingYearStart": 1978, "recordingYearEnd": 1980, "releaseType": "album", "isLive": true },
-    { "id": "d", "title": "cafe", "artistCredit": "ETE", "originalYear": null, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "album", "isLive": false },
-    { "id": "a", "title": "Σήμα", "artistCredit": "Ιώ", "originalYear": 2020, "recordingYearStart": 1987, "recordingYearEnd": null, "releaseType": "compilation", "isLive": false },
+    { "id": "d", "title": "cafe", "artistCredit": "", "originalYear": null, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "album", "isLive": false },
+    { "id": "a", "title": "Σήμα", "artistCredit": "Ιώ", "originalYear": 2020, "recordingYearStart": 1979, "recordingYearEnd": null, "releaseType": "compilation", "isLive": false },
     { "id": "h", "title": "Amber", "artistCredit": "Són", "originalYear": 2000, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "album", "isLive": null },
     { "id": "e", "title": "Oasis", "artistCredit": "", "originalYear": 1996, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "ep", "isLive": false }
   ],
@@ -39,7 +39,7 @@
     },
     "name": {
       "asc": {
-        "combined": ["h", "b", "c", "d", "e", "f", "a", "g"],
+        "combined": ["h", "d", "b", "c", "e", "f", "a", "g"],
         "sections": [
           {"group": "album", "ids": ["h", "d"]},
           {"group": "ep", "ids": ["c", "e"]},
@@ -50,7 +50,7 @@
         ]
       },
       "desc": {
-        "combined": ["g", "a", "f", "e", "b", "c", "d", "h"],
+        "combined": ["g", "a", "f", "e", "d", "b", "c", "h"],
         "sections": [
           {"group": "album", "ids": ["d", "h"]},
           {"group": "ep", "ids": ["e", "c"]},
