@@ -74,6 +74,7 @@ The substantial first-version scope is accepted. Work is delivered in increments
 ### 2.2 Devices and browsers
 
 - **Desktop web** supports every workflow, including collection editing, account settings, sharing management, and creator administration.
+- **Native desktop** provides the same full workspace through the same service API. The first release supports Apple Silicon Macs and Linux on x86_64 and ARM64. Windows follows in a later phase. This supersedes the decision to rely on the installed web app for desktop (TON-298). People can still install the web app.
 - **Mobile web** supports browsing:
   - viewing owned and currently shared content, and navigating folders, lists, and Unsorted;
   - global search when signed in;
@@ -89,11 +90,12 @@ The substantial first-version scope is accepted. Work is delivered in increments
 
   On an iPhone or iPad, the landing page and the app suggest installing it, with the steps, until the person closes the suggestion on that device. In an app's built-in browser, which can't install it, they suggest opening Tonaris in Safari (decided 22 November 2026, TON-323).
 - **Supported browsers.** Desktop: Chrome, Edge, Firefox, and Safari. Mobile: Safari on iOS and Chrome on Android. Exact versions and the OS test matrix are in the tech spec.
-- **Later platforms.** Native iOS and Android apps are planned for a later phase, and desktop apps for a more distant one. They are not specified here. Native apps will use the same service API as the web app (tech spec). On a computer, the installed web app stands in for a desktop app. A wrapped one, such as Tauri, would only be built for something a browser can't do (decided 18 November 2026, TON-298).
+- **Native mobile** apps for iOS and Android will use the same API. Their scope is separate (#523).
 
 ### 2.3 Connectivity and language
 
-- **Online only.** Normal use requires an internet connection. Offline browsing, search, and editing are out of scope.
+- **Native desktop.** After the first sync, people can browse and search their synced, owned collection offline. Shared results require current access (FR-12.3). The app keeps the collection and queued edits in local SQLite across restarts. On reconnect it checks saved state before retrying, preserves input and shows conflicts for review (FR-09.3, FR-13.5).
+- **Web.** Normal use requires an internet connection, including in the installed web app.
   - Report connection failures and preserve input (FR-13).
   - Distinguish pending or unconfirmed saves from confirmed saved state (FR-09.3).
   - After reconnecting, reconcile interrupted operations against saved state before retrying, without duplicates or overwriting newer edits (FR-13.5).
@@ -132,7 +134,7 @@ The substantial first-version scope is accepted. Work is delivered in increments
 | Per-folder or per-list MCP connection scopes | Connections cover the whole collection (FR-10.2). |
 | Collection editing in mobile browsers | Section 2.2. |
 | Password sign-in and provider-based sign-in | Provider sign-in may be added later (FR-11.12). |
-| Offline use; interface translations | Section 2.3. |
+| Offline use of the web app, interface translations | Section 2.3. |
 | Supported independent installations | Section 2.4. |
 
 ## 3. Concepts
@@ -1041,7 +1043,7 @@ The first version's results, with the evidence for each check and what waits for
 | AC-32 | Capacity | Active plus trashed records are counted, including Unsorted. Memberships, links, and shared viewing are free. At 50,000, new records are refused clearly while everything else works, and batches report what was not added. | FR-15 |
 | AC-33 | Synchronization and conflicts | Sessions, viewers, and preferences update automatically. Newer conflicting state is kept, both values are reported and preserved, and independent changes proceed. Pending or failed changes are never shown as saved. | FR-09 |
 | AC-34 | Partial batches and retries | Independent successes are kept, dependents wait for confirmed prerequisites, and outcomes are reported by status. Retries never duplicate or overwrite. | FR-13.4–FR-13.5 |
-| AC-35 | Connection loss | Lost connectivity is reported, input is kept, pending and unconfirmed changes are distinguished, and state is reconciled on reconnect. No offline guarantee. | Section 2.3, FR-09.3 |
+| AC-35 | Connection loss | Both clients report connection loss, keep input, distinguish pending and unconfirmed changes, and reconcile on reconnect. Native desktop also lets people browse and search offline and keeps queued edits across restarts. | Section 2.3, FR-09.3, FR-13.5 |
 | AC-36 | MCP clients | The same server works with Claude web, ChatGPT web, and Codex desktop. Read-only reads, searches, and inspects Trash. Manage collection applies ordinary changes without app approval. Gated operations need verifiable, scoped approval. | FR-10.1–FR-10.7 |
 | AC-37 | App-only boundaries | MCP rejects permanent Trash removal, sharing management, account actions, export, and admission administration, even in Manage mode with approval. | X-03, FR-10.3 |
 | AC-38 | Owner identification | The display name is optional for private use but required while sharing. Shared pages and invitations show it, never the email. Clearing it while sharing is rejected. | FR-07.3, FR-11.3 |
@@ -1161,6 +1163,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**28 December 2026 (#719).** Added a full native desktop workspace for Apple Silicon Macs and Linux, with Windows to follow. It supports offline browsing, search and queued edits (sections 2.2, 2.3 and 2.6, AC-35).
 
 **25 December 2026 (#692).** People can explore a folder at the center of the Collection map and return to the previous view (FR-04.5).
 

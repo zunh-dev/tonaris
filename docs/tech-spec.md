@@ -92,7 +92,7 @@ flowchart LR
     UI[React UI<br/>design system] --> Store[TanStack DB store<br/>+ outbox]
     SSE[(EventSource)] --> Store
   end
-  Native[Native iOS / Android<br/>later phase]
+  Native[Native desktop<br/>iOS and Android later]
   Agents[Claude web · ChatGPT web · Codex]
   subgraph Host["Host (creator-owned)"]
     subgraph WEB["tonaris-web · tonaris.tld"]
@@ -183,7 +183,7 @@ SSR loaders call the API over the host's private network (`API_INTERNAL_URL`) wi
 
   The criteria stayed in force until the end of M2, which passed with no fallback.
 
-**TS-05 Repository layout (Decided; Q-09).** Use a Bun workspace with few packages:
+**TS-05 Repository layout (Decided; Q-09).** Keep the Bun and Rust workspaces separate. The Bun workspace contains these packages.
 
 ```
 apps/web/                  TanStack Start app (deployable: tonaris-web)
@@ -218,7 +218,9 @@ AGENTS.md, CLAUDE.md       shared coding-agent instructions (`CLAUDE.md` links t
 docs/                      PRD, design spec, tech spec, audits, runbooks
 ```
 
-*Bun is the only runtime (the creator's decision, 4 December 2026, TON-328).* The apps, tests and tools all run on it, and no machine needs Node. A tool's launcher asks for Node (`#!/usr/bin/env node`), so scripts start it as `bun --bun <tool>`, and so do `bunx` commands (`bunx --bun`). `bun run check:workspace` rejects a script that wouldn't. `bunfig.toml`'s `[run] bun` isn't used: it didn't reach scripts run from a package folder, or `bunx`.
+**Native clients (#719).** The Rust workspace under `native/` contains `crates/tonaris-core` and `crates/tonaris-sync`. Cargo excludes `native/crates/tonaris-desktop` from that workspace. This GPUI package has its own `Cargo.lock` and `deny.toml`, with `debug = 0` in `[profile.dev]`. Core and sync tests run without building GPUI.
+
+*Bun is the only JavaScript runtime (the creator's decision, 4 December 2026, TON-328).* The API, web app and their tests and tools run on it. No machine needs Node. A tool's launcher asks for Node (`#!/usr/bin/env node`), so scripts start it as `bun --bun <tool>`, and so do `bunx` commands (`bunx --bun`). `bun run check:workspace` rejects a script that wouldn't. `bunfig.toml`'s `[run] bun` isn't used: it didn't reach scripts run from a package folder, or `bunx`.
 
 **TS-06 Local development (Decided).** Postgres 18 and Mailpit run natively on the developer's machine; Docker is used only for deployment builds (TS-110). Postgres listens on `localhost:5432` with `pg_trgm` available (the creator uses DBngin). Mailpit, installed with Homebrew, captures email, with SMTP on 1025 and its inbox on 8025. One `bun dev` script starts two processes: `apps/api` (`bun --watch`, port 3001) and `apps/web` (Vite with Start HMR, run as `bun --bun vite`, port 3000). The web app calls the API cross-origin under the same CORS and cookie rules as production, with `http://localhost:3000` on the allowlist (TS-102). There is deliberately no Vite proxy, so cross-origin bugs surface locally rather than in production. Seeds come from `tooling/` and include the 5,000-album workload (TS-120).
 
@@ -254,6 +256,7 @@ docs/                      PRD, design spec, tech spec, audits, runbooks
 - **Prefix.** Every resource route is under `/v1`.
 - **OpenAPI 3.1.** The document is generated from the routes' Zod schemas with `@elysia/openapi`'s `toOpenAPISchema`; every operation also lists a `default` problem response. It is committed at `apps/api/openapi/v1.json` (`bun run openapi:generate`), served at `/v1/openapi.json` without a documentation UI, and checked with `bun run openapi:check` locally and in CI (TS-124).
 - **Compatibility.** Within v1, changes are additive only: new endpoints, new optional fields, new enum values, and new members of a response's `oneOf`, such as a new entity on the change stream. Clients must tolerate all of them, so `oasdiff` reports a new `oneOf` member (TON-26) and a new response enum value (TON-28) as warnings (`apps/api/openapi/oasdiff-levels.txt`). A removal or semantic change needs `/v2`. One-time exceptions the creator approves are listed in `apps/api/openapi/oasdiff-ignore.txt`, which matches only the change it names: the first was TON-83's, when the approval scope's single `operation` value became an enum of the gated operations, with the web app's approval page its only reader. v1 stays available for a deprecation window, at least 6 months once native apps exist (they can't be force-updated), signalled with `Deprecation` and `Sunset` headers.
+- **Minimum native version (#526, #722).** At launch the desktop app checks the public `GET /v1/clients/desktop`. Its `minimumVersion` is the version set in `DESKTOP_MIN_VERSION`, or null by default. An older client shows "Update Tonaris". A failed network check does not block offline access.
 - **Older web clients.** When a change names an unfamiliar entity, the web client checks the envelope and keeps its sequence number in the local copy and across tabs. It still checks known rows against their schemas and reconnects on a gap. For a failed write with an unfamiliar error code, it preserves the problem status and detail and uses `internal_error` locally so the queue can continue.
 - **Conventions:**
   - errors are RFC 9457 `application/problem+json` carrying the TS-27 `code`: `type` is `about:blank`, `title` is the status phrase, `instance` is the request path, and `validation_failed` problems list each invalid input in `errors` (`{path, message}`). Invalid input answers 422 and an unparsable body 400. Unexpected errors answer 500 `internal_error` with no details in any environment;
@@ -767,7 +770,8 @@ Error `code`s:
 | Client | SDK |
 | --- | --- |
 | Web | Eden treaty typed from `type App`, exported by `apps/api` as a type-only import, so no server code is bundled. Used by the TanStack DB collections and SSR loaders. |
-| Native (later phase) | Clients generated from `openapi/v1.json`, for example `swift-openapi-generator` and OpenAPI Generator for Kotlin. The sync layer is hand-written per platform against TS-28. |
+| Native desktop | GPUI calls two Rust crates directly. `tonaris-core` uses shared domain fixtures for search, ordering and other local behavior. `tonaris-sync` implements TS-28 against the API contract. It stores the synced collection and queued writes in SQLite per account and API origin. Offline browsing and search use the owned collection. The client must revalidate access before showing shared results after a disconnect (FR-12.3). On reconnect, `tonaris-sync` reconciles unconfirmed outcomes with the same mutation IDs and sends queued edits (TS-22). The API still decides permissions and validates every write. |
+| Native mobile (#523) | Swift and Kotlin can use clients generated from the OpenAPI document. Keep both Rust crates independent of GPUI so mobile apps can reuse them through UniFFI. |
 | AI agents | MCP tools, not the REST API (TS-63) |
 
 Eden types and the OpenAPI document both derive from the same Zod schemas, so they can't drift. CI fails if the committed OpenAPI differs from the generated one (TS-124).
@@ -781,16 +785,16 @@ Eden types and the OpenAPI document both derive from the same Zod schemas, so th
 | Principal | Authenticated by | Can |
 | --- | --- | --- |
 | Session (web) | Better Auth session cookie (TS-08, TS-70) | Owner rights over their own collection. Read rights through accepted grants or saved link references. Edit rights inside shares where an accepted grant gives Can edit (FR-07.18–FR-07.21). |
-| Native app (later phase) | OAuth 2.1 access token, audience = the API's `/v1`, from the authorization-code flow with PKCE as a public client (RFC 8252: system browser, claimed HTTPS redirect) | Same rights as a session |
+| Native app | OAuth 2.1 access token for the API's `/v1` audience, from the authorization code flow with PKCE in the system browser (RFC 8252) | Same rights as a session |
 | Link guest | Share token in the URL path (`/v1/s/{token}`) | Read one shared root and its subtree only |
 | MCP grant | OAuth access token (JWT, audience = `/mcp`) bound to a grant with `mode` | Read-only, or Manage collection minus the X-03 operations |
-| Creator | Session with `role = creator` | Admission administration only. No access to other users' data. |
+| Creator | Session or native principal with `role = creator` | Admission administration only. No access to other users' data. |
 
 **Native clients** use the same Better Auth OAuth 2.1 authorization server as MCP (TS-61).
 
-- The first-party iOS and Android apps are **pre-registered public clients**: no secret, a full-account scope rather than an MCP permission mode, and no consent screen, for them only.
-- Refresh tokens rotate.
-- Sign-in inside the flow is the normal email-code page on the web host.
+- Only the pre-registered first-party desktop, iOS and Android public clients get full account scope without a consent screen. They have no secret. `tonaris-desktop` (#722) also requests `offline_access` and requires PKCE S256. The person signs in on the web host with an email code or passkey.
+- Desktop accepts only `http://127.0.0.1:<port>/callback` and `http://[::1]:<port>/callback` on an ephemeral port. The mobile clients (#528) will use claimed HTTPS redirects and rotating refresh tokens.
+- Desktop access tokens last one hour and have audience `${API_ORIGIN}/v1`. The API ignores cookies on bearer requests and keeps MCP and native audiences separate. Refresh tokens last 30 days and rotate on use. Reuse revokes the grant.
 - Web sessions keep using the cookie.
 
 Every query and command takes a principal (`packages/domain/src/principals.ts`: a signed-in `user` from the web or a native app, an `mcp` grant with its mode, or a link `guest`). Authorization lives in `packages/domain/src/policies.ts`, never in route handlers; it answers `permission_denied` or `app_only` (X-03).
@@ -2175,7 +2179,8 @@ The "30 days" was the backup retention the creator first set (TON-97). Render's 
 
 **TS-122 Verification matrix (Approved 17 October 2026; Q-03).**
 
-- **Desktop:** the latest two major versions of Chrome, Edge, and Firefox on Windows 11 and macOS (current and previous), plus Safari's latest two majors on macOS.
+- **Native desktop (#719).** Test macOS on Apple Silicon and Linux on both x86_64 and ARM64, each under Wayland and X11. Verify Windows 11 separately in phase D2.
+- **Desktop web:** the latest two major versions of Chrome, Edge, and Firefox on Windows 11 and macOS (current and previous), plus Safari's latest two majors on macOS.
 - **Mobile:** iOS Safari on the latest two majors; Android Chrome on Android 15 and 16.
 - **Assistive technology:**
   - VoiceOver with Safari on macOS and iOS;
@@ -2247,6 +2252,8 @@ Automated: Playwright engines nightly. Manual: an AT walkthrough checklist per m
 
   **Temporarily disabled** (creator decision, 18 October 2026, to stay within a budget). The job is commented out in the workflow, with instructions for bringing it back. Until then, the full `bun run check` runs locally before every push and before a PR is handed over; it includes `bun test` and the Playwright suite.
 
+**Local desktop checks (#720).** For native changes also run the `check:desktop` Bun script. It checks Rust formatting, Clippy, core and sync tests, headless GPUI tests, a locked release build and cargo-deny. Keep the existing Bun checks in place.
+
 Actions are pinned to commit SHAs. **Docker images** are covered by a separate workflow, `.github/workflows/images.yml`. It builds both images and smoke-runs them against Postgres and Mailpit: migrate, seed, health checks, a sign-in email and the web page. To save runner minutes, it runs only when the images' recipe or dependencies change, or by hand, and it isn't a required check. Static checks builds the same bundles (`bun run build`) on every pull request. Still to come:
 - all browser engines nightly. The browser matrix runs them locally with `test:e2e:matrix` (TON-94, TS-122), and WebKit gets plain cookies through `E2E_INSECURE_COOKIES=1`, so it needs no local HTTPS. The nightly run waits for the Tests job's return.
 
@@ -2278,8 +2285,8 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
 - **GitHub Planning Statuses:** `Backlog`, `Todo`, `In progress`, `In review`, `Done`, `Not planned`, `Duplicate`.
 - **Dependencies and hierarchy:** native GitHub `blocked by` issue dependencies (`gh issue list --state open --search "-is:blocked"`) and native sub-issues.
 - **Labels:**
-  - `area:web|api|domain|infra|docs|ios|android`;
-  - `cap:<capability>`, one per OpenSpec capability (TS-132);
+  - `area:web|api|domain|infra|docs|ios|android` and `area:desktop`;
+  - `cap:<capability>`, one per OpenSpec capability, including `cap:desktop-app` (TS-132);
   - `gate:G1|G2|G3`;
   - `priority:urgent|high|medium|low`.
 - **Agent notes:** put agent-facing implementation context in a collapsible `<details><summary>Agent notes</summary>` block.
@@ -2319,6 +2326,7 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
 
 | Capability | Source rules |
 | --- | --- |
+| `desktop-app` | PRD sections 2.2 and 2.3, FR-09.3, FR-13.5, TS-29, TS-30, TS-122, TS-124 |
 | `collection-hierarchy` | FR-01.1–FR-01.5, FR-03.5 |
 | `album-records` | FR-01.6–FR-01.9, FR-02.6, FR-02.8, FR-03.1–FR-03.4 |
 | `link-capture` | FR-02.1–FR-02.5, FR-02.9–FR-02.12, FR-14.3–FR-14.4; TS-40, TS-41 |
@@ -2418,4 +2426,4 @@ The "Protect main" ruleset requires **Static checks**, and requires **Tests** ag
 | Q-04 Disaster recovery | TS-111–TS-114 |
 | Q-05 / Q-06 Security | TS-08, TS-100–TS-106 |
 | Q-08 / Q-09 Portability, maintainability | TS-01, TS-05, TS-06, TS-09, TS-110, TS-111 |
-| PRD section 2.2 later platforms (native clients) | TS-01, TS-08, TS-09, TS-28, TS-29, TS-30 |
+| PRD section 2.2 native clients | TS-01, TS-08, TS-09, TS-28, TS-29, TS-30 |

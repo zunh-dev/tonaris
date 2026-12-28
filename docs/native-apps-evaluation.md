@@ -2,6 +2,8 @@
 
 Migrated from Linear (`Tonaris: native apps` initiative and document `Native apps: first evaluation`).
 
+**Desktop decision, 28 December 2026 (#719).** The native desktop app uses `tonaris-core` and `tonaris-sync` directly (TS-29). The iOS and Android apps could reuse their local collection logic and sync engine through UniFFI. This leaves the N0–N3 plans below unchanged.
+
 ## Initiative summary
 
 Native iOS and Android apps for Tonaris, on the same API as the web app (PRD section 2.2; TS-01, TS-28, TS-29, TS-30).
