@@ -127,7 +127,7 @@ impl Store {
             tx.execute_batch("DELETE FROM records; UPDATE meta SET seq=NULL,version=1;")?;
         }
         tx.execute(
-            "UPDATE saves SET stage='unconfirmed' WHERE stage='pending'",
+            "UPDATE saves SET stage='unconfirmed' WHERE stage='pending' AND sent IS NOT NULL",
             [],
         )?;
         tx.commit()?;
@@ -210,11 +210,11 @@ impl Store {
             all: true,
             ..Dirty::default()
         };
+        if self.share.is_some() {
+            crate::drafts::recheck(&tx, access == Access::Edit)?;
+        }
         if matches!(access, Access::Owned | Access::Edit) {
             outbox::settle(&tx, &mut dirty, &self.paths.account, seq)?;
-        } else {
-            // A read-only view must never expose an old editor's pending changes.
-            tx.execute("DELETE FROM saves", [])?;
         }
         tx.commit()?;
         if self.share.is_some() {
@@ -263,7 +263,7 @@ impl Store {
         let tx = self.db.transaction()?;
         tx.execute_batch("DELETE FROM records; UPDATE meta SET seq=NULL;")?;
         if self.share.is_some() && revoked {
-            tx.execute("DELETE FROM saves", [])?;
+            crate::drafts::recheck(&tx, false)?;
         }
         tx.commit()?;
         if self.share.is_some() {

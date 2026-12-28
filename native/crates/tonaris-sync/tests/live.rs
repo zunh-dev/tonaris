@@ -166,12 +166,12 @@ async fn desktop_conformance() -> Result<()> {
         .local(move |store| store.enqueue(&[folder, list]))
         .await?;
     wait(&session, "batch", |s| {
-        s.reports().is_ok_and(|r| {
-            r.first()
-                .is_some_and(|report| report.items.iter().all(|i| i.stage == Stage::Confirmed))
+        s.saves().is_ok_and(|items| {
+            items.len() == 2 && items.iter().all(|i| i.stage == Stage::Confirmed)
         })
     })
     .await?;
+    assert!(session.snapshot().reports()?.is_empty());
     let saved = session.snapshot().seq.context("missing cursor")?;
     assert_eq!(submit(&client, &replay).await?, saved);
     assert_eq!(session.snapshot().count("container", &parent)?, 1);
@@ -226,8 +226,13 @@ async fn desktop_conformance() -> Result<()> {
     .await?;
     session.sign_out().await?;
     ensure!(!account.database(None).exists(), "sign-out left a database");
-    client.replace_token("invalid".to_owned())?;
-    let refused = Session::start(client, Store::open(account, None)?)?;
+    let mut store = Store::open(account.clone(), None)?;
+    store.bootstrap(wrong.to_string().as_bytes())?;
+    let old = store.snapshot();
+    let refused = Session::start(Client::new(&url, "invalid".into())?, store)?;
     wait(&refused, "401", |s| s.status == Status::SignedOut).await?;
+    refused.stop().await;
+    assert!(!account.database(None).exists());
+    assert!(old.all("album").is_err());
     Ok(())
 }

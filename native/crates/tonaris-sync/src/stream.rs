@@ -5,7 +5,7 @@ use crate::{
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::TryStreamExt;
 use reqwest::{Method, Response, StatusCode};
-use std::io;
+use std::{io, time::Duration};
 use tokio::time::{sleep, timeout};
 use tokio_util::io::{StreamReader, SyncIoBridge};
 use tonaris_core::wire::{Change, SharedInvalidate, SharedSnapshot, StreamLive, StreamReset};
@@ -173,7 +173,27 @@ async fn shared(worker: &Worker, root: &str) -> Result<()> {
     read_share(worker, &path).await?;
     worker.status(Status::Live).await?;
     let mut decoder = Decoder::default();
-    while let Some(bytes) = timeout(SILENCE, response.chunk()).await?? {
+    let mut updates = worker.updates.clone();
+    loop {
+        // A successful HTTP answer can arrive without a matching notification.
+        // Leave the silence timer running while we reconcile that position.
+        let chunk = timeout(SILENCE, response.chunk());
+        tokio::pin!(chunk);
+        let bytes = loop {
+            tokio::select! {
+                result=&mut chunk=>break result??,
+                result=async {
+                    updates.wait_for(|s|s.awaiting.zip(s.seq).is_some_and(|(target,seq)|target>seq)).await.map(|_|())
+                }=>{
+                    result?;
+                    sleep(Duration::from_millis(150)).await;
+                    read_share(worker,&path).await?;
+                }
+            }
+        };
+        let Some(bytes) = bytes else {
+            break;
+        };
         let mut changed = false;
         for (event, data) in decoder.push(&bytes)? {
             if event == "shared-invalidate" {

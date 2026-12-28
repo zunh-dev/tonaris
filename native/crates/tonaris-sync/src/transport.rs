@@ -32,6 +32,8 @@ pub struct Client {
     pub(crate) http: reqwest::Client,
     pub(crate) origin: String,
     token: Arc<Mutex<String>>,
+    ended: CancellationToken,
+    pub(crate) cache_lock: Arc<Mutex<()>>,
 }
 impl fmt::Debug for Client {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -54,8 +56,24 @@ impl Client {
             http,
             origin: api_origin(origin)?,
             token: Arc::new(Mutex::new(token)),
+            ended: CancellationToken::new(),
+            cache_lock: Arc::default(),
         })
     }
+    pub(crate) fn active(&self) -> bool {
+        !self.ended.is_cancelled()
+    }
+
+    fn clear(&self, store: &Store) -> Result<()> {
+        self.ended.cancel();
+        store.snapshot().invalidate();
+        locked(&self.token)?.clear();
+        let _guard = locked(&self.cache_lock)?;
+        let result = store.paths.clear();
+        store.status(Status::SignedOut);
+        result
+    }
+
     /// # Errors
     /// Returns an error if the token holder is unavailable.
     pub fn replace_token(&self, token: String) -> Result<()> {
@@ -65,7 +83,9 @@ impl Client {
 
     /// # Errors
     /// Only relative API paths may carry this account's token.
+    /// A signed-out client cannot make further requests.
     pub fn request(&self, method: Method, path: &str) -> Result<RequestBuilder> {
+        ensure!(self.active(), "signed out");
         ensure!(path.starts_with("/v1/"), "expected a v1 path");
         let token = locked(&self.token)?;
         Ok(self
@@ -108,8 +128,8 @@ impl Worker {
 
     pub async fn response(&self, response: Response) -> Result<Response> {
         if response.status() == StatusCode::UNAUTHORIZED {
-            self.status(Status::SignedOut).await?;
-            self.stop.cancel();
+            let api = self.api.clone();
+            self.run(move |store| api.clear(store)).await?;
             return Err(anyhow!("signed out"));
         }
         Ok(response)
@@ -144,8 +164,21 @@ impl Worker {
         let mut updates = self.updates.clone();
         let mut attempt = 0;
         loop {
-            updates.borrow_and_update();
-            let Some(request) = self.run(move |store| store.next(lane)).await? else {
+            // An offline launch must catch up before a retry can leave the device.
+            if updates.borrow_and_update().status != Status::Live {
+                updates.changed().await?;
+                continue;
+            }
+            let Some(request) = self
+                .run(move |store| {
+                    if store.snapshot().status == Status::Live {
+                        store.next(lane)
+                    } else {
+                        Ok(None)
+                    }
+                })
+                .await?
+            else {
                 updates.changed().await?;
                 continue;
             };
@@ -230,6 +263,7 @@ impl Session {
     /// Fails if this store belongs to another server or its shared root is invalid.
     pub fn start(api: Client, store: Store) -> Result<Self> {
         ensure!(store.paths.origin == api.origin, "different API origin");
+        ensure!(api.active(), "signed out");
         let share = store.share.clone();
         if let Some(id) = &share {
             ensure!(
@@ -258,7 +292,18 @@ impl Session {
                 }
             }
         });
+        let account = worker.clone();
+        let sign_out = tokio::spawn(async move {
+            tokio::select! {
+                ()=account.stop.cancelled()=>(),
+                ()=account.api.ended.cancelled()=>{
+                    let _=account.status(Status::SignedOut).await;
+                    account.stop.cancel();
+                }
+            }
+        });
         let tasks = vec![
+            sign_out,
             warm,
             tokio::spawn(worker.clone().delays()),
             tokio::spawn(stream::follow(worker.clone())),
@@ -323,10 +368,10 @@ impl Session {
     pub async fn sign_out(mut self) -> Result<()> {
         self.finish().await;
         let store = self.worker.store.clone();
+        let api = self.worker.api.clone();
         task::spawn_blocking(move || {
             let store = locked(&store)?;
-            store.status(Status::SignedOut);
-            store.paths.clear()
+            api.clear(&store)
         })
         .await?
     }
@@ -334,6 +379,7 @@ impl Session {
 impl Drop for Session {
     fn drop(&mut self) {
         self.worker.stop.cancel();
+        self.snapshot().invalidate();
     }
 }
 
@@ -356,6 +402,9 @@ mod tests {
         store.bootstrap(trace["snapshots"][0].to_string().as_bytes())?;
         let mutation = &trace["writes"][0]["mutation"];
         store.enqueue(&[serde_json::from_value(mutation.clone())?])?;
+        store.due(i64::MAX)?;
+        assert_eq!(store.snapshot().saves()?[0].stage, Stage::Pending);
+        assert!(store.next(Lane::Main)?.is_some());
         store.due(0)?;
         assert_eq!(store.snapshot().saves()?[0].stage, Stage::Pending);
         store.due(i64::MAX)?;

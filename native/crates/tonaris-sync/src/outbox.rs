@@ -97,7 +97,7 @@ impl Request {
 
 fn read(db: &Connection, filter: &str) -> Result<Vec<Save>> {
     let mut statement = db.prepare(&format!(
-        "SELECT envelope,batch,stage,answer FROM saves WHERE {filter} ORDER BY clock"
+        "SELECT envelope,report,stage,answer FROM saves WHERE {filter} ORDER BY report,place"
     ))?;
     let mut rows = statement.query([])?;
     let mut items = Vec::new();
@@ -122,7 +122,9 @@ pub fn reports(db: &Connection) -> Result<Vec<Report>> {
     }
     Ok(batches
         .into_iter()
-        .filter(|(_, items)| items.len() > 1)
+        .filter(|(_, items)| {
+            items.len() > 1 && items.iter().any(|item| item.stage != Stage::Confirmed)
+        })
         .map(|(batch, items)| Report { batch, items })
         .collect())
 }
@@ -179,9 +181,10 @@ fn new_id(ids: &mut Ids) -> Result<String> {
 
 fn add(db: &Connection, ids: &mut Ids, items: &[Mutation], share: bool) -> Result<()> {
     let mut creators = Creators::default();
+    let report = new_id(ids)?;
     let mut batch = String::new();
     let mut size = 0;
-    for item in items {
+    for (place, item) in items.iter().enumerate() {
         let envelope = serde_json::to_value(item)?;
         let name = crate::store::text(&envelope, "name")?;
         ensure!(
@@ -206,8 +209,8 @@ fn add(db: &Connection, ids: &mut Ids, items: &[Mutation], share: bool) -> Resul
             size = 0;
         }
         let dependencies = creators.dependencies(&envelope)?;
-        db.execute("INSERT INTO saves(id,batch,lane,stamp,envelope,dependencies,stage) VALUES (?,?,?,?,?,?,'pending')",
-            params![item.mutation_id,batch,lane.key(),now()?,envelope.to_string(),serde_json::to_string(&dependencies)?])?;
+        db.execute("INSERT INTO saves(id,batch,report,place,lane,stamp,envelope,dependencies,stage) VALUES (?,?,?,?,?,?,?,?,'pending')",
+            params![item.mutation_id,batch,report,i64::try_from(place)?,lane.key(),now()?,envelope.to_string(),serde_json::to_string(&dependencies)?])?;
         if lane == Lane::Capture {
             size = 0;
         } else {
@@ -240,7 +243,7 @@ impl Store {
     // A caller can lose the stream after the HTTP response. Keep the saved
     // position but signal the delay without submitting that answer again.
     pub(crate) fn due(&self, cutoff: i64) -> Result<()> {
-        if self.db.execute("UPDATE saves SET stage=CASE stage WHEN 'pending' THEN 'unconfirmed' ELSE 'delayed' END WHERE stage IN ('pending','waiting') AND stamp<=?",[cutoff])?>0 {
+        if self.db.execute("UPDATE saves SET stage=CASE stage WHEN 'pending' THEN 'unconfirmed' ELSE 'delayed' END WHERE stage IN ('pending','waiting') AND sent<=?",[cutoff])?>0 {
             self.publish(&Dirty::default(),HashSet::new())?;
         }
         Ok(())
@@ -321,6 +324,10 @@ impl Store {
                 self.answered(&skipped)?;
                 continue;
             }
+            self.db.execute(
+                "UPDATE saves SET sent=? WHERE batch=? AND sent IS NULL AND stage='pending'",
+                params![now()?, &batch_id],
+            )?;
             if items.len() == 1
                 && let Some(item) = items.pop()
             {
@@ -336,6 +343,14 @@ impl Store {
     pub fn answered(&mut self, results: &[MutationResult]) -> Result<()> {
         let tx = self.db.transaction()?;
         for result in results {
+            // Access may have changed while an earlier batch was in flight.
+            if self.share.is_some()
+                && !tx
+                    .prepare_cached("SELECT 1 FROM saves WHERE id=?")?
+                    .exists([&result.mutation_id])?
+            {
+                continue;
+            }
             answer(&tx, result)?;
         }
         let mut dirty = Dirty::default();
@@ -365,6 +380,7 @@ impl Store {
     /// # Errors
     /// Only completed items can be dismissed. Their IDs remain available for dependencies.
     pub fn dismiss(&self, id: &str) -> Result<()> {
+        self.db.execute("DELETE FROM drafts WHERE id=?", [id])?;
         self.db.execute("UPDATE saves SET dismissed=1 WHERE id=? AND stage NOT IN ('pending','unconfirmed','waiting','delayed')",[id])?;
         self.publish(&Dirty::default(), HashSet::new())
     }
@@ -372,7 +388,10 @@ impl Store {
     /// # Errors
     /// Resubmits reviewed attempts atomically, each with a fresh ID and current base.
     pub fn resubmit(&mut self, ids: &[String]) -> Result<Vec<Resubmitted>> {
-        ensure!(self.writable(), "collection is not editable");
+        ensure!(
+            self.writable() && self.snapshot().seq.is_some(),
+            "collection is not editable"
+        );
         let tx = self.db.transaction()?;
         let mut results = Vec::new();
         let mut next = Vec::new();
@@ -395,6 +414,11 @@ impl Store {
             results.push(result);
         }
         add(&tx, &mut self.ids, &next, self.share.is_some())?;
+        for (original, result) in ids.iter().zip(&results) {
+            if let Resubmitted::Sent(fresh) = result {
+                tx.execute("UPDATE saves SET (report,place)=(SELECT report,place FROM saves WHERE id=?) WHERE id=?",[original,fresh])?;
+            }
+        }
         let mut dirty = Dirty::default();
         rebase(&tx, &mut dirty, &self.paths.account)?;
         tx.commit()?;

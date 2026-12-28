@@ -78,7 +78,7 @@ impl Paths {
         let key = digest(&format!("{origin}\n{account}"));
         Ok(Self {
             data: data.join(&key),
-            cache: cache.join(&key),
+            cache: cache.join(&key).join("artwork"),
             origin,
             account: account.to_owned(),
         })

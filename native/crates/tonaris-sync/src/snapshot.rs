@@ -182,6 +182,7 @@ struct Read {
 #[derive(Debug, Clone)]
 pub struct CollectionSnapshot {
     pub seq: Option<u64>,
+    pub(crate) awaiting: Option<u64>,
     pub device: Device,
     pub status: Status,
     pub access: Access,
@@ -224,6 +225,14 @@ impl CollectionSnapshot {
         }
         Ok(Self {
             seq,
+            awaiting: db
+                .query_row(
+                    "SELECT max(wait_for) FROM saves WHERE stage IN ('delayed','waiting')",
+                    [],
+                    |r| r.get::<_, Option<i64>>(0),
+                )?
+                .map(u64::try_from)
+                .transpose()?,
             device: serde_json::from_str(&device)?,
             status: previous.map_or(Status::Stopped, |s| s.status),
             access,
@@ -232,6 +241,9 @@ impl CollectionSnapshot {
             epoch: epoch.clone(),
             revision: epoch.load(Ordering::Acquire),
         })
+    }
+    pub(crate) fn invalidate(&self) {
+        self.epoch.fetch_add(1, Ordering::AcqRel);
     }
     fn check(&self) -> Result<()> {
         ensure!(
@@ -302,6 +314,16 @@ impl CollectionSnapshot {
     pub fn reports(&self) -> Result<Vec<Report>> {
         self.check()?;
         crate::outbox::reports(&locked(&self.read)?.db)
+    }
+    /// Local input only. These attempts cannot be sent again automatically.
+    /// # Errors
+    /// Returns storage errors or rejects a snapshot from a previous session.
+    pub fn interrupted(&self) -> Result<Vec<crate::Draft>> {
+        ensure!(
+            self.epoch.load(Ordering::Acquire) == self.revision && self.status != Status::SignedOut,
+            "session ended"
+        );
+        crate::drafts::read(&locked(&self.read)?.db)
     }
     /// Build the name index once on a background worker.
     /// # Errors

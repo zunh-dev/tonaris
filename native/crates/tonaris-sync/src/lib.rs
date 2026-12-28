@@ -1,6 +1,7 @@
 //! Local-first collection engine for the native Tonaris clients (TS-20–28).
 pub(crate) mod artwork;
 pub(crate) mod bootstrap;
+pub(crate) mod drafts;
 pub(crate) mod edits;
 pub(crate) mod outbox;
 pub(crate) mod paths;
@@ -10,6 +11,7 @@ pub(crate) mod stream;
 pub(crate) mod transport;
 
 pub use artwork::Artwork;
+pub use drafts::Draft;
 pub use outbox::{Lane, Report, Request, Resubmitted, Save, Stage};
 pub use paths::Paths;
 pub use snapshot::{Access, CollectionSnapshot, Device, Status};

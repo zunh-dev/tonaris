@@ -182,7 +182,8 @@ async fn signed_images_share_a_request_and_evict_oldest() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}", listener.local_addr()?);
-    let paths = Paths::at(dir.path(), &dir.path().join("cache"), &url, "person")?;
+    let paths = Paths::at(dir.path(), dir.path(), &url, "person")?;
+    let _store = Store::open(paths.clone(), None)?;
     let cache = Artwork::new(Client::new(&url, "test".into())?, &paths, 4)?;
     let signature = "0000000000000000000000";
     let source = &listener;
@@ -202,5 +203,48 @@ async fn signed_images_share_a_request_and_evict_oldest() -> Result<()> {
     let (fresh, ()) = tokio::try_join!(cache.get(signature, "a"), serve("YQ", "back"))?;
     assert_eq!(&*fresh, b"back");
     assert!(cache.get("../", "test").await.is_err());
+    assert!(paths.database(None).exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn share_waiting_on_an_answer_rereads_without_a_notification() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}", listener.local_addr()?);
+    let paths = Paths::at(dir.path(), dir.path(), &url, "person")?;
+    let session = Session::start(
+        Client::new(&url, "test".into())?,
+        Store::open(paths, Some("r"))?,
+    )?;
+    let (mut stream, _) = request(&listener, "/v1/shared/r/stream", true).await?;
+    stream
+        .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n: open\n\n")
+        .await?;
+    let trace: Value = serde_json::from_str(include_str!(
+        "../../../../packages/domain/fixtures/sync.json"
+    ))?;
+    let mut data = trace["snapshots"][0].clone();
+    data["rootId"] = json!("r");
+    data["role"] = json!("edit");
+    data["owner"] = json!({"displayName":"Owner","avatarHue":null});
+    let (mut read, _) = request(&listener, "/v1/shared/r", true).await?;
+    reply(&mut read, 200, "application/json", &data.to_string()).await?;
+    timeout(Duration::from_secs(3), session.await_seq(5)).await??;
+    let edit = serde_json::from_value(trace["writes"][0]["mutation"].clone())?;
+    session.local(move |s| s.enqueue(&[edit])).await?;
+    let (mut write, body) = request(&listener, "/v1/mutations", true).await?;
+    let message: Value = serde_json::from_slice(&body)?;
+    reply(&mut write,200,"application/json",&json!({"mutationId":message["mutationId"],"outcome":{"status":"confirmed","seq":6,"result":{}}}).to_string()).await?;
+    let (mut reread, _) = request(&listener, "/v1/shared/r", true).await?;
+    data["seq"] = json!(6);
+    data["albums"][0]["title"] = message["args"]["title"].clone();
+    reply(&mut reread, 200, "application/json", &data.to_string()).await?;
+    timeout(Duration::from_secs(3), session.await_seq(6)).await??;
+    let prior = session.snapshot();
+    assert_eq!(prior.saves()?[0].stage, Stage::Confirmed);
+    assert_eq!(prior.all("album")?[0]["title"], "Another title");
+    session.stop().await;
+    assert!(prior.all("album").is_err());
     Ok(())
 }

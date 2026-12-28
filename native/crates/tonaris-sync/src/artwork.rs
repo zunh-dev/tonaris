@@ -52,6 +52,7 @@ impl Artwork {
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')),
             "bad signature"
         );
+        ensure!(self.client.active(), "signed out");
         let path = format!("/img/{signature}/{}", URL_SAFE_NO_PAD.encode(url));
         let key = digest(&path);
         let cell = {
@@ -119,7 +120,13 @@ impl Artwork {
         if bytes.len() as u64 <= cap {
             let _guard = self.writes.lock().await;
             let stored = bytes.clone();
-            task::spawn_blocking(move || save(&file, &stored, cap)).await??;
+            let client = self.client.clone();
+            task::spawn_blocking(move || {
+                let _guard = crate::locked(&client.cache_lock)?;
+                ensure!(client.active(), "signed out");
+                save(&file, &stored, cap)
+            })
+            .await??;
         }
         Ok(bytes)
     }
@@ -134,6 +141,11 @@ fn save(file: &Path, bytes: &[u8], cap: u64) -> Result<()> {
     let mut used = 0;
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        let name = entry.file_name();
+        let name = name.as_encoded_bytes();
+        if name.len() != 64 || !name.iter().all(u8::is_ascii_hexdigit) {
+            continue;
+        }
         let meta = entry.metadata()?;
         if meta.is_file() {
             used += meta.len();

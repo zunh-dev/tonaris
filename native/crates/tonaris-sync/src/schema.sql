@@ -18,9 +18,13 @@ CREATE INDEX IF NOT EXISTS by_owner ON records(kind,owner);
 CREATE INDEX IF NOT EXISTS by_target ON records(kind,target);
 CREATE TABLE IF NOT EXISTS saves (
     clock INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
-    batch TEXT NOT NULL, lane TEXT NOT NULL, stamp INTEGER NOT NULL,
+    batch TEXT NOT NULL, report TEXT NOT NULL, place INTEGER NOT NULL,
+    lane TEXT NOT NULL, stamp INTEGER NOT NULL, sent INTEGER,
     envelope TEXT NOT NULL, dependencies TEXT NOT NULL,
     stage TEXT NOT NULL, answer TEXT, wait_for INTEGER, dismissed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS by_stage ON saves(stage,clock);
 CREATE INDEX IF NOT EXISTS by_batch ON saves(batch,clock);
+CREATE TABLE IF NOT EXISTS drafts (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, input TEXT NOT NULL
+);

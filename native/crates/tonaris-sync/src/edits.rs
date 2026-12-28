@@ -139,6 +139,46 @@ fn option(row: &mut Value, name: &str, args: &Value) {
     }
 }
 
+// Use the same overlay as the primary deletion so a rejected edit restores
+// list counts, Unsorted, detail and order together in the next snapshot.
+fn hide_related(db: &Connection, dirty: &mut Dirty, kind: &str, id: &str) -> Result<()> {
+    let mut stack = vec![(kind.to_owned(), id.to_owned())];
+    while let Some((kind, id)) = stack.pop() {
+        let refs: &[(&str, &str)] = match kind.as_str() {
+            "album" => &[
+                ("membership", "target"),
+                ("link", "owner"),
+                ("fieldValue", "owner"),
+                ("position", "target"),
+            ],
+            "container" => &[
+                ("container", "owner"),
+                ("membership", "owner"),
+                ("position", "owner"),
+                ("position", "target"),
+                ("view", "id"),
+            ],
+            "field" => &[("fieldValue", "target")],
+            _ => continue,
+        };
+        for &(child, column) in refs {
+            let ids: Vec<String> = db
+                .prepare_cached(&format!(
+                    "SELECT id FROM records WHERE kind=? AND {column}=? AND visible!='null'"
+                ))?
+                .query_map([child, &id], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for key in ids {
+                put(db, dirty, child, &key, &Value::Null, true)?;
+                if child == "container" {
+                    stack.push((child.into(), key));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn project(
     db: &Connection,
     dirty: &mut Dirty,
@@ -185,8 +225,11 @@ pub fn project(
         Ok(())
     };
     match name {
-        "album.delete" | "container.delete" | "field.delete" | "membership.remove"
-        | "fieldValue.remove" | "link.remove" => row = Value::Null,
+        "album.delete" | "container.delete" | "field.delete" => {
+            hide_related(db, dirty, &kind, &id)?;
+            row = Value::Null;
+        }
+        "membership.remove" | "fieldValue.remove" | "link.remove" => row = Value::Null,
         "album.create" => {
             if !row.is_null() {
                 return Ok(());
@@ -255,11 +298,61 @@ fn remaining(db: &Connection, args: &Value) -> Result<Vec<Value>> {
     Ok(ids)
 }
 
+fn retry_fields(message: &mut Value, current: &Value) -> Result<bool> {
+    let name = text(message, "name")?.to_owned();
+    let mut args = message["args"].clone();
+    let mut base = json!({});
+    let mut changed = false;
+    for key in message["base"].as_object().context("missing base")?.keys() {
+        let mut old = current[key].clone();
+        if key == "gatefold" && name == "defaults.set" && old.is_null() {
+            old = json!(false);
+        }
+        let equal = match key.as_str() {
+            "value" | "hiddenServices" if old.is_array() && args[key].is_array() => {
+                let old = old.as_array().context("old choices")?;
+                let new = args[key].as_array().context("new choices")?;
+                old.len() == new.len() && old.iter().all(|item| new.contains(item))
+            }
+            "serviceOrder" => {
+                let ordered = |v: &Value| -> Result<Value> {
+                    let selected: Vec<tonaris_core::wire::Service> =
+                        serde_json::from_value(v.clone())?;
+                    Ok(serde_json::to_value(
+                        tonaris_core::links::services_in_order(&selected),
+                    )?)
+                };
+                args[key] = ordered(&args[key])?;
+                ordered(&old)? == args[key]
+            }
+            _ => old == args[key],
+        };
+        if !equal {
+            changed = true;
+        }
+        // View mode and direction form a single setting and must travel together.
+        let paired = name == "view.set" && matches!(key.as_str(), "sortDir" | "sortMode");
+        if equal && !paired {
+            args.as_object_mut().context("missing args")?.remove(key);
+        } else {
+            base[key] = old;
+        }
+    }
+    message["base"] = base;
+    message["args"] = args;
+    Ok(changed)
+}
+
 pub fn refresh(db: &Connection, account: &str, mut message: Value) -> Result<Retry> {
     let name = text(&message, "name")?.to_owned();
     let args = &message["args"];
     if online(&name) {
         return Ok(Retry::Unchanged);
+    }
+    // A view may refer to a shared descendant absent from the owned collection.
+    // Only the server can decide whether that view still exists.
+    if name.starts_with("fieldValue.") && value(db, "field", text(args, "fieldId")?)?.is_null() {
+        return Ok(Retry::Gone);
     }
     if name == "trash.purge" {
         let left = remaining(db, args)?;
@@ -336,17 +429,8 @@ pub fn refresh(db: &Connection, account: &str, mut message: Value) -> Result<Ret
             _ if current.is_null() && !matches!(name.as_str(), "view.set" | "link.set") => {
                 return Ok(Retry::Gone);
             }
-            _ if message.get("base").is_some() => {
-                let mut base = json!({});
-                let mut changed = false;
-                for key in message["base"].as_object().context("missing base")?.keys() {
-                    base[key] = current[key].clone();
-                    changed |= current[key] != args[key];
-                }
-                if !changed {
-                    return Ok(Retry::Unchanged);
-                }
-                message["base"] = base;
+            _ if message.get("base").is_some() && !retry_fields(&mut message, &current)? => {
+                return Ok(Retry::Unchanged);
             }
             _ => (),
         }
