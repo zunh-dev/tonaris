@@ -17,7 +17,7 @@ Every account has its own `seq`. It counts the account's saved changes from 1, w
 ## Authentication
 
 - **Web:** the session cookie, sent with credentials from the web app's origin (TS-08, TS-102). Writes must be `application/json`.
-- **Native apps:** an OAuth access token in `Authorization: Bearer` (TS-30), once native apps exist. Today no bearer token is valid on `/v1`.
+- **Native apps:** send the OAuth access token for `${API_ORIGIN}/v1` in `Authorization: Bearer <token>` on every request, including streams (TS-30). The API ignores cookies on bearer requests. MCP tokens cannot open `/v1`. Refresh the token and reconnect with the saved cursor when the access token expires.
 - **No session** answers `401` with a problem whose `code` is `unauthenticated`. The client should treat it as signed out.
 
 ## Bootstrap

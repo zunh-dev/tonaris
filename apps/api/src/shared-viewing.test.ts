@@ -13,6 +13,7 @@ import {
   type MutationResult,
 } from "@tonaris/domain";
 
+import { desktopHarness } from "./auth/desktop-testing";
 import { createTestApp } from "./testing";
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
@@ -65,6 +66,19 @@ async function sharedDoom() {
 }
 
 const read = (id: string, as: string) => t.call(`/v1/shared/${id}`, { headers: { cookie: as } });
+
+test("revoking a desktop grant immediately ends its watches of other accounts", async () => {
+  const { doom } = await sharedDoom();
+  const desktop = desktopHarness(t);
+  const grant = await desktop.grant(anna);
+  const stream = await t.openStream(
+    { authorization: `Bearer ${grant.access_token}` },
+    `/v1/shared/${doom}/stream`,
+  );
+  expect((await desktop.revoke(grant.refresh_token)).status).toBe(200);
+  expect(await stream.endsWithin(1_000)).toBe(true);
+  expect((await read(doom, anna)).status).toBe(200);
+});
 
 test("a viewer reads what's shared with them, and nothing else", async () => {
   const { doom } = await sharedDoom();

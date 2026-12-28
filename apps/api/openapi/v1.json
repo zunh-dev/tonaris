@@ -53,6 +53,51 @@
         }
       }
     },
+    "/v1/clients/desktop": {
+      "get": {
+        "summary": "Get the minimum desktop version",
+        "tags": [
+          "system"
+        ],
+        "operationId": "getDesktopVersion",
+        "responses": {
+          "200": {
+            "description": "Response for status 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "minimumVersion": {
+                      "description": "Oldest supported desktop version, or null when no update is required.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "minimumVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem details (RFC 9457) with a TS-27 `code`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/support": {
       "get": {
         "summary": "Get the support address",

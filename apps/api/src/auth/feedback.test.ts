@@ -152,8 +152,9 @@ describe("signing in to the feedback board", () => {
 
   test("stops working once the configuration is removed", async () => {
     await syncFeedbackClient(t.db, undefined);
-    // The test app's only client.
-    const [client] = await t.db.select().from(oauthClients);
+    const client = (await t.db.select().from(oauthClients)).find(
+      (row) => row.clientId === feedbackClientId,
+    );
     expect(client).toMatchObject({ clientId: feedbackClientId, disabled: true });
     const { cookie } = await t.signIn("anna@example.com");
     const response = await t.call(boardAuthorizeUrl(), {

@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { sessions, users, verifications } from "@tonaris/db";
 
+import { mcpHarness, pkce } from "../mcp/testing";
 import { createTestApp, inSequence, insertUser, type SentEmail } from "../testing";
+import { desktopHarness, desktopTokens } from "./desktop-testing";
 import { createSignInLimiter } from "./sign-in-limits";
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
@@ -392,5 +394,145 @@ describe("only the sign-in endpoints are exposed", () => {
     const response = await t.call("/auth/get-session", { headers: { cookie } });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ user: { email: "anna@example.com" } });
+  });
+});
+
+describe("desktop OAuth (TS-30)", () => {
+  test.each(["http://127.0.0.1:49154/callback", "http://[::1]:65123/callback"])(
+    "public client with S256 and %s",
+    async (uri) => {
+      const { cookie } = await t.signIn("owner@example.com");
+      const { grant, me: profile } = desktopHarness(t);
+      const tokens = await grant(cookie, uri);
+      expect(tokens.expires_in).toBe(3600);
+      expect((await profile(tokens.access_token)).status).toBe(200);
+    },
+  );
+
+  test("the browser signs in first and an invalid callback, scope or PKCE is refused", async () => {
+    const { challenge } = await pkce();
+    const desktop = desktopHarness(t);
+    const start = await desktop.authorize("", challenge);
+    expect(start.status).toBe(302);
+    const page = new URL(start.headers.get("location") ?? "");
+    expect(page.origin + page.pathname).toBe(`${t.config.webOrigin}/sign-in`);
+    expect(page.searchParams.get("client_id")).toBe("tonaris-desktop");
+    const { cookie } = await t.signIn("owner@example.com");
+    const refused: Record<string, string>[] = [
+      { redirect_uri: "http://localhost:4321/callback" },
+      { redirect_uri: "https://client.example/callback" },
+      { redirect_uri: "http://127.0.0.1:4321/other" },
+      { redirect_uri: "http://127.0.0.1:70000/callback" },
+      { code_challenge_method: "plain" },
+      { code_challenge: "" },
+      { resource: `${t.config.apiOrigin}/mcp` },
+      { scope: "collection:read offline_access" },
+    ];
+    await Promise.all(
+      refused.map(async (overrides) => {
+        const response = await desktop.authorize(cookie, challenge, overrides);
+        expect(response.status).toBe(400);
+        expect(response.headers.has("location")).toBe(false);
+      }),
+    );
+    const wrong = await desktop.codeForm(cookie);
+    expect(
+      (await mcpHarness(() => t).tokenRequest({ ...wrong, code_verifier: (await pkce()).verifier }))
+        .status,
+    ).toBe(400);
+  });
+
+  test("a bearer token ignores cookies, uses current creator rights and stays separate from MCP", async () => {
+    const id = await insertUser(t.db, "creator@example.com", { role: "creator" });
+    const cookie = await signIn("creator@example.com");
+    const other = await t.signIn("other@example.com");
+    const desktop = desktopHarness(t);
+    const grant = await desktop.grant(cookie);
+    const result = await desktop.me(grant.access_token, other.cookie);
+    expect(result.status).toBe(200);
+    expect(result.headers.has("set-cookie")).toBe(false);
+    expect(await result.json()).toEqual({
+      id,
+      email: "creator@example.com",
+      displayName: null,
+      avatarHue: null,
+      about: null,
+      role: "creator",
+      termsAgreed: false,
+    });
+    expect((await desktop.me("invalid", cookie)).status).toBe(401);
+    expect((await desktop.me("", cookie)).status).toBe(401);
+    const headers = { authorization: `Bearer ${grant.access_token}` };
+    expect((await t.call("/v1/admin/members", { headers })).status).toBe(200);
+    expect(await (await t.call("/v1/connections", { headers })).json()).toEqual([]);
+    const mcp = mcpHarness(() => t);
+    expect(
+      (await mcp.mcpPost(grant.access_token, { jsonrpc: "2.0", id: 1, method: "tools/list" }))
+        .status,
+    ).toBe(401);
+    const { tokens } = await mcp.connect(
+      "other@example.com",
+      await mcp.registerClient(),
+      "read_only",
+    );
+    expect((await desktop.me(tokens.access_token, cookie)).status).toBe(401);
+  });
+
+  test("revoking a grant ends just its stream, records the grant and refuses reconnects", async () => {
+    const { id, cookie } = await t.signIn("owner@example.com");
+    const desktop = desktopHarness(t);
+    const first = await desktop.grant(cookie);
+    const second = await desktop.grant(cookie);
+    const stream = await t.openStream({ authorization: `Bearer ${first.access_token}` });
+    const staying = await t.openStream({ authorization: `Bearer ${second.access_token}` });
+    expect((await desktop.revoke(first.access_token)).status).toBe(200);
+    expect(await stream.endsWithin(1000)).toBe(true);
+    expect(await staying.endsWithin(40)).toBe(false);
+    await staying.close();
+    expect((await desktop.me(first.access_token)).status).toBe(401);
+    expect((await desktop.refresh(first.refresh_token)).status).toBe(400);
+    expect((await desktop.me(second.access_token)).status).toBe(200);
+    for (let i = 0; i < 100 && !t.ledger.appended.length; i++) {
+      // oxlint-disable-next-line no-await-in-loop
+      await Bun.sleep(20);
+    }
+    expect(t.ledger.appended).toMatchObject([
+      {
+        type: "connection.revoked",
+        userId: id,
+        clientId: "tonaris-desktop",
+        grantId: expect.any(String),
+      },
+    ]);
+  });
+
+  test("simultaneous refreshes revoke that grant alone", async () => {
+    const { cookie } = await t.signIn("owner@example.com");
+    const desktop = desktopHarness(t);
+    const first = await desktop.grant(cookie);
+    const second = await desktop.grant(cookie);
+    const responses = await Promise.all([
+      desktop.refresh(first.refresh_token),
+      desktop.refresh(first.refresh_token),
+    ]);
+    expect(responses.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 400]);
+    expect((await desktop.me(first.access_token)).status).toBe(401);
+    expect((await desktop.me(second.access_token)).status).toBe(200);
+  });
+
+  test("rotation and reuse", async () => {
+    const { cookie } = await t.signIn("owner@example.com");
+    const { grant, refresh, me: profile } = desktopHarness(t);
+    const first = await grant(cookie);
+    // Desktop access survives sign-out in the browser that authorized it.
+    expect((await t.call("/auth/sign-out", { json: {}, headers: { cookie } })).status).toBe(200);
+    const rotated = await refresh(first.refresh_token);
+    expect(rotated.status).toBe(200);
+    const next = desktopTokens.parse(await rotated.json());
+    expect(next.refresh_token).not.toBe(first.refresh_token);
+    expect((await profile(next.access_token)).status).toBe(200);
+    expect((await refresh(first.refresh_token)).status).toBe(400);
+    expect((await profile(next.access_token)).status).toBe(401);
+    expect((await refresh(next.refresh_token)).status).toBe(400);
   });
 });

@@ -10,6 +10,7 @@ export type ApiConfig = {
   port: number;
   /** The API's own origin, `https://api.tonaris.<tld>` (TS-08): Better Auth's base URL. */
   apiOrigin: string;
+  desktopMinVersion: string | null;
   /**
    * The web app's origin: the only credentialed CORS origin (TS-102), Better Auth's trusted origin, and where
    * the links in emails point.
@@ -110,6 +111,7 @@ export function apiConfig(env: Env = process.env): ApiConfig {
 
   return {
     port: Number(env.PORT ?? 3001),
+    desktopMinVersion: env.DESKTOP_MIN_VERSION?.trim() || null,
     apiOrigin,
     webOrigin,
     cookieDomain,

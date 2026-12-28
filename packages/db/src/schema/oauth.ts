@@ -67,7 +67,7 @@ export const oauthClients = table(
   (t) => [index().on(t.userId)],
 );
 
-/** Protected resources tokens are issued for (RFC 8707): `/mcp` only, seeded at start-up. */
+/** Protected resources tokens are issued for (RFC 8707): `/mcp` and `/v1`, seeded at start-up. */
 export const oauthResources = table("oauth_resource", {
   id: uuid().primaryKey(),
   identifier: text().notNull().unique(),

@@ -19,6 +19,8 @@ export const ledgerEventSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("connection.revoked"),
+    // Native sign-outs can end one installation without ending the person's other grants.
+    grantId: z.uuid().optional(),
     userId: z.uuid(),
     clientId: z
       .string()

@@ -1,5 +1,5 @@
 // Settings → Connections (FR-10.3, DS-86, TS-61): the signed-in account's MCP connections, and revoking one.
-// App-only (X-03): the routes take the session cookie, and MCP tokens never reach /v1 (TS-62).
+// App-only (X-03): the routes accept web and native sessions. MCP tokens never reach /v1 (TS-62).
 
 import { Elysia } from "elysia";
 import { z } from "zod";

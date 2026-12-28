@@ -89,6 +89,7 @@ export type EventStreamOptions = {
   keepaliveMs?: number;
   /** Ends the stream, such as on shutdown. */
   signal?: AbortSignal;
+  accessExpiresAt?: number | undefined;
 };
 
 export type InvalidateEvent = SSEPayload<SharedInvalidate, "shared-invalidate"> & {
@@ -126,10 +127,14 @@ export function invalidationStream(
 /** The events of `source` as an SSE response body, kept alive and ended as above. */
 export async function* eventStream<Event extends SSEPayload>(
   source: StreamSource<Event>,
-  { request, server, keepaliveMs = 20_000, signal }: EventStreamOptions,
+  { request, server, keepaliveMs = 20_000, signal, accessExpiresAt }: EventStreamOptions,
 ): AsyncGenerator<Event | Comment, void> {
   server?.timeout(request, 0);
-  const stop = AbortSignal.any(signal ? [request.signal, signal] : [request.signal]);
+  const signals = [request.signal];
+  if (signal) signals.push(signal);
+  if (accessExpiresAt !== undefined)
+    signals.push(AbortSignal.timeout(Math.max(0, accessExpiresAt - Date.now())));
+  const stop = AbortSignal.any(signals);
   const stopped = new Promise<"stop">((resolve) => {
     if (stop.aborted) resolve("stop");
     stop.addEventListener("abort", () => resolve("stop"), { once: true });

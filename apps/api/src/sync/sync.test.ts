@@ -25,6 +25,7 @@ import {
   type ViewPrefs,
 } from "@tonaris/domain";
 
+import { desktopHarness } from "../auth/desktop-testing";
 import { createRequestLimiter, relaxedRequestLimits } from "../request-limits";
 import { createTestApp } from "../testing";
 
@@ -45,6 +46,33 @@ afterEach(async () => {
   await t.drop();
 });
 
+type SignIn = (
+  address: string,
+) => Promise<{ id: string; headers: Record<string, string>; signOut: () => Promise<Response> }>;
+
+/** Run the same protocol scenarios with a browser session and a native authorization. */
+function conformance(title: string, scenarios: (signIn: SignIn) => void) {
+  describe.each(["web", "desktop"])(`%s: ${title}`, (client) => {
+    const signIn: SignIn = async (address): ReturnType<SignIn> => {
+      const { id, cookie } = await t.signIn(address);
+      if (client === "web")
+        return {
+          id,
+          headers: { cookie },
+          signOut: () => t.call("/auth/sign-out", { json: {}, headers: { cookie } }),
+        };
+      const desktop = desktopHarness(t);
+      const tokens = await desktop.grant(cookie);
+      return {
+        id,
+        headers: { authorization: `Bearer ${tokens.access_token}` },
+        signOut: () => desktop.revoke(tokens.refresh_token),
+      };
+    };
+    scenarios(signIn);
+  });
+}
+
 type StreamEvent = { id?: string; event?: string; data?: unknown };
 
 /**
@@ -52,12 +80,15 @@ type StreamEvent = { id?: string; event?: string; data?: unknown };
  * holds the changes and the reset; `live` holds the `seq` of each `live` event, and `liveAfter` how many events came
  * before the first.
  */
-async function connect(cookie: string, cursor?: { lastEventId?: number; after?: number }) {
+async function connect(
+  headers: Record<string, string>,
+  cursor?: { lastEventId?: number; after?: number },
+) {
   const controller = new AbortController();
   const query = cursor?.after === undefined ? "" : `?after=${cursor.after}`;
   const response = await fetch(`${base}/v1/sync/stream${query}`, {
     headers: {
-      cookie,
+      ...headers,
       ...(cursor?.lastEventId === undefined ? {} : { "last-event-id": String(cursor.lastEventId) }),
     },
     signal: controller.signal,
@@ -125,14 +156,14 @@ async function connect(cookie: string, cursor?: { lastEventId?: number; after?: 
   };
 }
 
-async function post(cookie: string, mutation: Mutation): Promise<MutationResult> {
-  const response = await t.call("/v1/mutations", { json: mutation, headers: { cookie } });
+async function post(headers: Record<string, string>, mutation: Mutation): Promise<MutationResult> {
+  const response = await t.call("/v1/mutations", { json: mutation, headers });
   expect(response.status).toBe(200);
   return mutationResultSchema.parse(await response.json());
 }
 
-async function bootstrap(cookie: string): Promise<Bootstrap> {
-  const response = await t.call("/v1/sync/bootstrap", { headers: { cookie } });
+async function bootstrap(headers: Record<string, string>): Promise<Bootstrap> {
+  const response = await t.call("/v1/sync/bootstrap", { headers });
   expect(response.status).toBe(200);
   return bootstrapSchema.parse(await response.json());
 }
@@ -163,22 +194,22 @@ const retitle = (id: string, title: string, from: string): Mutation => ({
   base: { title: from },
 });
 
-describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
+conformance("bootstrap, write and stream (TS-24, FR-09.1)", (signIn) => {
   test("bootstrap and stream carry album descriptions at the same cursor", async () => {
-    const { cookie } = await t.signIn("anna@example.com");
+    const { headers } = await signIn("anna@example.com");
     const record = album();
-    await post(cookie, create(record));
-    await post(cookie, {
+    await post(headers, create(record));
+    await post(headers, {
       mutationId: uuidv7(),
       name: "album.describe",
       args: { id: record.id, description: "Play loud" },
       base: { description: null },
     });
-    const stream = await connect(cookie, { after: 1 });
+    const stream = await connect(headers, { after: 1 });
     try {
       await stream.until(() => stream.live.length > 0);
       const desired = { ...record, description: "Play loud" };
-      const response = await t.call("/v1/sync/bootstrap", { headers: { cookie } });
+      const response = await t.call("/v1/sync/bootstrap", { headers });
       expect(response.status).toBe(200);
       const snapshot = bootstrapSchema.parse(await response.json());
       expect(snapshot.seq).toBe(2);
@@ -191,8 +222,8 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
   });
 
   test("a client bootstraps, writes, and receives its change from the bootstrap cursor", async () => {
-    const anna = await t.signIn("anna@example.com");
-    expect(await bootstrap(anna.cookie)).toEqual({
+    const anna = await signIn("anna@example.com");
+    expect(await bootstrap(anna.headers)).toEqual({
       seq: 0,
       albums: [],
       containers: [],
@@ -206,12 +237,12 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
       trashUnits: [],
       references: [],
     });
-    const stream = await connect(anna.cookie, { after: 0 });
+    const stream = await connect(anna.headers, { after: 0 });
     expect(stream.response.headers.get("content-type")).toBe("text/event-stream");
 
     const args = album();
     const mutation = create(args);
-    expect(await post(anna.cookie, mutation)).toEqual({
+    expect(await post(anna.headers, mutation)).toEqual({
       mutationId: mutation.mutationId,
       outcome: { status: "confirmed", seq: 1, result: null },
     });
@@ -225,7 +256,7 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
       mutationId: mutation.mutationId,
     };
     expect(stream.events).toEqual([{ id: "1", event: "change", data: change }]);
-    expect(await bootstrap(anna.cookie)).toMatchObject({
+    expect(await bootstrap(anna.headers)).toMatchObject({
       seq: 1,
       albums: [{ ...args, description: null }],
     });
@@ -233,15 +264,15 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
   });
 
   test("every session of the account receives the change, and no other account does", async () => {
-    const annaWeb = await t.signIn("anna@example.com");
-    const annaPhone = await t.signIn("anna@example.com");
-    const ben = await t.signIn("ben@example.com");
+    const annaWeb = await signIn("anna@example.com");
+    const annaPhone = await signIn("anna@example.com");
+    const ben = await signIn("ben@example.com");
     expect(annaPhone.id).toBe(annaWeb.id);
-    const [phone, bens] = await Promise.all([connect(annaPhone.cookie), connect(ben.cookie)]);
+    const [phone, bens] = await Promise.all([connect(annaPhone.headers), connect(ben.headers)]);
 
-    await post(annaWeb.cookie, create());
+    await post(annaWeb.headers, create());
     await phone.until(() => phone.events.length === 1);
-    await post(ben.cookie, create());
+    await post(ben.headers, create());
     await bens.until(() => bens.events.length === 1);
     expect(phone.seqs()).toEqual([1]);
     expect(bens.seqs()).toEqual([1]);
@@ -250,12 +281,14 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
   });
 
   test("a burst of concurrent writes from two sessions reaches each stream complete and in order", async () => {
-    const one = await t.signIn("anna@example.com");
-    const two = await t.signIn("anna@example.com");
-    const streams = await Promise.all([connect(one.cookie), connect(two.cookie)]);
+    const one = await signIn("anna@example.com");
+    const two = await signIn("anna@example.com");
+    const streams = await Promise.all([connect(one.headers), connect(two.headers)]);
 
     await Promise.all(
-      Array.from({ length: 30 }, (_, index) => post(index % 2 ? one.cookie : two.cookie, create())),
+      Array.from({ length: 30 }, (_, index) =>
+        post(index % 2 ? one.headers : two.headers, create()),
+      ),
     );
     for (const stream of streams) {
       // oxlint-disable-next-line no-await-in-loop
@@ -266,56 +299,58 @@ describe("bootstrap, write and stream (TS-24, FR-09.1)", () => {
   });
 });
 
-describe("retries and reconciliation (TS-22, FR-13.5)", () => {
+conformance("retries and reconciliation (TS-22, FR-13.5)", (signIn) => {
   test("a mutation sent again gets the stored outcome and is applied once", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const stream = await connect(anna.cookie);
+    const anna = await signIn("anna@example.com");
+    const stream = await connect(anna.headers);
     const mutation = create();
     const [first, second] = await Promise.all([
-      post(anna.cookie, mutation),
-      post(anna.cookie, mutation),
+      post(anna.headers, mutation),
+      post(anna.headers, mutation),
     ]);
-    const third = await post(anna.cookie, mutation);
+    const third = await post(anna.headers, mutation);
     expect(second).toEqual(first);
     expect(third).toEqual(first);
 
-    await post(anna.cookie, create());
+    await post(anna.headers, create());
     await stream.until(() => stream.events.length === 2);
     expect(stream.seqs()).toEqual([1, 2]);
-    expect((await bootstrap(anna.cookie)).albums).toHaveLength(2);
+    expect((await bootstrap(anna.headers)).albums).toHaveLength(2);
     await stream.close();
   });
 
   test("five copies sent at once apply once, and all report the same outcome", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const stream = await connect(anna.cookie);
+    const anna = await signIn("anna@example.com");
+    const stream = await connect(anna.headers);
     const mutation = create();
-    const results = await Promise.all(Array.from({ length: 5 }, () => post(anna.cookie, mutation)));
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => post(anna.headers, mutation)),
+    );
     for (const result of results) expect(result).toEqual(results[0]!);
 
-    await post(anna.cookie, create());
+    await post(anna.headers, create());
     await stream.until(() => stream.events.length === 2);
     expect(stream.seqs()).toEqual([1, 2]);
     await stream.close();
   });
 
   test("an unanswered mutation is looked up by its ID; others' and unknown IDs aren't found", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const ben = await t.signIn("ben@example.com");
+    const anna = await signIn("anna@example.com");
+    const ben = await signIn("ben@example.com");
     const mutation = create();
-    const result = await post(anna.cookie, mutation);
+    const result = await post(anna.headers, mutation);
 
     const found = await t.call(`/v1/mutations/${mutation.mutationId}`, {
-      headers: { cookie: anna.cookie },
+      headers: anna.headers,
     });
     expect(found.status).toBe(200);
     expect(await found.json()).toEqual(result);
-    for (const [cookie, id] of [
-      [ben.cookie, mutation.mutationId],
-      [anna.cookie, uuidv7()],
+    for (const [headers, id] of [
+      [ben.headers, mutation.mutationId],
+      [anna.headers, uuidv7()],
     ] as const) {
       // oxlint-disable-next-line no-await-in-loop
-      const missing = await t.call(`/v1/mutations/${id}`, { headers: { cookie } });
+      const missing = await t.call(`/v1/mutations/${id}`, { headers });
       expect(missing.status).toBe(404);
       // oxlint-disable-next-line no-await-in-loop
       expect(await missing.json()).toMatchObject({ code: "not_found" });
@@ -323,33 +358,33 @@ describe("retries and reconciliation (TS-22, FR-13.5)", () => {
   });
 
   test("a replay older than the idempotency records is expired, not run again", async () => {
-    const anna = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
     const old: Mutation = {
       ...create(),
       mutationId: uuidv7(Date.now() - syncRetentionMs - 60_000),
     };
-    const result = await post(anna.cookie, old);
+    const result = await post(anna.headers, old);
     expect(result.outcome).toMatchObject({
       status: "failed",
       code: "expired",
       problem: { status: 410 },
     });
-    expect((await bootstrap(anna.cookie)).albums).toEqual([]);
+    expect((await bootstrap(anna.headers)).albums).toEqual([]);
   });
 });
 
-describe("conflicts (TS-21, FR-09.4)", () => {
+conformance("conflicts (TS-21, FR-09.4)", (signIn) => {
   test("a stale edit keeps the newer value and reports current, attempted and base", async () => {
-    const web = await t.signIn("anna@example.com");
-    const phone = await t.signIn("anna@example.com");
+    const web = await signIn("anna@example.com");
+    const phone = await signIn("anna@example.com");
     const args = album();
-    await post(web.cookie, create(args));
-    const stream = await connect(web.cookie, { lastEventId: 1 });
+    await post(web.headers, create(args));
+    const stream = await connect(web.headers, { lastEventId: 1 });
 
-    expect((await post(web.cookie, retitle(args.id, "A", "Kind of Blue"))).outcome.status).toBe(
+    expect((await post(web.headers, retitle(args.id, "A", "Kind of Blue"))).outcome.status).toBe(
       "confirmed",
     );
-    const stale = await post(phone.cookie, retitle(args.id, "B", "Kind of Blue"));
+    const stale = await post(phone.headers, retitle(args.id, "B", "Kind of Blue"));
     expect(stale.outcome).toEqual({
       status: "conflict",
       conflicts: [{ field: "title", current: "A", attempted: "B", base: "Kind of Blue" }],
@@ -362,90 +397,90 @@ describe("conflicts (TS-21, FR-09.4)", () => {
       args: { id: args.id, originalYear: 1960 },
       base: { originalYear: 1959 },
     };
-    expect((await post(phone.cookie, year)).outcome.status).toBe("confirmed");
+    expect((await post(phone.headers, year)).outcome.status).toBe("confirmed");
 
     await stream.until(() => stream.events.length === 2);
     expect(stream.events.map((event) => event.data)).toMatchObject([
       { seq: 2, op: "update", data: { title: "A", originalYear: 1959 } },
       { seq: 3, op: "update", data: { title: "A", originalYear: 1960 } },
     ]);
-    expect((await bootstrap(web.cookie)).albums).toMatchObject([
+    expect((await bootstrap(web.headers)).albums).toMatchObject([
       { title: "A", originalYear: 1960 },
     ]);
     await stream.close();
   });
 
   test("two sessions saving the same field at once: exactly one is saved, the other is a conflict", async () => {
-    const web = await t.signIn("anna@example.com");
-    const phone = await t.signIn("anna@example.com");
+    const web = await signIn("anna@example.com");
+    const phone = await signIn("anna@example.com");
     const args = album();
-    await post(web.cookie, create(args));
+    await post(web.headers, create(args));
 
     const outcomes = await Promise.all([
-      post(web.cookie, retitle(args.id, "From the web", "Kind of Blue")),
-      post(phone.cookie, retitle(args.id, "From the phone", "Kind of Blue")),
+      post(web.headers, retitle(args.id, "From the web", "Kind of Blue")),
+      post(phone.headers, retitle(args.id, "From the phone", "Kind of Blue")),
     ]);
     const statuses = outcomes.map(({ outcome }) => outcome.status).toSorted();
     expect(statuses).toEqual(["confirmed", "conflict"]);
-    const saved = (await bootstrap(web.cookie)).albums[0]?.title;
+    const saved = (await bootstrap(web.headers)).albums[0]?.title;
     const loser = outcomes.find(({ outcome }) => outcome.status === "conflict")?.outcome;
     expect(loser?.status === "conflict" && loser.conflicts[0]?.current).toBe(saved);
   });
 
   test("a rejected mutation changes nothing and sends nothing on the stream (X-05)", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const stream = await connect(anna.cookie);
-    const result = await post(anna.cookie, create(album({ artistCredit: "" })));
+    const anna = await signIn("anna@example.com");
+    const stream = await connect(anna.headers);
+    const result = await post(anna.headers, create(album({ artistCredit: "" })));
     expect(result.outcome).toMatchObject({
       status: "failed",
       code: "required_missing",
       problem: { status: 422, errors: [{ path: "artistCredit", message: "Required" }] },
     });
-    await post(anna.cookie, create());
+    await post(anna.headers, create());
     await stream.until(() => stream.events.length === 1);
     expect(stream.seqs()).toEqual([1]);
     await stream.close();
   });
 });
 
-describe("reconnecting (TS-23)", () => {
+conformance("reconnecting (TS-23)", (signIn) => {
   test("a stream resumes after Last-Event-ID with no gap and no repeat", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const first = await connect(anna.cookie);
-    await post(anna.cookie, create());
-    await post(anna.cookie, create());
+    const anna = await signIn("anna@example.com");
+    const first = await connect(anna.headers);
+    await post(anna.headers, create());
+    await post(anna.headers, create());
     await first.until(() => first.events.length === 2);
     await first.close();
 
     for (let index = 0; index < 3; index += 1) {
       // oxlint-disable-next-line no-await-in-loop
-      await post(anna.cookie, create());
+      await post(anna.headers, create());
     }
-    const resumed = await connect(anna.cookie, { lastEventId: 2, after: 0 });
+    const resumed = await connect(anna.headers, { lastEventId: 2, after: 0 });
     await resumed.until(() => resumed.events.length === 3);
-    await post(anna.cookie, create());
+    await post(anna.headers, create());
     await resumed.until(() => resumed.events.length === 4);
     expect(resumed.seqs()).toEqual([3, 4, 5, 6]);
     await resumed.close();
   });
 
   test("a stream says once that it is live, after the changes it replays (TON-288)", async () => {
-    const anna = await t.signIn("anna@example.com");
-    await post(anna.cookie, create());
-    await post(anna.cookie, create());
-    const stream = await connect(anna.cookie, { after: 0 });
+    const anna = await signIn("anna@example.com");
+    await post(anna.headers, create());
+    await post(anna.headers, create());
+    const stream = await connect(anna.headers, { after: 0 });
     await stream.until(() => stream.live.length === 1);
     expect(stream.seqs()).toEqual([1, 2]);
     expect(stream.live).toEqual([2]);
     expect(stream.liveAfter).toBe(2);
 
-    await post(anna.cookie, create());
+    await post(anna.headers, create());
     await stream.until(() => stream.events.length === 3);
     expect(stream.live).toEqual([2]);
     await stream.close();
 
     // A cursor at the head is live at once.
-    const current = await connect(anna.cookie, { after: 3 });
+    const current = await connect(anna.headers, { after: 3 });
     await current.until(() => current.live.length === 1);
     expect(current.live).toEqual([3]);
     expect(current.events).toEqual([]);
@@ -453,9 +488,9 @@ describe("reconnecting (TS-23)", () => {
   });
 
   test("a cursor the log no longer reaches, or never had, gets reset and the stream ends", async () => {
-    const anna = await t.signIn("anna@example.com");
-    await post(anna.cookie, create());
-    await post(anna.cookie, create());
+    const anna = await signIn("anna@example.com");
+    await post(anna.headers, create());
+    await post(anna.headers, create());
     await t.db.update(changeLog).set({ createdAt: new Date(Date.now() - syncRetentionMs - 1_000) });
     await pruneSyncHistory(t.db);
 
@@ -464,41 +499,41 @@ describe("reconnecting (TS-23)", () => {
       [9, "cursor_unknown"],
     ] as const) {
       // oxlint-disable-next-line no-await-in-loop
-      const stream = await connect(anna.cookie, { lastEventId: cursor });
+      const stream = await connect(anna.headers, { lastEventId: cursor });
       // oxlint-disable-next-line no-await-in-loop
       await stream.finished;
       expect(stream.events).toEqual([{ event: "reset", data: { reason } }]);
     }
 
     // After bootstrapping again, the new cursor streams normally.
-    const { seq } = await bootstrap(anna.cookie);
-    const stream = await connect(anna.cookie, { lastEventId: seq });
-    await post(anna.cookie, create());
+    const { seq } = await bootstrap(anna.headers);
+    const stream = await connect(anna.headers, { lastEventId: seq });
+    await post(anna.headers, create());
     await stream.until(() => stream.events.length === 1);
     expect(stream.seqs()).toEqual([3]);
     await stream.close();
   });
 
   test("signing out ends that session's stream, and its reconnect is refused", async () => {
-    const web = await t.signIn("anna@example.com");
-    const phone = await t.signIn("anna@example.com");
-    const leaving = await connect(web.cookie);
-    const staying = await connect(phone.cookie);
+    const web = await signIn("anna@example.com");
+    const phone = await signIn("anna@example.com");
+    const leaving = await connect(web.headers);
+    const staying = await connect(phone.headers);
 
-    const signedOut = await t.call("/auth/sign-out", { json: {}, headers: { cookie: web.cookie } });
+    const signedOut = await web.signOut();
     expect(signedOut.status).toBe(200);
     await leaving.until(() => leaving.ended);
-    expect((await connect(web.cookie)).response.status).toBe(401);
+    expect((await connect(web.headers)).response.status).toBe(401);
 
-    await post(phone.cookie, create());
+    await post(phone.headers, create());
     await staying.until(() => staying.seqs().length === 1);
     expect(staying.ended).toBe(false);
     await staying.close();
   });
 
   test("shutting down ends every stream, so clients reconnect to the next instance", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const streams = await Promise.all([connect(anna.cookie), connect(anna.cookie)]);
+    const anna = await signIn("anna@example.com");
+    const streams = await Promise.all([connect(anna.headers), connect(anna.headers)]);
     await Bun.sleep(20);
     expect(t.hub.size).toBe(2);
     t.hub.close();
@@ -534,25 +569,25 @@ const move = (id: string, parentId: string | null, from: string | null): Mutatio
   base: { parentId: from },
 });
 
-describe("folders and lists (FR-01.1–FR-01.5)", () => {
+conformance("folders and lists (FR-01.1–FR-01.5)", (signIn) => {
   test("creates, renames and moves reach every session's stream and the next bootstrap", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const other = await t.signIn("anna@example.com");
-    const stream = await connect(other.cookie, { after: 0 });
+    const anna = await signIn("anna@example.com");
+    const other = await signIn("anna@example.com");
+    const stream = await connect(other.headers, { after: 0 });
 
     const jazz = node("folder", "Jazz");
     const favorites = node("list", "Favorites");
     for (const each of [jazz, favorites]) {
       // oxlint-disable-next-line no-await-in-loop
-      expect((await post(anna.cookie, createContainer(each))).outcome.status).toBe("confirmed");
+      expect((await post(anna.headers, createContainer(each))).outcome.status).toBe("confirmed");
     }
-    const renamed = await post(anna.cookie, {
+    const renamed = await post(anna.headers, {
       mutationId: uuidv7(),
       name: "container.rename",
       args: { id: favorites.id, name: "Desert island" },
       base: { name: "Favorites" },
     });
-    const moved = await post(anna.cookie, {
+    const moved = await post(anna.headers, {
       mutationId: uuidv7(),
       name: "container.move",
       args: { id: favorites.id, parentId: jazz.id },
@@ -573,7 +608,7 @@ describe("folders and lists (FR-01.1–FR-01.5)", () => {
     ]);
     await stream.close();
 
-    const snapshot = await bootstrap(anna.cookie);
+    const snapshot = await bootstrap(anna.headers);
     expect(snapshot.seq).toBe(4);
     expect(snapshot.containers).toEqual(
       expect.arrayContaining([jazz, { ...favorites, name: "Desert island", parentId: jazz.id }]),
@@ -581,15 +616,15 @@ describe("folders and lists (FR-01.1–FR-01.5)", () => {
   });
 
   test("each rejection has its code, changes nothing and sends nothing", async () => {
-    const anna = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
     const jazz = node("folder", "Jazz");
     const bebop = node("folder", "Bebop", jazz.id);
     const later = node("list", "Later");
     for (const each of [jazz, bebop, later]) {
       // oxlint-disable-next-line no-await-in-loop
-      await post(anna.cookie, createContainer(each));
+      await post(anna.headers, createContainer(each));
     }
-    const stream = await connect(anna.cookie, { after: 3 });
+    const stream = await connect(anna.headers, { after: 3 });
 
     const outcomes = await Promise.all(
       [
@@ -597,7 +632,7 @@ describe("folders and lists (FR-01.1–FR-01.5)", () => {
         move(jazz.id, bebop.id, null),
         move(jazz.id, later.id, null),
         move(bebop.id, jazz.id, uuidv7()),
-      ].map((mutation) => post(anna.cookie, mutation)),
+      ].map((mutation) => post(anna.headers, mutation)),
     );
     expect(
       outcomes.map(({ outcome }) => (outcome.status === "failed" ? outcome.code : outcome.status)),
@@ -608,7 +643,7 @@ describe("folders and lists (FR-01.1–FR-01.5)", () => {
     for (const id of deep) {
       // oxlint-disable-next-line no-await-in-loop
       await post(
-        anna.cookie,
+        anna.headers,
         createContainer({
           id,
           kind: "folder",
@@ -621,10 +656,10 @@ describe("folders and lists (FR-01.1–FR-01.5)", () => {
       );
       parentId = id;
     }
-    const tooDeep = await post(anna.cookie, move(bebop.id, deep.at(-1)!, jazz.id));
+    const tooDeep = await post(anna.headers, move(bebop.id, deep.at(-1)!, jazz.id));
     expect(tooDeep.outcome).toMatchObject({ status: "failed", code: "limit_exceeded" });
 
-    const snapshot = await bootstrap(anna.cookie);
+    const snapshot = await bootstrap(anna.headers);
     expect(snapshot.containers).toEqual(expect.arrayContaining([jazz, bebop, later]));
     expect(snapshot.seq).toBe(3 + deep.length);
     await stream.until(() => stream.seqs().length === deep.length);
@@ -633,11 +668,11 @@ describe("folders and lists (FR-01.1–FR-01.5)", () => {
   });
 
   test("another account's folder can't be renamed or moved", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const ben = await t.signIn("ben@example.com");
+    const anna = await signIn("anna@example.com");
+    const ben = await signIn("ben@example.com");
     const jazz = node("folder", "Jazz");
-    await post(anna.cookie, createContainer(jazz));
-    const result = await post(ben.cookie, {
+    await post(anna.headers, createContainer(jazz));
+    const result = await post(ben.headers, {
       mutationId: uuidv7(),
       name: "container.rename",
       args: { id: jazz.id, name: "Mine" },
@@ -645,7 +680,7 @@ describe("folders and lists (FR-01.1–FR-01.5)", () => {
     });
     // Unshared, it is answered as missing, so Ben learns nothing of it (FR-07.20).
     expect(result.outcome).toMatchObject({ status: "failed", code: "not_found" });
-    expect((await bootstrap(anna.cookie)).containers).toEqual([jazz]);
+    expect((await bootstrap(anna.headers)).containers).toEqual([jazz]);
   });
 });
 
@@ -655,31 +690,31 @@ const entry = (
   albumId: string,
 ): Mutation => ({ mutationId: uuidv7(), name, args: { listId, albumId } });
 
-describe("list entries (FR-01.6–FR-01.8)", () => {
+conformance("list entries (FR-01.6–FR-01.8)", (signIn) => {
   test("an add, a re-add and a remove reach every session's stream and the next bootstrap", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const other = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
+    const other = await signIn("anna@example.com");
     const kindOfBlue = album();
     const favorites = node("list", "Favorites");
-    await post(anna.cookie, create(kindOfBlue));
-    await post(anna.cookie, createContainer(favorites));
-    const stream = await connect(other.cookie, { after: 2 });
+    await post(anna.headers, create(kindOfBlue));
+    await post(anna.headers, createContainer(favorites));
+    const stream = await connect(other.headers, { after: 2 });
 
-    const added = await post(anna.cookie, entry("membership.add", favorites.id, kindOfBlue.id));
-    const again = await post(anna.cookie, entry("membership.add", favorites.id, kindOfBlue.id));
+    const added = await post(anna.headers, entry("membership.add", favorites.id, kindOfBlue.id));
+    const again = await post(anna.headers, entry("membership.add", favorites.id, kindOfBlue.id));
     expect(added.outcome).toEqual({
       status: "confirmed",
       seq: 3,
       result: { alreadyInList: false },
     });
     expect(again.outcome).toEqual({ status: "confirmed", seq: 3, result: { alreadyInList: true } });
-    const listed = await bootstrap(anna.cookie);
+    const listed = await bootstrap(anna.headers);
     expect(listed.memberships).toEqual([
       { listId: favorites.id, albumId: kindOfBlue.id, addedAt: expect.any(String) },
     ]);
 
     const removed = await post(
-      anna.cookie,
+      anna.headers,
       entry("membership.remove", favorites.id, kindOfBlue.id),
     );
     // The entry's delete, then the album entering Unsorted at the top (DS-51).
@@ -702,15 +737,15 @@ describe("list entries (FR-01.6–FR-01.8)", () => {
     ]);
     await stream.close();
 
-    const snapshot = await bootstrap(anna.cookie);
+    const snapshot = await bootstrap(anna.headers);
     expect(snapshot.seq).toBe(5);
     expect(snapshot.memberships).toEqual([]);
     expect(snapshot.albums).toEqual([{ ...kindOfBlue, description: null }]);
   });
 
   test("each rejection has its code, changes nothing and sends nothing", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const ben = await t.signIn("ben@example.com");
+    const anna = await signIn("anna@example.com");
+    const ben = await signIn("ben@example.com");
     const kindOfBlue = album();
     const bensAlbum = album({ title: "Debut" });
     const jazz = node("folder", "Jazz");
@@ -721,34 +756,34 @@ describe("list entries (FR-01.6–FR-01.8)", () => {
       createContainer(favorites),
     ]) {
       // oxlint-disable-next-line no-await-in-loop
-      await post(anna.cookie, mutation);
+      await post(anna.headers, mutation);
     }
-    await post(ben.cookie, create(bensAlbum));
-    const stream = await connect(anna.cookie, { after: 3 });
+    await post(ben.headers, create(bensAlbum));
+    const stream = await connect(anna.headers, { after: 3 });
 
     const outcomes = await Promise.all([
-      post(anna.cookie, entry("membership.add", jazz.id, kindOfBlue.id)),
-      post(anna.cookie, entry("membership.add", favorites.id, bensAlbum.id)),
-      post(ben.cookie, entry("membership.add", favorites.id, bensAlbum.id)),
+      post(anna.headers, entry("membership.add", jazz.id, kindOfBlue.id)),
+      post(anna.headers, entry("membership.add", favorites.id, bensAlbum.id)),
+      post(ben.headers, entry("membership.add", favorites.id, bensAlbum.id)),
     ]);
     expect(
       outcomes.map(({ outcome }) => (outcome.status === "failed" ? outcome.code : outcome.status)),
     ).toEqual(["invalid_destination", "not_found", "not_found"]);
 
     // A later change arrives first on the stream: the rejections sent nothing.
-    await post(anna.cookie, entry("membership.add", favorites.id, kindOfBlue.id));
+    await post(anna.headers, entry("membership.add", favorites.id, kindOfBlue.id));
     await stream.until(() => stream.seqs().length === 1);
     expect(stream.seqs()).toEqual([4]);
     await stream.close();
-    expect((await bootstrap(anna.cookie)).memberships).toEqual([
+    expect((await bootstrap(anna.headers)).memberships).toEqual([
       expect.objectContaining({ listId: favorites.id, albumId: kindOfBlue.id }),
     ]);
-    expect((await bootstrap(ben.cookie)).memberships).toEqual([]);
+    expect((await bootstrap(ben.headers)).memberships).toEqual([]);
   });
 });
 
-async function postBatch(cookie: string, batch: Batch): Promise<BatchResult> {
-  const response = await t.call("/v1/batches", { json: batch, headers: { cookie } });
+async function postBatch(headers: Record<string, string>, batch: Batch): Promise<BatchResult> {
+  const response = await t.call("/v1/batches", { json: batch, headers });
   expect(response.status).toBe(200);
   return batchResultSchema.parse(await response.json());
 }
@@ -763,24 +798,24 @@ const after = (item: Mutation, prerequisite: Mutation): BatchItem => ({
 const statusesOf = ({ items }: BatchResult) =>
   items.map(({ outcome }) => (outcome.status === "failed" ? outcome.code : outcome.status));
 
-describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
+conformance("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", (signIn) => {
   test("a choice and a default reach the person's other session and the next bootstrap, and nobody else's", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const other = await t.signIn("anna@example.com");
-    const ben = await t.signIn("ben@example.com");
+    const anna = await signIn("anna@example.com");
+    const other = await signIn("anna@example.com");
+    const ben = await signIn("ben@example.com");
     const doom = node("list", "Doom");
-    await post(anna.cookie, createContainer(doom));
-    const stream = await connect(other.cookie, { after: 1 });
-    const bens = await connect(ben.cookie, { after: 0 });
+    await post(anna.headers, createContainer(doom));
+    const stream = await connect(other.headers, { after: 1 });
+    const bens = await connect(ben.headers, { after: 0 });
 
-    const sorted = await post(anna.cookie, {
+    const sorted = await post(anna.headers, {
       mutationId: uuidv7(),
       name: "view.set",
       args: { viewKey: doom.id, sortMode: "name", sortDir: "desc" },
       base: { sortMode: null, sortDir: null },
     });
     expect(sorted.outcome).toEqual({ status: "confirmed", seq: 2, result: null });
-    const defaulted = await post(anna.cookie, {
+    const defaulted = await post(anna.headers, {
       mutationId: uuidv7(),
       name: "defaults.set",
       args: { layout: "grid" },
@@ -812,16 +847,16 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
     await bens.close();
     expect(bens.seqs()).toEqual([]);
 
-    const snapshot = await bootstrap(anna.cookie);
+    const snapshot = await bootstrap(anna.headers);
     expect(snapshot.views).toEqual([prefs]);
     expect(snapshot.defaults.layout).toBe("grid");
-    expect((await bootstrap(ben.cookie)).defaults.layout).toBe("rows");
+    expect((await bootstrap(ben.headers)).defaults.layout).toBe("rows");
   });
 
   test("sync carries presentation extensions on bootstrap and stream at the same cursor", async () => {
-    const anna = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
     const id = uuidv7();
-    await post(anna.cookie, {
+    await post(anna.headers, {
       mutationId: uuidv7(),
       name: "view.set",
       args: {
@@ -840,13 +875,13 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
         headerPosition: null,
       },
     });
-    await post(anna.cookie, {
+    await post(anna.headers, {
       mutationId: uuidv7(),
       name: "defaults.set",
       args: { gatefold: true },
       base: { gatefold: false },
     });
-    const snapshot = await bootstrap(anna.cookie);
+    const snapshot = await bootstrap(anna.headers);
     expect(snapshot.seq).toBe(2);
     expect(snapshot.views).toEqual([
       {
@@ -862,7 +897,7 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
       },
     ]);
     expect(snapshot.defaults.gatefold).toBe(true);
-    const stream = await connect(anna.cookie);
+    const stream = await connect(anna.headers);
     await stream.until(() => stream.seqs().length === 2);
     expect(stream.seqs()).toEqual([1, 2]);
     expect(stream.events.map((event) => event.data)).toEqual([
@@ -873,32 +908,32 @@ describe("view choices and defaults (FR-11.7, FR-11.8, FR-09.2)", () => {
   });
 
   test("another person's list can't take a choice", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const ben = await t.signIn("ben@example.com");
+    const anna = await signIn("anna@example.com");
+    const ben = await signIn("ben@example.com");
     const doom = node("list", "Doom");
-    await post(anna.cookie, createContainer(doom));
-    const refused = await post(ben.cookie, {
+    await post(anna.headers, createContainer(doom));
+    const refused = await post(ben.headers, {
       mutationId: uuidv7(),
       name: "view.set",
       args: { viewKey: doom.id, layout: "grid" },
       base: { layout: null },
     });
     expect(refused.outcome).toMatchObject({ status: "failed", code: "not_found" });
-    expect((await bootstrap(ben.cookie)).views).toEqual([]);
+    expect((await bootstrap(ben.headers)).views).toEqual([]);
   });
 });
 
-describe("manual order (TS-16, FR-05.2, FR-09.4)", () => {
+conformance("manual order (TS-16, FR-05.2, FR-09.4)", (signIn) => {
   test("a move reaches the person's other session; the same item moved from a stale place is a conflict", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const other = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
+    const other = await signIn("anna@example.com");
     const later = node("list", "Later");
     const doom = node("list", "Doom");
-    await post(anna.cookie, createContainer(later));
-    await post(anna.cookie, createContainer(doom));
-    const stream = await connect(other.cookie, { after: 2 });
+    await post(anna.headers, createContainer(later));
+    await post(anna.headers, createContainer(doom));
+    const stream = await connect(other.headers, { after: 2 });
 
-    const moved = await post(anna.cookie, {
+    const moved = await post(anna.headers, {
       mutationId: uuidv7(),
       name: "order.set",
       args: { viewKey: "root", keys: { [doom.id]: "Zz" } },
@@ -917,7 +952,7 @@ describe("manual order (TS-16, FR-05.2, FR-09.4)", () => {
     );
     await stream.close();
 
-    const stale = await post(other.cookie, {
+    const stale = await post(other.headers, {
       mutationId: uuidv7(),
       name: "order.set",
       args: { viewKey: "root", keys: { [doom.id]: "a1" } },
@@ -927,30 +962,30 @@ describe("manual order (TS-16, FR-05.2, FR-09.4)", () => {
       status: "conflict",
       conflicts: [{ field: doom.id, current: "Zz", attempted: "a1", base: null }],
     });
-    const different = await post(other.cookie, {
+    const different = await post(other.headers, {
       mutationId: uuidv7(),
       name: "order.set",
       args: { viewKey: "root", keys: { [later.id]: "a1" } },
       base: { [later.id]: null },
     });
     expect(different.outcome.status).toBe("confirmed");
-    expect((await bootstrap(anna.cookie)).positions).toHaveLength(2);
+    expect((await bootstrap(anna.headers)).positions).toHaveLength(2);
   });
 });
 
-describe("batches (TS-25, FR-13.4)", () => {
+conformance("batches (TS-25, FR-13.4)", (signIn) => {
   test("a partial batch keeps its successes, and its changes reach another session", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const other = await t.signIn("anna@example.com");
-    await post(anna.cookie, createContainer(node("list", "Taken")));
-    const stream = await connect(other.cookie, { after: 1 });
+    const anna = await signIn("anna@example.com");
+    const other = await signIn("anna@example.com");
+    await post(anna.headers, createContainer(node("list", "Taken")));
+    const stream = await connect(other.headers, { after: 1 });
 
     const sent = batchOf(
       createContainer(node("list", "First")),
       createContainer(node("list", "TAKEN")),
       createContainer(node("list", "Third")),
     );
-    const result = await postBatch(anna.cookie, sent);
+    const result = await postBatch(anna.headers, sent);
     expect(result.batchId).toBe(sent.batchId);
     expect(result.items.map(({ mutationId }) => mutationId)).toEqual(
       sent.items.map(({ mutationId }) => mutationId),
@@ -971,7 +1006,7 @@ describe("batches (TS-25, FR-13.4)", () => {
       }),
     ]);
     await stream.close();
-    expect((await bootstrap(anna.cookie)).containers.map(({ name }) => name).toSorted()).toEqual([
+    expect((await bootstrap(anna.headers)).containers.map(({ name }) => name).toSorted()).toEqual([
       "First",
       "Taken",
       "Third",
@@ -979,26 +1014,26 @@ describe("batches (TS-25, FR-13.4)", () => {
   });
 
   test("an invalid item fails on its own, and the others run", async () => {
-    const anna = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
     const unknown = { mutationId: uuidv7(), name: "album.delete", args: {} };
     const result = await postBatch(
-      anna.cookie,
+      anna.headers,
       batchOf(create(), unknown, create(album({ title: "Blue Train" }))),
     );
     expect(statusesOf(result)).toEqual(["confirmed", "validation_failed", "confirmed"]);
     expect(result.items[1]?.outcome).toMatchObject({ problem: { status: 422 } });
-    expect((await bootstrap(anna.cookie)).albums).toHaveLength(2);
+    expect((await bootstrap(anna.headers)).albums).toHaveLength(2);
   });
 
   test("an addition waits for its list: skipped when the create fails, run when it succeeds", async () => {
-    const anna = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
     const kindOfBlue = album();
-    await post(anna.cookie, create(kindOfBlue));
+    await post(anna.headers, create(kindOfBlue));
 
     const blank = node("list", " ");
     const failing = createContainer(blank);
     const skipped = await postBatch(
-      anna.cookie,
+      anna.headers,
       batchOf(failing, after(entry("membership.add", blank.id, kindOfBlue.id), failing)),
     );
     expect(skipped.items[1]?.outcome).toEqual({
@@ -1010,43 +1045,43 @@ describe("batches (TS-25, FR-13.4)", () => {
     const favorites = node("list", "Favorites");
     const creating = createContainer(favorites);
     const added = await postBatch(
-      anna.cookie,
+      anna.headers,
       batchOf(creating, after(entry("membership.add", favorites.id, kindOfBlue.id), creating)),
     );
     expect(statusesOf(added)).toEqual(["confirmed", "confirmed"]);
-    expect((await bootstrap(anna.cookie)).memberships).toEqual([
+    expect((await bootstrap(anna.headers)).memberships).toEqual([
       expect.objectContaining({ listId: favorites.id, albumId: kindOfBlue.id }),
     ]);
   });
 
   test("an item follows the same rules as on its own", async () => {
-    const anna = await t.signIn("anna@example.com");
-    const ben = await t.signIn("ben@example.com");
+    const anna = await signIn("anna@example.com");
+    const ben = await signIn("ben@example.com");
     const bensList = node("list", "Ben's");
-    await post(ben.cookie, createContainer(bensList));
+    await post(ben.headers, createContainer(bensList));
     const kindOfBlue = album();
-    await post(anna.cookie, create(kindOfBlue));
+    await post(anna.headers, create(kindOfBlue));
 
     const result = await postBatch(
-      anna.cookie,
+      anna.headers,
       batchOf(entry("membership.add", bensList.id, kindOfBlue.id)),
     );
     expect(statusesOf(result)).toEqual(["not_found"]);
   });
 
   test("a batch sent again replays every outcome and applies nothing twice", async () => {
-    const anna = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
     const sent = batchOf(create(), createContainer(node("list", "Favorites")));
-    const first = await postBatch(anna.cookie, sent);
-    const again = await postBatch(anna.cookie, sent);
+    const first = await postBatch(anna.headers, sent);
+    const again = await postBatch(anna.headers, sent);
     expect(again).toEqual(first);
-    const snapshot = await bootstrap(anna.cookie);
+    const snapshot = await bootstrap(anna.headers);
     expect(snapshot.seq).toBe(2);
     expect([snapshot.albums.length, snapshot.containers.length]).toEqual([1, 1]);
   });
 
   test("an empty or oversized batch, or one that repeats an ID, is refused and runs nothing", async () => {
-    const anna = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
     const item = create();
     const refused = [
       batchOf(),
@@ -1055,16 +1090,16 @@ describe("batches (TS-25, FR-13.4)", () => {
     ];
     for (const json of refused) {
       // oxlint-disable-next-line no-await-in-loop
-      const response = await t.call("/v1/batches", { json, headers: { cookie: anna.cookie } });
+      const response = await t.call("/v1/batches", { json, headers: anna.headers });
       expect(response.status).toBe(422);
       // oxlint-disable-next-line no-await-in-loop
       expect(await response.json()).toMatchObject({ code: "validation_failed" });
     }
-    expect((await bootstrap(anna.cookie)).seq).toBe(0);
+    expect((await bootstrap(anna.headers)).seq).toBe(0);
   });
 });
 
-describe("refusals", () => {
+conformance("refusals", (signIn) => {
   test("signed-out clients get 401 problems from every sync endpoint", async () => {
     const responses = await Promise.all([
       fetch(`${base}/v1/sync/stream`),
@@ -1081,18 +1116,18 @@ describe("refusals", () => {
   });
 
   test("a malformed envelope or cursor is a validation problem", async () => {
-    const anna = await t.signIn("anna@example.com");
+    const anna = await signIn("anna@example.com");
     const v4 = { ...create(), mutationId: crypto.randomUUID() };
     const unknown = { mutationId: uuidv7(), name: "album.delete", args: {} };
     for (const json of [v4, unknown, { ...create(), args: { title: 5 } }]) {
       // oxlint-disable-next-line no-await-in-loop
-      const response = await t.call("/v1/mutations", { json, headers: { cookie: anna.cookie } });
+      const response = await t.call("/v1/mutations", { json, headers: anna.headers });
       expect(response.status).toBe(422);
       // oxlint-disable-next-line no-await-in-loop
       expect(await response.json()).toMatchObject({ code: "validation_failed" });
     }
     const stream = await fetch(`${base}/v1/sync/stream`, {
-      headers: { cookie: anna.cookie, "last-event-id": "-1" },
+      headers: { ...anna.headers, "last-event-id": "-1" },
     });
     expect(stream.status).toBe(422);
   });

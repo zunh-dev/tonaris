@@ -1,5 +1,5 @@
 // The HTTP side of sign-in (TS-70, TS-30): Better Auth's endpoints at /auth/*, outside /v1 (TS-04), the OAuth
-// discovery documents at /.well-known/* (TS-61), and the `signedIn` guard that turns a session cookie into the
+// discovery documents at /.well-known/* (TS-61), and the `signedIn` guard that turns a cookie or desktop token into the
 // request's principal.
 
 import { Elysia, NotFound } from "elysia";
@@ -9,6 +9,7 @@ import { emailKey, termsVersion, type Account, type Principal } from "@tonaris/d
 import { ProblemError } from "../problem";
 import { hasBearerToken } from "../security";
 import type { Auth } from "./auth";
+import type { DesktopAuth } from "./desktop";
 import type { SignInLimiter } from "./sign-in-limits";
 
 /**
@@ -113,6 +114,7 @@ export function rateLimited(
 
 export type AuthRoutesOptions = {
   auth: Auth;
+  desktop: DesktopAuth;
   limiter: SignInLimiter;
   clientIpHeader: string | undefined;
 };
@@ -121,7 +123,7 @@ export type AuthRoutesOptions = {
  * Serves the exposed endpoints, after the sign-in and registration limits, and the discovery documents; any
  * other /auth or /.well-known path is `not_found`.
  */
-export function authRoutes({ auth, limiter, clientIpHeader }: AuthRoutesOptions) {
+export function authRoutes({ auth, desktop, limiter, clientIpHeader }: AuthRoutesOptions) {
   return new Elysia()
     .all(
       "/auth/*",
@@ -145,7 +147,7 @@ export function authRoutes({ auth, limiter, clientIpHeader }: AuthRoutesOptions)
               : undefined;
         if (wait !== undefined) throw rateLimited(wait);
 
-        return auth.handler(request);
+        return (await desktop.handle(request, endpoint)) ?? auth.handler(request);
       },
     )
     .get("/.well-known/*", { detail: { hide: true } }, ({ request, path }) => {
@@ -161,15 +163,19 @@ export function authRoutes({ auth, limiter, clientIpHeader }: AuthRoutesOptions)
  * `signedIn: true` on a route requires a session and resolves `principal` (TS-30), `account` and `sessionId`,
  * which change streams end with (TS-23). A renewed session cookie is passed on, so the cookie rolls with the
  * session (TS-70). Without a session, the route answers 401 `unauthenticated`. A bearer request is judged by its
- * token alone and never by cookies (TS-102). MCP tokens are for /mcp only (TS-62) and native-app tokens don't
- * exist yet (TS-30), so no token is valid here.
+ * token alone and never by cookies (TS-102). Only a live native grant for /v1 opens the API.
  */
-export function sessionGuard(auth: Auth) {
+export function sessionGuard(auth: Auth, desktop: DesktopAuth) {
   return new Elysia({ name: "session-guard" }).macro({
     signedIn: {
-      async derive({ request, set }) {
+      async derive({ request, set }): Promise<{
+        principal: Extract<Principal, { kind: "user" }>;
+        account: Account;
+        sessionId: string;
+        accessExpiresAt: number | undefined;
+      }> {
         if (hasBearerToken(request)) {
-          throw new ProblemError(401, "unauthenticated", "This token isn't valid for this API.");
+          return desktop.authenticate(request);
         }
         const { headers, response: session } = await auth.api.getSession({
           headers: request.headers,
@@ -196,7 +202,7 @@ export function sessionGuard(auth: Auth) {
           role: account.role,
           client: "web",
         };
-        return { principal, account, sessionId: session.session.id };
+        return { principal, account, sessionId: session.session.id, accessExpiresAt: undefined };
       },
     },
   });

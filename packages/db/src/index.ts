@@ -81,6 +81,15 @@ export {
   saveFirstPartyClient,
   type FirstPartyClient,
 } from "./first-party-clients";
+export {
+  activeNativeGrants,
+  desktopClientId,
+  desktopScope,
+  nativeAccount,
+  nativeRefresh,
+  registerDesktopClient,
+  revokeNativeGrants,
+} from "./native-grants";
 export { ledgerStore, type LedgerStore } from "./ledger";
 export { listPasskeys, removePasskey, renamePasskey, type PasskeyRow } from "./passkeys";
 export type { ReplayReport } from "./ledger-replay";

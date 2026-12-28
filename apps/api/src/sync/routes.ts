@@ -247,12 +247,13 @@ export function syncRoutes(
           ),
         },
       },
-      async function* ({ request, server, headers, query, account, sessionId }) {
+      async function* ({ request, server, headers, query, account, sessionId, accessExpiresAt }) {
         const after = Number(headers["last-event-id"] ?? query.after ?? 0);
         yield* eventStream(presented(hub.subscribe(account.id, after, sessionId), artwork), {
           request,
           server,
           signal: hub.signal,
+          accessExpiresAt,
         });
       },
     );

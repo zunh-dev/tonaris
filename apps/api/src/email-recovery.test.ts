@@ -14,6 +14,7 @@ import {
   memberSchema,
 } from "@tonaris/domain";
 
+import { desktopHarness } from "./auth/desktop-testing";
 import { createTestApp, insertUser, type SentEmail } from "./testing";
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
@@ -110,6 +111,9 @@ describe("recovering (FR-11.5)", () => {
     expect((await t.call("/v1/me", { headers: { cookie: anna.cookie } })).status).toBe(200);
     expect((await members()).members[1]?.recovery).toMatchObject({ newEmail: newAddress });
     const stream = await t.openStream(anna.cookie);
+    const desktop = desktopHarness(t);
+    const grant = await desktop.grant(anna.cookie);
+    const native = await t.openStream({ authorization: `Bearer ${grant.access_token}` });
 
     const confirmed = await confirm(token, code);
     expect(confirmed.status).toBe(200);
@@ -118,6 +122,9 @@ describe("recovering (FR-11.5)", () => {
     expect((await t.call("/v1/me", { headers: { cookie: anna.cookie } })).status).toBe(401);
     // Her stream ends at once, not at the next session check (TS-23).
     expect(await stream.endsWithin(1_000)).toBe(true);
+    expect(await native.endsWithin(1_000)).toBe(true);
+    expect((await desktop.me(grant.access_token)).status).toBe(401);
+    expect((await desktop.refresh(grant.refresh_token)).status).toBe(400);
     const again = await t.signIn(newAddress);
     expect(again.id).toBe(anna.id);
     const me = accountSchema.parse(

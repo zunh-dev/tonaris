@@ -3,7 +3,7 @@
 // graceful stop doesn't wait on them and clients reconnect to the new instance (TS-23). Jobs in progress finish
 // before the database closes.
 
-import { closeDatabase, createDatabase, ledgerStore } from "@tonaris/db";
+import { closeDatabase, createDatabase, ledgerStore, registerDesktopClient } from "@tonaris/db";
 
 import { maxRequestBodySize } from "./app";
 import { syncFeedbackClient } from "./auth/feedback";
@@ -21,7 +21,7 @@ startErrorReports(config.sentryDsn, config.environment);
 const db = createDatabase();
 const hub = databaseHub(db, { logError: reportError });
 const providers = createProviders(config, db);
-const { worker, app } = createRuntime({
+const { worker, app, auth } = createRuntime({
   db,
   config,
   hub,
@@ -32,6 +32,8 @@ const { worker, app } = createRuntime({
   logError: reportError,
 });
 // The feedback board's sign-in client, as FEEDBACK_CALLBACK_URL and FEEDBACK_CLIENT_SECRET say (TON-144).
+await auth.$context;
+await registerDesktopClient(db, config.apiOrigin);
 await syncFeedbackClient(db, config.feedback);
 app.listen({ port: config.port, maxRequestBodySize });
 const schedules = startSchedules(

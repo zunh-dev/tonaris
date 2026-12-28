@@ -15,7 +15,13 @@
 
 import type { SSEPayload } from "elysia";
 
-import { activeSessionIds, headSeq, readChanges, type Database } from "@tonaris/db";
+import {
+  activeNativeGrants,
+  activeSessionIds,
+  headSeq,
+  readChanges,
+  type Database,
+} from "@tonaris/db";
 import type { Change, StreamLive, StreamReset } from "@tonaris/domain";
 
 import type { LogError } from "../observability";
@@ -45,7 +51,16 @@ export type SessionCheck = { active(ids: readonly string[]): Promise<Set<string>
 
 /** The sessions in the database. */
 function databaseSessions(db: Database): SessionCheck {
-  return { active: (ids) => activeSessionIds(db, ids) };
+  return {
+    async active(ids) {
+      const now = new Date();
+      const [web, native] = await Promise.all([
+        activeSessionIds(db, ids, now),
+        activeNativeGrants(db, ids, now),
+      ]);
+      return new Set([...web, ...native]);
+    },
+  };
 }
 
 export type SyncHubOptions = {
@@ -315,6 +330,11 @@ export function createSyncHub(options: SyncHubOptions) {
       streams.set(accountId, account.add(subscription));
       scheduleChecks();
       return subscription;
+    },
+
+    /** End the streams of just one desktop grant, including watches on other accounts. */
+    endSession(id: string): void {
+      endWhere(({ sessionId }) => sessionId === id);
     },
 
     /**

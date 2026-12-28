@@ -1,6 +1,6 @@
 // Settings → Account's passkeys (FR-11.1, DS-93, TON-143): listing, renaming and removing them. Adding one and
 // signing in with one are Better Auth's ceremonies under /auth, which is where browsers' WebAuthn calls go. App-only
-// (X-03): the routes take the session cookie, and MCP tokens never reach /v1 (TS-62). A removal stops the passkey
+// (X-03): the routes accept web and native sessions. MCP tokens never reach /v1 (TS-62). A removal stops the passkey
 // signing in at once and is recorded in the ledger (TS-113).
 
 import { Elysia } from "elysia";

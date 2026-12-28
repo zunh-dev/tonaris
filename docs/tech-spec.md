@@ -761,9 +761,9 @@ Error `code`s:
   - the outcome vocabulary (TS-27);
   - idempotency and reconciliation of unconfirmed outcomes (TS-22);
   - the `seq` cursor and the `reset` and `shared-invalidate` events (TS-23).
-- **No web-only assumptions in the protocol:** no BroadcastChannel, IndexedDB, or cookie requirement. The same endpoints accept a session cookie (web) or a bearer token (native, MCP) (TS-30). Leader-tab election and IndexedDB persistence are web-client details.
+- **No web-only assumptions in the protocol:** no BroadcastChannel, IndexedDB, or cookie requirement. The same endpoints accept a session cookie (web) or a bearer token for `/v1` (native, TS-30). Leader-tab election and IndexedDB persistence are web-client details.
 - **Per-client cursor.** Each client keeps its own `seq` cursor and outbox. The server keeps no per-client state beyond idempotency records, so any number of devices can sync.
-- **Conformance suite.** Tests in `apps/api` (`src/sync/sync.test.ts`, since TON-20) drive the endpoints as a generic client: bootstrap, write, stream, reconnect with cursor, replay, conflict, and reset. The web engine, Swift and Kotlin also replay one portable trace at `packages/domain/fixtures/sync.json` (#656). See [the replay instructions](api/sync-protocol.md#replay-a-sync-session). A native client is checked against the same scenarios.
+- **Conformance suite.** Tests in `apps/api` (`src/sync/sync.test.ts`, since TON-20) drive the endpoints with both browser cookies and desktop bearer tokens (#722). They cover bootstrap, write, stream, reconnect with cursor, replay, conflict, and reset. The web engine, Swift and Kotlin also replay one portable trace at `packages/domain/fixtures/sync.json` (#656). See [the replay instructions](api/sync-protocol.md#replay-a-sync-session). A native client is checked against the same scenarios.
 
 **TS-29 Client SDKs (Decided).**
 
@@ -794,9 +794,11 @@ Eden types and the OpenAPI document both derive from the same Zod schemas, so th
 
 **Native clients** use the same Better Auth OAuth 2.1 authorization server as MCP (TS-61).
 
-- Only the pre-registered first-party desktop, iOS and Android public clients get full account scope without a consent screen. They have no secret. `tonaris-desktop` (#722) also requests `offline_access` and requires PKCE S256. The person signs in on the web host with an email code or passkey.
+- Only the pre-registered first-party desktop, iOS and Android public clients get full account scope without a consent screen. They have no secret. As built in #722, `tonaris-desktop` requests `account:full offline_access` with `resource=${API_ORIGIN}/v1` and requires PKCE S256. The person signs in on the web host with an email code or passkey.
 - Desktop accepts only `http://127.0.0.1:<port>/callback` and `http://[::1]:<port>/callback` on an ephemeral port. The mobile clients (#528) will use claimed HTTPS redirects and rotating refresh tokens.
 - Desktop access tokens last one hour and have audience `${API_ORIGIN}/v1`. The API ignores cookies on bearer requests and keeps MCP and native audiences separate. Refresh tokens last 30 days and rotate on use. Reuse revokes the grant.
+- Each authorization has its own ID. Better Auth carries it on rotated refresh rows and signs it into the access token as `grant_id`. The API verifies the signature against the local keys, issuer, audience, expiry, client and scope. It loads the current role and profile from the account with that active grant.
+- A desktop stream ends when its access token expires. Revocation, reuse, recovery and account deletion end affected owner and shared streams immediately and record the revocation (TS-113). Revoking one desktop leaves other sign-ins active.
 - Web sessions keep using the cookie.
 
 Every query and command takes a principal (`packages/domain/src/principals.ts`: a signed-in `user` from the web or a native app, an `mcp` grant with its mode, or a link `guest`). Authorization lives in `packages/domain/src/policies.ts`, never in route handlers; it answers `permission_denied` or `app_only` (X-03).
@@ -1385,7 +1387,7 @@ The MB secondary type `Compilation` sets `release_type = compilation`, and the s
   - **Its client** is `feedback-board`, written at start-up from `FEEDBACK_CALLBACK_URL` and `FEEDBACK_CLIENT_SECRET` (`syncFeedbackClient()`; `saveFirstPartyClient()` in `packages/db`). It is confidential (`client_secret_basic`), uses the authorization code only, skips consent, and doesn't require PKCE, since Fider sends no verifier. Its one redirect is Fider's callback. Without the settings, it is disabled.
   - **It may ask only for `openid email`.** These identity scopes are in `scopes`, but registered and discovered clients get MCP's (`clientRegistrationDefaultScopes`), and discovery advertises only MCP's, so no AI client can ask for them.
   - **Userinfo** (`GET /auth/oauth2/userinfo`, now served) answers only the board's tokens (`customUserInfoClaims`), with `sub`, `email` and `name`: the display name, or "Tonaris member", never the start of the email. Better Auth's `profile` scope isn't used, because it derives given and family names from a name a person may not have.
-  - **Its tokens** are opaque and bound to no resource, so `/mcp` refuses them, and `/v1` refuses every bearer token. Skipping consent records no grant, so the board isn't a connection in Settings.
+  - **Its tokens** are opaque and bound to no resource, so both `/mcp` and `/v1` refuse them. Skipping consent records no grant, so the board isn't a connection in Settings.
   - **The account menu's link** is Fider's sign-in route for the provider, `{board}/oauth/{key}?redirect={board}/`. Fider takes `redirect` only as a full URL on the board's own origin, and answers 403 to a bare path (fixed in TON-145).
 
 **TS-62 Enforcement (Decided; FR-10.3, X-03).** The grant's `mode` is checked in the domain layer for every command. An MCP request's mode is what both its token and its grant allow, so consenting again in a narrower mode also narrows tokens issued before:
@@ -1878,7 +1880,7 @@ Findings and their fixes. None high or critical remains open:
   - If it carries cookies, its `Origin` must be the web origin, otherwise it gets `403` `permission_denied`. A missing `Origin` is refused as well.
   - GET requests never mutate.
   - *Exempt:* `/auth/oauth2/token` and `/auth/oauth2/revoke`, which MCP clients post forms to (RFC 6749, RFC 7009). They authenticate the client and its code or token and never read the session, so the rule has nothing to protect there. Holding them to JSON would break every client's token refresh.
-- **Bearer principals ignore cookies.** A request carrying `Authorization: Bearer` (native app or MCP) is authenticated by the token alone, and any cookie is ignored: the `signedIn` guard never reads the session for it, and the origin rule doesn't apply to it on `/v1`. MCP tokens are for `/mcp` only (TS-62) and native-app tokens don't exist yet, so no bearer token is valid on `/v1` (`401`). `/mcp` never reads cookies.
+- **Bearer principals ignore cookies.** A request carrying `Authorization: Bearer` (native app or MCP) is authenticated by the token alone, and any cookie is ignored: the `signedIn` guard never reads the session for it, and the origin rule doesn't apply to it on `/v1`. MCP tokens are for `/mcp` only (TS-62). Only a live native grant for `/v1` opens signed-in routes there (TS-30). A wrong audience returns `401`. `/mcp` never reads cookies.
 
 **TS-103 SSRF guard and image proxy (Decided; the guard built in TON-40; Q-05, FR-03.4).** One `safeFetch` (`packages/providers/src/safe-fetch.ts`) is used for every outbound HTTP call to a provider or to a URL that comes from users or providers: short links, MusicBrainz, CAA, iTunes Lookup, Spotify, the Qobuz and Tidal store pages, the YouTube Data API, Resend's email API, and the image proxy.
 
@@ -2040,7 +2042,7 @@ The creator chooses the host, region, and budget, and chose Render in Frankfurt,
 - **The problem.** A restored database predates later deletions and revocations.
 - **The ledger.** Every deletion-class event is appended at the time it happens to an external **revocation ledger**: an append-only, ID-only JSON-lines log in separate off-site storage, with write-once retention where the storage supports it. Ledger appends are retried by the job queue. Event types:
   - account deletion
-  - MCP grant revocation
+  - MCP or native grant revocation. A desktop sign-out includes its grant ID so replay leaves the person's other desktop grants active (#722).
   - share-link revocation
   - grant revocation, withdrawal, or decline
   - Trash purge

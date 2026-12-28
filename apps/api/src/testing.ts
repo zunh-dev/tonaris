@@ -1,7 +1,7 @@
 // Test helpers: the app on a fresh, migrated test schema (TS-121), with email captured in memory instead of sent.
 // Import from tests only.
 
-import { type Database, findUserByEmail, users } from "@tonaris/db";
+import { type Database, findUserByEmail, registerDesktopClient, users } from "@tonaris/db";
 import { createTestDatabase } from "@tonaris/db/testing";
 import {
   emailKey,
@@ -188,8 +188,12 @@ export function localApp(db: Database, options: LocalAppOptions = {}) {
    * Opens the account's change stream as `cookie`, read until the server ends it, for tests of what ends one
    * (TS-23). `endsWithin(ms)` answers whether it ended by then; `close()` leaves it.
    */
-  const openStream = async (cookie: string) => {
-    const response = await call("/v1/sync/stream", { headers: { cookie } });
+  const openStream = async (
+    credential: string | { authorization: string },
+    path = "/v1/sync/stream",
+  ) => {
+    const headers = typeof credential === "string" ? { cookie: credential } : credential;
+    const response = await call(path, { headers });
     const reader = response.body?.getReader();
     if (!response.ok || !reader) throw new Error(`The stream answered ${response.status}`);
     // The opening comment comes once the stream is in the hub.
@@ -242,6 +246,7 @@ export async function createTestApp(options: LocalAppOptions = {}) {
   // Better Auth's OAuth provider writes its resource row as it starts; let it finish before a test can drop the
   // schema under it.
   await local.auth.$context;
+  await registerDesktopClient(local.db, local.config.apiOrigin);
   await syncFeedbackClient(local.db, local.config.feedback);
   const drop = async () => {
     await local.stop();
