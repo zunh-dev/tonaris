@@ -130,14 +130,14 @@ export function sharedRoutes(
           responses: streamResponses(invalidationEvents, [401, 404, 422]),
         },
       },
-      async function* ({ params, account, sessionId, request, server }) {
+      async function* ({ params, account, sessionId, accessExpiresAt, request, server }) {
         const ownerId = await sharedOwner(db, { kind: "person", userId: account.id }, params.id);
         if (ownerId === undefined) throw unavailable();
         // The page follows its owner's writes, until the viewer's session ends (TS-23).
         yield* invalidationStream(
           hub,
           { ownerId, rootId: params.id, viewer: { accountId: account.id, sessionId } },
-          { request, server },
+          { request, server, accessExpiresAt },
         );
       },
     )

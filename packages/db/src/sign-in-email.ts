@@ -9,6 +9,7 @@ import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import { codeRefusal, type CodeRefusal } from "@tonaris/domain";
 
 import type { Executor, Transaction } from "./client";
+import { revokeNativeGrants } from "./native-grants";
 import { sqlState } from "./postgres-errors";
 import { emailChanges, emailRecoveries, sessions, users } from "./schema";
 
@@ -70,6 +71,7 @@ export async function swapSignInEmail(
     .update(users)
     .set({ email: newEmailKey, emailVerified: true })
     .where(eq(users.id, userId));
+  await revokeNativeGrants(tx, userId, keepSessionId ? { keep: keepSessionId } : {});
   const own = eq(sessions.userId, userId);
   await tx
     .delete(sessions)

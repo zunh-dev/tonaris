@@ -13,13 +13,22 @@ import type { Auth } from "./auth";
 
 const opened = new AsyncLocalStorage<Transaction>();
 
+// The OAuth provider writes directly through the root adapter, bypassing Better Auth's
+// transaction context. Route those calls to the transaction holding the grant lock.
+const exchanging = new AsyncLocalStorage<Transaction>();
+export function exchangeInTransaction(tx: Transaction, auth: Auth, request: Request) {
+  return exchanging.run(tx, () => auth.handler(request));
+}
+
 /** `db` for Better Auth's adapter: the same connections, with each transaction it opens recorded. */
 export function recordingTransactions(db: Database): Database {
   const transaction: Database["transaction"] = (run, config) =>
     db.transaction((tx) => opened.run(tx, () => run(tx)), config);
   return new Proxy(db, {
     get: (target, key, receiver) =>
-      key === "transaction" ? transaction : Reflect.get(target, key, receiver),
+      key === "transaction"
+        ? transaction
+        : Reflect.get(exchanging.getStore() ?? target, key, receiver),
   });
 }
 

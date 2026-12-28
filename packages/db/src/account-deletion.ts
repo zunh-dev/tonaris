@@ -15,6 +15,7 @@ import {
 import type { Database, Executor, Transaction } from "./client";
 import { enqueueJob } from "./jobs";
 import { recordInLedger } from "./ledger";
+import { revokeNativeGrants } from "./native-grants";
 import {
   accountDeletions,
   accountSettings,
@@ -109,6 +110,7 @@ export async function beginAccountDeletion(
     const refusal = accountDeletionRefusal(account);
     if (refusal) return refusal;
 
+    await revokeNativeGrants(tx, userId);
     await endAccountAccess(tx, userId, now);
     // Off-site too, so a restored backup deletes it again (TS-113).
     await recordInLedger(tx, { type: "account.deleted", userId }, now);

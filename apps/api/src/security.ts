@@ -27,7 +27,7 @@ const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** Whether the request authenticates with a bearer token, which makes it ignore cookies (TS-102). */
 export function hasBearerToken(request: Request): boolean {
-  return /^bearer\s/i.test(request.headers.get("authorization") ?? "");
+  return /^bearer(?:\s|$)/i.test(request.headers.get("authorization") ?? "");
 }
 
 function isJson(contentType: string | null): boolean {

@@ -5,8 +5,7 @@
 // - a capture, which asks metadata sources before the write lock, answers `409 in_progress` while it runs;
 // - GET /v1/sync/bootstrap is the account's data at a `seq`;
 // - GET /v1/sync/stream streams the changes after a cursor, as server-sent events.
-// Each takes the session cookie. A bearer token is refused: MCP's are for /mcp only (TS-62), and native apps' don't
-// exist yet (TS-30).
+// Each accepts a session cookie or a desktop token for /v1 (TS-30). MCP tokens only open /mcp (TS-62).
 
 import { Elysia } from "elysia";
 import { z } from "zod";
@@ -247,12 +246,13 @@ export function syncRoutes(
           ),
         },
       },
-      async function* ({ request, server, headers, query, account, sessionId }) {
+      async function* ({ request, server, headers, query, account, sessionId, accessExpiresAt }) {
         const after = Number(headers["last-event-id"] ?? query.after ?? 0);
         yield* eventStream(presented(hub.subscribe(account.id, after, sessionId), artwork), {
           request,
           server,
           signal: hub.signal,
+          accessExpiresAt,
         });
       },
     );

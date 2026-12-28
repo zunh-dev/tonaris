@@ -1,4 +1,4 @@
-// Better Auth's OAuth 2.1 authorization server for MCP (TS-61): signing keys, registered clients, the protected
+// Better Auth's OAuth 2.1 server for desktop and MCP (TS-30, TS-61): signing keys, registered clients, the protected
 // resource, consents (an MCP connection is one consent, TS-30) and tokens. Better Auth reads and writes them
 // through its Drizzle adapter (`@better-auth/mcp` over `@better-auth/oauth-provider`, plus `jwt()`).
 // Client ids are text: a CIMD client's id is the URL of its metadata document, and a DCR client's is random.
@@ -67,7 +67,7 @@ export const oauthClients = table(
   (t) => [index().on(t.userId)],
 );
 
-/** Protected resources tokens are issued for (RFC 8707): `/mcp` only, seeded at start-up. */
+/** Protected resources tokens are issued for (RFC 8707): `/mcp` and `/v1`, seeded at start-up. */
 export const oauthResources = table("oauth_resource", {
   id: uuid().primaryKey(),
   identifier: text().notNull().unique(),

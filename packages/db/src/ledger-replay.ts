@@ -50,9 +50,7 @@ async function apply(db: Database, event: LedgerEvent): Promise<void> {
       return;
     }
     case "connection.revoked":
-      await db.transaction((tx) =>
-        endConnections(tx, { userId: event.userId, clientId: event.clientId }),
-      );
+      await db.transaction((tx) => endConnections(tx, event));
       return;
     case "shareLink.revoked":
       await db

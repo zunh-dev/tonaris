@@ -47,6 +47,19 @@ describe("/healthz", () => {
   });
 });
 
+test("the public desktop update check reports a configured minimum or null", async () => {
+  expect((await api.v1.clients.desktop.get()).data).toEqual({ minimumVersion: null });
+  const configured = createApp({
+    config: apiConfig({ DESKTOP_MIN_VERSION: "1.3.2" }),
+    auth,
+    db,
+    email,
+  });
+  expect(await (await configured.handle("/v1/clients/desktop")).json()).toEqual({
+    minimumVersion: "1.3.2",
+  });
+});
+
 describe("unknown routes", () => {
   test("answer a not_found problem", async () => {
     const response = await app.handle("/v1/nothing-here");
@@ -74,6 +87,7 @@ describe("OpenAPI", () => {
     // Only the versioned contract: no /healthz, /auth/* or openapi.json itself.
     expect(Object.keys(document.paths)).toEqual([
       "/v1/health",
+      "/v1/clients/desktop",
       "/v1/support",
       "/v1/me",
       "/v1/me/favorites",

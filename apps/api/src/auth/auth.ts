@@ -19,6 +19,7 @@ import {
   authAccounts,
   type Database,
   jwks,
+  desktopScope,
   oauthAccessTokens,
   oauthClientAssertions,
   oauthClientResources,
@@ -283,17 +284,29 @@ export function createAuth({
           },
         },
       }),
-      // Signs MCP access tokens; JWKS at /auth/jwks. Sessions stay cookies, never JWTs.
+      // Signs desktop and MCP access tokens; JWKS at /auth/jwks. Sessions stay cookies, never JWTs.
       jwt({ disableSettingJwtHeader: true }),
-      // The OAuth 2.1 authorization server for MCP (TS-61): access tokens are JWTs bound to `/mcp`, refresh
+      // OAuth 2.1 for MCP and desktop (TS-61, TS-30). JWTs are bound to `/mcp` or `/v1`. Refresh
       // tokens rotate. Sign-in and consent are pages of the web app; DCR stays on as the fallback to CIMD.
       mcp({
         resource: mcpResource(config.apiOrigin),
+        resources: [
+          { identifier: `${config.apiOrigin}/v1`, allowedScopes: [desktopScope, "offline_access"] },
+        ],
+        // The reference follows the authorization across refreshes even after the browser signs out.
+        postLogin: {
+          page: `${config.webOrigin}/sign-in`,
+          shouldRedirect: () => false,
+          consentReferenceId: ({ scopes }) =>
+            scopes.some((scope) => scope === desktopScope) ? Bun.randomUUIDv7() : undefined,
+        },
+        customAccessTokenClaims: ({ referenceId, scopes }) =>
+          scopes.some((scope) => scope === desktopScope) ? { grant_id: referenceId } : {},
         loginPage: `${config.webOrigin}/sign-in`,
         consentPage: `${config.webOrigin}/oauth/consent`,
         // The identity scopes are the feedback board's alone (TON-144): AI clients, registered or discovered, are
         // given MCP's, and discovery keeps advertising only those.
-        scopes: [...mcpRequestedScopes, ...feedbackScopes],
+        scopes: [...mcpRequestedScopes, ...feedbackScopes, desktopScope],
         clientRegistrationDefaultScopes: [...mcpRequestedScopes],
         advertisedMetadata: { scopes_supported: [...mcpRequestedScopes] },
         customUserInfoClaims: feedbackUserInfoClaims,

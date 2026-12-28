@@ -12,6 +12,7 @@ import type { EmailPort } from "@tonaris/domain";
 import { accountDeletionProgressRoutes } from "./auth/account-deletion";
 import { admissionRoutes } from "./auth/admission";
 import type { Auth } from "./auth/auth";
+import { desktopAuth } from "./auth/desktop";
 import { authRoutes, sessionGuard, type SessionGuard } from "./auth/plugin";
 import { recoveryRoutes } from "./auth/recovery";
 import { createSignInLimiter, type SignInLimiter } from "./auth/sign-in-limits";
@@ -74,7 +75,12 @@ function v1(
   deps: {
     config: Pick<
       ApiConfig,
-      "authSecret" | "webOrigin" | "supportEmail" | "clientIpHeader" | "commit"
+      | "authSecret"
+      | "webOrigin"
+      | "supportEmail"
+      | "clientIpHeader"
+      | "commit"
+      | "desktopMinVersion"
     >;
     db: Database;
     hub: SyncHub;
@@ -102,6 +108,22 @@ function v1(
         detail: { summary: "Check that the API is up", tags: ["system"], operationId: "getHealth" },
       },
       () => ({ status: "ok" as const, ...(commit ? { commit } : {}) }),
+    )
+    .get(
+      "/clients/desktop",
+      {
+        response: z.object({
+          minimumVersion: z.string().nullable().meta({
+            description: "Oldest supported desktop version, or null when no update is required.",
+          }),
+        }),
+        detail: {
+          summary: "Get the minimum desktop version",
+          tags: ["system"],
+          operationId: "getDesktopVersion",
+        },
+      },
+      () => ({ minimumVersion: config.desktopMinVersion }),
     )
     .use(supportRoutes({ supportEmail: config.supportEmail }))
     .use(meRoutes(session, { db, artwork }))
@@ -165,6 +187,7 @@ export function createApp({
   requestLimiter = createRequestLimiter(),
   ...problemOptions
 }: AppOptions) {
+  const desktop = desktopAuth(auth, db, hub, config.apiOrigin, wakeJobs);
   const artwork = artworkSigner(config.authSecret);
   const logError: LogError =
     problemOptions.logError ?? ((error, context) => console.error(`Failed: ${context}`, error));
@@ -193,7 +216,7 @@ export function createApp({
       .use(admissionRoutes({ auth, db, config, email, limiter, logError }))
       .use(recoveryRoutes({ db, limiter, clientIpHeader: config.clientIpHeader, hub }))
       .use(accountDeletionProgressRoutes({ db, wakeJobs }))
-      .use(authRoutes({ auth, limiter, clientIpHeader: config.clientIpHeader }))
+      .use(authRoutes({ auth, desktop, limiter, clientIpHeader: config.clientIpHeader }))
       .use(
         mcpRoutes({
           auth,
@@ -207,7 +230,7 @@ export function createApp({
       // Artwork, outside the versioned contract: images the server signed (TS-103).
       .use(artworkRoutes(artwork, imageFetch ? { fetch: imageFetch } : {}))
       .use(
-        v1(sessionGuard(auth), {
+        v1(sessionGuard(auth, desktop), {
           config,
           db,
           hub,

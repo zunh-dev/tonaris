@@ -23,14 +23,22 @@ import {
  */
 export async function endConnections(
   tx: Transaction,
-  { userId, clientId }: { userId: string; clientId: string | null },
+  {
+    userId,
+    clientId,
+    grantId,
+  }: { userId: string; clientId: string | null; grantId?: string | undefined },
 ): Promise<void> {
   const theirs = (
     table: typeof oauthAccessTokens | typeof oauthRefreshTokens | typeof oauthConsents,
   ) =>
     clientId === null
       ? eq(table.userId, userId)
-      : and(eq(table.userId, userId), eq(table.clientId, clientId));
+      : and(
+          eq(table.userId, userId),
+          eq(table.clientId, clientId),
+          grantId ? eq(table.referenceId, grantId) : undefined,
+        );
   await tx.delete(oauthAccessTokens).where(theirs(oauthAccessTokens));
   await tx.delete(oauthRefreshTokens).where(theirs(oauthRefreshTokens));
   await tx.delete(oauthConsents).where(theirs(oauthConsents));

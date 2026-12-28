@@ -196,7 +196,9 @@ describe("connecting a client (FR-10.3, TS-61)", () => {
     });
     const { tokens } = await connect("anna@example.com", clientId, "manage");
     expect(fetched).toContain(clientId);
-    const [client] = await t.db.select().from(oauthClients);
+    const client = (await t.db.select().from(oauthClients)).find(
+      (row) => row.clientId === clientId,
+    );
     expect(client).toMatchObject({ clientId, name: "Metadata Client" });
 
     const mcp = await mcpClient(tokens.access_token);

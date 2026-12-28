@@ -45,7 +45,9 @@ export type SessionCheck = { active(ids: readonly string[]): Promise<Set<string>
 
 /** The sessions in the database. */
 function databaseSessions(db: Database): SessionCheck {
-  return { active: (ids) => activeSessionIds(db, ids) };
+  return {
+    active: (ids) => activeSessionIds(db, ids),
+  };
 }
 
 export type SyncHubOptions = {
@@ -315,6 +317,11 @@ export function createSyncHub(options: SyncHubOptions) {
       streams.set(accountId, account.add(subscription));
       scheduleChecks();
       return subscription;
+    },
+
+    /** End the streams of just one desktop grant, including watches on other accounts. */
+    endSession(id: string): void {
+      endWhere(({ sessionId }) => sessionId === id);
     },
 
     /**

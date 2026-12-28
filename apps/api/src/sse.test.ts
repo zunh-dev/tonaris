@@ -122,6 +122,20 @@ async function open(url: string, init: RequestInit = {}) {
 }
 
 describe("eventStream", () => {
+  test("ends an idle stream at access token expiry", async () => {
+    let ended = false;
+    const channel = eventChannel<ChangeEvent>(() => {
+      ended = true;
+    });
+    const stream = eventStream(channel, {
+      request: new Request("http://localhost/stream"),
+      server: null,
+      accessExpiresAt: Date.now() + 25,
+    });
+    expect((await stream.next()).done).toBe(false);
+    expect((await stream.next()).done).toBe(true);
+    expect(ended).toBe(true);
+  });
   test("starts the response at once and frames events", async () => {
     const { app, channels } = streamingApp({ keepaliveMs: 5_000 });
     const stream = await open(`${listen(app)}/stream`);

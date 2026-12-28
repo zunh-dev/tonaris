@@ -24,6 +24,7 @@ import {
   uuidv7,
 } from "@tonaris/domain";
 
+import { desktopHarness } from "./auth/desktop-testing";
 import { createTestApp, insertUser } from "./testing";
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
@@ -175,12 +176,18 @@ describe("deleting (FR-11.11)", () => {
       .values({ id: uuidv7(), clientId: "c", userId: anna.id, scopes: ["collection:read"] });
     expect((await t.call(`/v1/s/${linkToken}`)).status).toBe(200);
     const stream = await t.openStream(anna.cookie);
+    const desktop = desktopHarness(t);
+    const grant = await desktop.grant(anna.cookie);
+    const native = await t.openStream({ authorization: `Bearer ${grant.access_token}` });
 
     const token = await tokenOf(await confirm(" Anna@Example.com "));
 
     expect((await t.call("/v1/me", { headers: { cookie: anna.cookie } })).status).toBe(401);
     // Her stream ends at once, not at the next session check (TS-23).
     expect(await stream.endsWithin(1_000)).toBe(true);
+    expect(await native.endsWithin(1_000)).toBe(true);
+    expect((await desktop.me(grant.access_token)).status).toBe(401);
+    expect((await desktop.refresh(grant.refresh_token)).status).toBe(400);
     expect((await t.call(`/v1/s/${linkToken}`)).status).toBe(404);
     expect((await t.call(`/v1/shared/${doom}`, { headers: { cookie: ben.cookie } })).status).toBe(
       404,
