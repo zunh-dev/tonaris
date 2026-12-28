@@ -2,6 +2,7 @@ mod probe;
 
 use anyhow::{Result, ensure};
 use gpui_cn::{Button, Theme, ThemeMode};
+use gpui_kit::base::Disableable as _;
 use gpui_kit::{
     App, AppContext, Bounds, FontWeight, RenderImage, SharedString, TitlebarOptions, Window,
     WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
@@ -46,25 +47,31 @@ impl Destination {
 struct Proof {
     cover: Arc<RenderImage>,
     status: SharedString,
+    opening: bool,
 }
 
 impl Proof {
-    fn link(
-        id: &'static str,
-        label: &'static str,
-        dest: Destination,
-        cx: &Context<'_, Self>,
-    ) -> Button {
+    fn link(&self, dest: Destination, cx: &Context<'_, Self>) -> Button {
+        let (id, label) = match dest {
+            Destination::Web => ("web", "Tonaris on the web"),
+            Destination::Spotify => ("spotify", "Search Spotify"),
+        };
         Button::new(id)
+            .disabled(self.opening)
             .outline()
             .label(label)
             .on_click(cx.listener(move |view, _, _, cx| {
+                if view.opening {
+                    return;
+                }
+                view.opening = true;
                 view.status = "Opening…".into();
                 cx.notify();
                 let result = cx.background_spawn(async move { dest.open() });
                 cx.spawn(async move |view, cx| {
                     let opened = result.await.is_ok();
                     let _ = view.update(cx, |view, cx| {
+                        view.opening = false;
                         view.status = if opened {
                             "Opened".into()
                         } else {
@@ -136,18 +143,8 @@ impl Render for Proof {
                                     .mt(px(18.))
                                     .flex()
                                     .gap(px(8.))
-                                    .child(Self::link(
-                                        "web",
-                                        "Tonaris on the web",
-                                        Destination::Web,
-                                        cx,
-                                    ))
-                                    .child(Self::link(
-                                        "spotify",
-                                        "Search Spotify",
-                                        Destination::Spotify,
-                                        cx,
-                                    )),
+                                    .child(self.link(Destination::Web, cx))
+                                    .child(self.link(Destination::Spotify, cx)),
                             ),
                     ),
             )
@@ -203,6 +200,7 @@ fn main() -> Result<()> {
         (probe::decode(SLEEVE)?, "Local preview")
     };
     let view = Proof {
+        opening: false,
         cover: Arc::new(RenderImage::new(vec![frame])),
         status: status.into(),
     };
@@ -235,6 +233,7 @@ mod tests {
     fn renders_both_destinations(cx: &mut TestAppContext) {
         assert!(cx.update(init).is_ok());
         let view = Proof {
+            opening: false,
             cover: Arc::new(RenderImage::new(vec![image::Frame::new(
                 image::RgbaImage::new(1, 1),
             )])),

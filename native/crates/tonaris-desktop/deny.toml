@@ -5,6 +5,8 @@ all-features = true
 ignore = []
 
 [licenses]
+# OFL-1.1 applies only to assets/fonts/InterVariable.ttf (Inter-LICENSE).
+# cargo-deny checks Rust packages, so OFL is deliberately absent from allow.
 confidence-threshold = 0.8
 allow = [
   "MIT",

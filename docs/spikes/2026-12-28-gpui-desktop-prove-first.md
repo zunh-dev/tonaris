@@ -13,7 +13,7 @@ From `native/crates/tonaris-desktop`, run `cargo test --locked launch_external_l
 ## What ran
 
 - **macOS on Apple Silicon.** The release binary opened a Metal window with Inter Variable. I ran it with a local Tonaris test API and its normal artwork signer. The proxy's upstream fetch returned the repository's Night Bus Hymns WebP. The server recorded the fetch and the smoke run exited successfully. The client decodes JPEG and WebP, with a 5 MiB download cap and 4,096 pixels per side. I tested WebP.
-- **Linux.** I built the test binaries and ran them in Debian trixie containers on ARM64 and emulated x86_64. The build includes the Wayland and X11 backends. Headless results do not verify a Vulkan display, drivers or window decorations. Test those on both display servers before release (#736).
+- **Linux.** I linked the standalone executable with `cargo build --locked` and ran headless tests in Debian trixie containers on ARM64 and emulated x86_64. The build includes the Wayland and X11 backends. Headless results do not verify a Vulkan display, drivers or window decorations. Test those on both display servers before release (#736).
 - **All three builds.** A GPUI test rendered both gpui-cn buttons and found each exactly once. A second test opened a temporary bundled SQLite database in WAL mode, wrote a row, reopened it and received one HTTP callback on an ephemeral IPv4 loopback port. A third checked the sleeve and invalid bytes. The callback carries no credentials. Production OAuth needs the state and PKCE checks in #722 and #725.
 - **OS links.** On macOS, `open` launched the Tonaris page. No application on the test Mac handled `spotify:`. On Linux ARM64, `xdg-open` passed both `https://tonaris.app/` and `spotify:search:Sodium%20Choir` intact to a temporary recording handler. Opening a live Spotify client remains unverified.
 
@@ -25,8 +25,8 @@ Linux build packages on Debian were `build-essential ca-certificates cmake file 
 
 | Host | First build of the dependency graph | Incremental build with the probe |
 | --- | --- | --- |
-| macOS arm64 | 101 s release, 58 s test | 3.36 s release, 25,248,272 bytes |
-| Linux arm64 | 104 s test | 6.90 s test |
-| Linux x86_64 under emulation | 361 s test | 4.38 s test |
+| macOS arm64 | 101 s release, 58 s test | 8.06 s release, 25,248,256 bytes |
+| Linux arm64 | 104 s test | 47.69 s standalone build |
+| Linux x86_64 under emulation | 361 s test | 116 s standalone build |
 
 These are single runs with concurrent work on the host. The release time excludes lockfile resolution and most crates were already downloaded on the Mac. Cargo reported a future compatibility warning in the transitive `block` 0.1.6 crate. Cargo-deny reported duplicate dependency versions and passed its advisory, source, ban and license checks.
