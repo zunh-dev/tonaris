@@ -1,5 +1,6 @@
 mod auth;
 mod backend;
+mod browse;
 mod oauth;
 mod sleeves;
 mod startup;
@@ -24,8 +25,10 @@ fn init(cx: &mut App) -> Result<()> {
     cx.text_system().add_fonts(vec![Cow::Borrowed(INTER)])?;
     Ok(())
 }
-fn show(state: WindowState, smoke: bool, cx: &mut App) -> Result<()> {
+fn show(state: WindowState, smoke: bool, started: std::time::Instant, cx: &mut App) -> Result<()> {
+    timing(smoke, started, "GPUI ready");
     init(cx)?;
+    timing(smoke, started, "Theme loaded");
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
             None,
@@ -41,28 +44,46 @@ fn show(state: WindowState, smoke: bool, cx: &mut App) -> Result<()> {
         ..Default::default()
     };
     gpui_kit::open_window(options, cx, move |w, cx| {
+        timing(smoke, started, "Platform window");
         if smoke {
-            w.on_next_frame(|w, _| w.on_next_frame(|_, cx| cx.quit()));
+            w.on_next_frame(move |w, _| {
+                timing(true, started, "Next display callback");
+                w.on_next_frame(|_, cx| cx.quit());
+            });
         }
-        cx.new(|cx| welcome::Desktop::new(state, cx))
+        cx.new(|cx| welcome::Desktop::new(state, w, cx))
     })?;
+    timing(smoke, started, "First GPUI draw");
     cx.on_window_closed(|cx, _| cx.quit()).detach();
     cx.activate(true);
     Ok(())
 }
 
+fn timing(enabled: bool, started: std::time::Instant, event: &str) {
+    if enabled {
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), "{event} in {:?}", started.elapsed());
+    }
+}
+
 fn main() -> Result<()> {
+    let started = std::time::Instant::now();
     let options = Options::parse()?;
     let smoke = options.smoke;
     let runtime = tokio::runtime::Runtime::new()?;
-    let state = WindowState::start(&runtime, options)?;
+    let (state, worker) = WindowState::start(&runtime, options)?;
+    timing(smoke, started, "Backend ready");
     let result = Rc::new(RefCell::new(Ok(())));
     let startup = result.clone();
     gpui_kit::application().run(move |cx| {
-        if let Err(error) = show(state, smoke, cx) {
+        if let Err(error) = show(state, smoke, started, cx) {
             *startup.borrow_mut() = Err(error);
             cx.quit();
         }
+    });
+    // Give an in-progress sign-out time to clear the local grant and revoke it.
+    runtime.block_on(async {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(8), worker).await;
     });
     runtime.shutdown_timeout(std::time::Duration::from_secs(2));
     result.replace(Ok(()))

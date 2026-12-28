@@ -167,8 +167,24 @@ impl Store {
         if status == Status::SignedOut {
             self.epoch.fetch_add(1, Ordering::AcqRel);
         }
-        self.updates
-            .send_modify(|current| Arc::make_mut(current).status = status);
+        let completed: Option<i64> = if status == Status::Live {
+            self.db
+                .query_row(
+                    "INSERT OR REPLACE INTO last_sync VALUES(1,unixepoch()) RETURNING finished",
+                    [],
+                    |r| r.get(0),
+                )
+                .ok()
+        } else {
+            None
+        };
+        self.updates.send_modify(|current| {
+            let next = Arc::make_mut(current);
+            next.status = status;
+            if completed.is_some() {
+                next.last_sync = completed;
+            }
+        });
     }
     pub(crate) fn writable(&self) -> bool {
         matches!(self.access, Access::Owned | Access::Edit)

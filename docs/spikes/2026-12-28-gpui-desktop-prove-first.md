@@ -6,7 +6,9 @@
 
 Install Rust through rustup and install mise. Run `bun run check:desktop` at the repository root or use `mise run desktop-check`. Both check formatting, Clippy and tests for each Cargo root, then build the locked release binary and check the desktop dependency graph with cargo-deny 0.22.3. The app is private. License checks cover its dependencies. The lockfile contains no Ghostty or Zig dependency.
 
-Run `mise run desktop-dev` to see Night Bus Hymns. Without a network connection it uses the public demo sleeve. To check a server, set `TONARIS_PROBE_COVER` to a complete signed `/img/{signature}/{encoded}` URL for the demo cover. The app checks `GET /v1/health` on that origin and decodes the response from the proxy. Use HTTPS or loopback HTTP. Pass `--smoke` to the binary to quit after drawing.
+These probe commands describe the #720 revision. From #725, use [the desktop client commands](../../README.md#desktop-client) for sign-in and the offline demo.
+
+At the #720 revision, run `mise run desktop-dev` to see Night Bus Hymns. Without a network connection it uses the public demo sleeve. To check a server, set `TONARIS_PROBE_COVER` to a complete signed `/img/{signature}/{encoded}` URL for the demo cover. The app checks `GET /v1/health` on that origin and decodes the response from the proxy. Use HTTPS or loopback HTTP. Pass `--smoke` to the binary to quit after drawing.
 
 From `native/crates/tonaris-desktop`, run `cargo test --locked launch_external_links -- --ignored` only when ready to open a browser and Spotify. Normal checks never launch another app.
 

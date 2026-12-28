@@ -49,6 +49,7 @@ Center a quiet 400 px column below the titlebar, with Chorus, Tonaris, one sente
 - Signed out, offer **Sign in with browser**. While waiting, show **Open browser again** and **Cancel**. On cancellation return to welcome. Explain timeouts and offer **Try again**. If the keyring is locked, ask the person to unlock it, then retry.
 - When the installed version is too old, replace the workspace with **Update Tonaris**, installed and required versions and the download action. For new terms, show the version, readable terms, **Agree and continue** and **Sign out** before the first sync.
 - During first sync show the current step, confirmed progress when known and retry on failure. Never show an empty collection in its place. On return restore the last accessible view, selected identity and scroll anchor. Fall back to Collection if access changed.
+- When signing out would remove unsent changes or drafts, ask **Discard unsaved changes?** Give **Keep working** priority over **Discard and sign out**. Omit this warning for successful edits still waiting on the stream.
 - Offline after first sync, allow the owned collection and local search. Mark the copy with the last successful sync time. Hold shared views and results until access is current. Put **Demo** beside the account name and keep it visible in the toolbar when the sidebar is hidden. Explain that demo edits last for this session. Keep demo data separate from real accounts.
 
 ## DS-133. Sidebar and paths

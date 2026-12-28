@@ -179,6 +179,12 @@ fn hide_related(db: &Connection, dirty: &mut Dirty, kind: &str, id: &str) -> Res
     Ok(())
 }
 
+pub fn projectable(name: &str) -> bool {
+    !online(name)
+        && !name.starts_with("trash.")
+        && !matches!(name, "album.capture" | "album.import")
+}
+
 pub fn project(
     db: &Connection,
     dirty: &mut Dirty,
@@ -188,10 +194,7 @@ pub fn project(
 ) -> Result<()> {
     let name = text(envelope, "name")?;
     let args = &envelope["args"];
-    if online(name)
-        || name.starts_with("trash.")
-        || matches!(name, "album.capture" | "album.import")
-    {
+    if !projectable(name) {
         return Ok(());
     }
     if name == "order.set" {

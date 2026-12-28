@@ -66,9 +66,7 @@ impl Sample {
             let envelope = serde_json::to_value(mutation)?;
             let name = crate::store::text(&envelope, "name")?;
             ensure!(
-                !edits::online(name)
-                    && !name.starts_with("trash.")
-                    && !matches!(name, "album.capture" | "album.import"),
+                edits::projectable(name),
                 "This action needs a live account."
             );
             edits::project(&tx, &mut dirty, &self.account, &envelope, outbox::now()?)?;

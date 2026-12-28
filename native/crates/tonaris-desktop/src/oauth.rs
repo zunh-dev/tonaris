@@ -64,13 +64,26 @@ impl Login {
             ()=cancel.cancelled()=>return Err(Fault::Cancelled),
             callback=timeout(Duration::from_secs(300),self.receive())=>callback.map_err(|_|Fault::Timeout)??,
         };
+        // A cancellation can race the exchange. If a grant was issued,
+        // end it before returning to welcome, even if the browser closed.
         let result = auth.exchange(&self.redirect, &code, &self.verifier).await;
+        if cancel.is_cancelled() {
+            respond(&mut socket, "Sign-in cancelled. Return to Tonaris.", false).await;
+            if result.is_ok() {
+                auth.sign_out().await?;
+            }
+            return Err(Fault::Cancelled);
+        }
         let message = if result.is_ok() {
             "Signed in. You can close this tab."
         } else {
             "Sign-in failed. Return to Tonaris to try again."
         };
         respond(&mut socket, message, result.is_ok()).await;
+        if cancel.is_cancelled() && result.is_ok() {
+            auth.sign_out().await?;
+            return Err(Fault::Cancelled);
+        }
         result
     }
     async fn receive(&self) -> Result<(TcpStream, Zeroizing<String>)> {
@@ -166,6 +179,51 @@ mod tests {
             Err(Fault::Timeout)
         );
         assert!(TcpListener::bind(addr).await.is_ok());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn cancelling_during_exchange_leaves_no_saved_grant() -> anyhow::Result<()> {
+        let api = TcpListener::bind("127.0.0.1:0").await?;
+        let vault = Vault::test();
+        let auth = Auth::new(&format!("http://{}", api.local_addr()?), vault.clone())?;
+        let login = Login::start(&auth.origin).await?;
+        let callback = format!("{}?code=example&state={}", login.redirect, login.state);
+        let cancel = CancellationToken::new();
+        let server = async {
+            let (mut send, _) = api.accept().await?;
+            let mut reader = BufReader::new(&mut send);
+            let mut first = String::new();
+            reader.read_line(&mut first).await?;
+            assert!(first.starts_with("POST /auth/oauth2/token "));
+            cancel.cancel();
+            let reply = r#"{"access_token":"a","refresh_token":"b","expires_in":3600}"#;
+            send.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",
+                    reply.len()
+                )
+                .as_bytes(),
+            )
+            .await?;
+            let (mut revoke, _) = api.accept().await?;
+            let mut path = String::new();
+            BufReader::new(&mut revoke).read_line(&mut path).await?;
+            assert!(path.starts_with("POST /auth/oauth2/revoke "));
+            assert!(vault.read().await?.is_none());
+            revoke
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .await?;
+            Ok::<_, anyhow::Error>(())
+        };
+        let (finished, response, exchange) = timeout(Duration::from_secs(5), async {
+            tokio::join!(login.finish(&auth, &cancel), reqwest::get(callback), server)
+        })
+        .await?;
+        exchange?;
+        assert_eq!(response?.status(), 400);
+        assert_eq!(finished, Err(Fault::Cancelled));
+        assert!(!auth.restore().await?);
         Ok(())
     }
 

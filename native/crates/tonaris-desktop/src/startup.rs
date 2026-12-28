@@ -73,7 +73,7 @@ pub enum Screen {
     Library {
         name: String,
         copy: Arc<CollectionSnapshot>,
-        demo: bool,
+        demo: Option<Arc<tonaris_sync::core::wire::SharedSnapshot>>,
         offline: bool,
     },
 }
@@ -104,7 +104,10 @@ struct Controller {
 }
 
 impl WindowState {
-    pub fn start(runtime: &tokio::runtime::Runtime, options: Options) -> Result<Self> {
+    pub fn start(
+        runtime: &tokio::runtime::Runtime,
+        options: Options,
+    ) -> Result<(Self, task::JoinHandle<()>)> {
         let (actions, inbox) = mpsc::unbounded_channel();
         let demo = if options.demo {
             Some(DemoBackend::open()?)
@@ -114,7 +117,7 @@ impl WindowState {
         let initial = demo.as_ref().map_or(Screen::Starting, |b| Screen::Library {
             name: sleeves::NAME.into(),
             copy: b.subscribe().borrow().clone(),
-            demo: true,
+            demo: Some(b.shared.clone()),
             offline: false,
         });
         let (out, screens) = watch::channel(initial);
@@ -123,14 +126,14 @@ impl WindowState {
             screens: out,
             options,
         };
-        runtime.spawn(async move {
+        let task = runtime.spawn(async move {
             if let Some(backend) = demo {
                 controller.demo(backend).await;
             } else {
                 controller.live().await;
             }
         });
-        Ok(Self { actions, screens })
+        Ok((Self { actions, screens }, task))
     }
 }
 async fn open(url: String) -> Result<()> {
@@ -170,7 +173,7 @@ impl Controller {
                 self.show(Screen::Library {
                     name: sleeves::NAME.into(),
                     copy: backend.subscribe().borrow().clone(),
-                    demo: true,
+                    demo: Some(backend.shared.clone()),
                     offline: false,
                 });
             }
@@ -198,14 +201,19 @@ impl Controller {
         let cancel = CancellationToken::new();
         let finish = login.finish(auth, &cancel);
         tokio::pin!(finish);
-        open(url.clone()).await?;
+        let mut opening = Some(tokio::spawn(open(url.clone())));
         loop {
             tokio::select! {
-                result=&mut finish=>return result,
+                biased;
                 action=self.next()=>match action {
-                    Some(Action::Again)=>open(url.clone()).await?,
+                    Some(Action::Again) if opening.is_none()=>opening=Some(tokio::spawn(open(url.clone()))),
                     Some(Action::Cancel)|None=>{cancel.cancel();return finish.await;},
                     _=>(),
+                },
+                result=&mut finish=>return result,
+                result=async {if let Some(job)=&mut opening{job.await.map_err(|_|Fault::Browser)?}else{std::future::pending().await}}=>{
+                    opening=None;
+                    result?;
                 }
             }
         }
@@ -213,16 +221,35 @@ impl Controller {
 
     async fn live(mut self) {
         let api = self.options.api.clone();
+        let _instance = loop {
+            match Paths::system(&api, "desktop").and_then(|paths| paths.lock_desktop()) {
+                Ok(lock) => break lock,
+                Err(error) => {
+                    let fault = if error.is::<std::fs::TryLockError>() {
+                        Fault::AlreadyRunning
+                    } else {
+                        Fault::Local
+                    };
+                    self.show(Screen::Retry(fault));
+                    if self.next().await.is_none() {
+                        return;
+                    }
+                }
+            }
+        };
         let mut notice = None;
-        while !self.actions.is_closed() {
-            let auth = match Auth::new(&api, Vault::System(api.clone())) {
-                Ok(auth) => auth,
+        let auth = loop {
+            match Auth::new(&api, Vault::System(api.clone())) {
+                Ok(auth) => break auth,
                 Err(error) => {
                     self.show(Screen::Retry(error));
-                    self.next().await;
-                    continue;
+                    if self.next().await.is_none() {
+                        return;
+                    }
                 }
-            };
+            }
+        };
+        while !self.actions.is_closed() {
             match self.attempt(&auth, notice.take()).await {
                 Ok(()) | Err(Fault::Cancelled) => (),
                 Err(Fault::Expired) => {
@@ -311,12 +338,9 @@ impl Controller {
             .collection(auth, &who, &account, &mut backend, offline)
             .await;
         let ending = matches!(result, Ok(true) | Err(Fault::Expired));
-        if let LiveBackend::Connected(session) = backend {
-            if ending {
-                session.sign_out().await.map_err(|_| Fault::Local)?;
-            } else {
-                session.stop().await;
-            }
+        match backend {
+            LiveBackend::Connected(session) => session.stop().await,
+            LiveBackend::Offline(store) => drop(store),
         }
         if ending {
             sign_out(auth, account).await?;
@@ -342,9 +366,9 @@ impl Controller {
             }
             self.show(Screen::Library {
                 name: who.name.clone(),
-                copy,
-                demo: false,
-                offline,
+                copy: copy.clone(),
+                demo: None,
+                offline: offline || copy.status == Status::Reconnecting,
             });
             tokio::select! {
                 action=self.next()=>match action{
@@ -384,12 +408,12 @@ fn paths(auth: &Auth, who: &Identity) -> Result<Paths> {
     Paths::system(&auth.origin, &who.id).map_err(|_| Fault::Local)
 }
 async fn sign_out(auth: &Auth, account: Paths) -> Result<()> {
-    let status = auth.sign_out().await;
-    task::spawn_blocking(move || account.clear())
-        .await
-        .map_err(|_| Fault::Local)?
-        .map_err(|_| Fault::Local)?;
-    status
+    let (result, local) = tokio::join!(
+        auth.sign_out(),
+        task::spawn_blocking(move || account.clear())
+    );
+    local.map_err(|_| Fault::Local)?.map_err(|_| Fault::Local)?;
+    result
 }
 
 #[cfg(test)]

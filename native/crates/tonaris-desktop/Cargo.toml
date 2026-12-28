@@ -12,6 +12,7 @@ getrandom = "=0.4.4"
 semver = "=1.0.28"
 serde = { version = "=1.0.230", features = ["derive"] }
 sha2 = "=0.10.9"
+time = "=0.3.55"
 tokio-util = "=0.7.20"
 url = "=2.5.9"
 zeroize = { version = "=1.9.2", features = ["derive"] }

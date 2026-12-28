@@ -20,6 +20,7 @@ pub type Result<T> = std::result::Result<T, Fault>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     Local,
+    AlreadyRunning,
     Offline,
     Server,
     Cancelled,
@@ -34,6 +35,9 @@ pub enum Fault {
 impl Fault {
     pub const fn message(self) -> &'static str {
         match self {
+            Self::AlreadyRunning => {
+                "Tonaris is already running for this server. Close the other window and try again."
+            }
             Self::Local => {
                 "Tonaris couldn’t open the local collection. Check your storage and try again."
             }
@@ -138,8 +142,21 @@ impl Auth {
             .with_bearer(Arc::new(Provider(self.clone()))))
     }
 
+    async fn persist(&self, state: &mut State) -> Result<()> {
+        state.unsaved = true;
+        match &state.grant {
+            Some(grant) => self.vault.write(grant).await?,
+            None => self.vault.remove().await?,
+        }
+        state.unsaved = false;
+        Ok(())
+    }
+
     pub async fn restore(&self) -> Result<bool> {
         let mut state = self.state.lock().await;
+        if state.unsaved {
+            self.persist(&mut state).await?;
+        }
         if state.grant.is_none() {
             state.grant = self.vault.read().await?;
         }
@@ -234,14 +251,12 @@ impl Auth {
 
     async fn token(&self, rejected: Option<String>) -> Result<Option<String>> {
         let mut state = self.state.lock().await;
-        let State { grant, unsaved } = &mut *state;
-        let Some(current) = grant.as_mut() else {
+        if state.unsaved {
+            self.persist(&mut state).await?;
+        }
+        let Some(current) = state.grant.as_mut() else {
             return Ok(None);
         };
-        if *unsaved {
-            self.vault.write(current).await?;
-            *unsaved = false;
-        }
         if rejected
             .as_ref()
             .is_some_and(|last| last != &current.access)
@@ -258,8 +273,8 @@ impl Auth {
         let reply = match response {
             Ok(reply) => reply,
             Err(Fault::Expired) => {
-                self.vault.remove().await?;
-                *grant = None;
+                state.grant = None;
+                self.persist(&mut state).await?;
                 return Ok(None);
             }
             Err(other) => return Err(other),
@@ -267,10 +282,8 @@ impl Auth {
         current.access.clone_from(&reply.access_token);
         current.refresh.clone_from(&reply.refresh_token);
         current.expires = now().saturating_add(reply.expires_in);
-        *unsaved = true;
-        self.vault.write(current).await?;
-        *unsaved = false;
         let token = current.access.clone();
+        self.persist(&mut state).await?;
         drop(state);
         Ok(Some(token))
     }
@@ -315,7 +328,7 @@ impl Auth {
             grant.id.clone_from(&account.id);
             grant.name.clone_from(&name);
             grant.accepted = accepted.into();
-            self.vault.write(grant).await?;
+            self.persist(&mut state).await?;
         }
         drop(state);
         Ok(Identity {
@@ -352,14 +365,15 @@ impl Auth {
 
     pub async fn sign_out(&self) -> Result<()> {
         let mut state = self.state.lock().await;
-        let result = if let Some(grant) = state.grant.take() {
+        let grant = state.grant.take();
+        let cleared = self.persist(&mut state).await;
+        drop(state);
+        let remote = if let Some(grant) = grant {
             self.revoke(&grant.refresh).await
         } else {
             Ok(())
         };
-        self.vault.remove().await?;
-        drop(state);
-        result
+        cleared.and(remote)
     }
 }
 
@@ -469,6 +483,39 @@ mod tests {
                 .is_some_and(|value| value == "new")
         );
         assert!(!format!("{client:?}").contains("initial"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unlocking_retries_persistence_without_rotating_twice() -> anyhow::Result<()> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let locked = Arc::new(AtomicBool::new(true));
+        let server = TcpListener::bind("127.0.0.1:0").await?;
+        let auth = Auth::new(
+            &format!("http://{}", server.local_addr()?),
+            Vault::Locked(locked.clone()),
+        )?;
+        auth.state.lock().await.grant = Some(Grant::issue(&Reply {
+            access_token: "initial".into(),
+            refresh_token: "one".into(),
+            expires_in: 1,
+        }));
+        let (failure, response) = tokio::join!(
+            auth.keep_alive(),
+            attempt(
+                &server,
+                "/auth/oauth2/token",
+                200,
+                r#"{"access_token":"rotated","refresh_token":"two","expires_in":3600}"#
+            )
+        );
+        response?;
+        assert_eq!(failure, Err(Fault::Keyring));
+        assert_eq!(auth.restore().await, Err(Fault::Keyring));
+        locked.store(false, Ordering::SeqCst);
+        assert!(auth.restore().await?);
+        assert!(auth.token(None).await?.is_some_and(|v| v == "rotated"));
+        assert!(!auth.state.lock().await.unsaved);
         Ok(())
     }
 

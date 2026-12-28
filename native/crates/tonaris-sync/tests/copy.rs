@@ -21,7 +21,12 @@ fn setup() -> Result<(tempfile::TempDir, Paths, Store, Value)> {
 #[test]
 fn copy_is_atomic_across_gaps_and_restart() -> Result<()> {
     let (dir, paths, mut store, trace) = setup()?;
+    let lock = paths.lock_desktop()?;
+    assert!(paths.lock_desktop().is_err());
+    drop(lock);
+    assert!(paths.lock_desktop().is_ok());
     let initial = store.snapshot();
+    assert!(initial.last_sync.is_some());
     let mut updates = store.subscribe();
     let changes: Vec<Change> = serde_json::from_value(trace["streams"][0]["changes"].clone())?;
     let mut invalid = changes.clone();
@@ -78,7 +83,7 @@ fn awaiting_position_and_late_conflict() -> Result<()> {
         trace["streams"][0]["changes"].clone(),
     )?)?;
     drop(resumed);
-    let mut retry = Store::open(paths, None)?;
+    let mut retry = Store::open(paths.clone(), None)?;
     assert_eq!(retry.snapshot().saves()?[0].stage, Stage::Conflict);
     let submitted = retry.resubmit(&[id])?;
     let Resubmitted::Sent(fresh) = &submitted[0] else {
@@ -91,6 +96,7 @@ fn awaiting_position_and_late_conflict() -> Result<()> {
         json!({"mutationId":fresh,"outcome":{"status":"confirmed","seq":8,"result":{}}}),
     )?])?;
     assert_eq!(retry.snapshot().saves()?[0].stage, Stage::Waiting);
+    assert!(!paths.outstanding()?);
     assert!(retry.next(Lane::Main)?.is_none());
     let mut event = trace["streams"][2]["changes"][0].clone();
     event["mutationId"] = json!(fresh);

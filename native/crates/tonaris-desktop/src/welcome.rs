@@ -4,24 +4,33 @@ use crate::{
     style,
 };
 use gpui_cn::Button;
+use gpui_kit::Entity;
 use gpui_kit::{Div, FontWeight, Task, Window, div, prelude::*, px, rgb, svg};
 use tokio::sync::mpsc;
 use tonaris_sync::{CollectionSnapshot, Status};
 
 pub struct Desktop {
     screen: Screen,
+    browse: Option<Entity<crate::browse::Browse>>,
     actions: mpsc::UnboundedSender<Action>,
     _updates: Task<()>,
 }
 impl Desktop {
-    pub fn new(state: WindowState, cx: &Context<'_, Self>) -> Self {
+    pub fn new(state: WindowState, w: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let mut screens = state.screens;
         let screen = screens.borrow_and_update().clone();
-        let updates = cx.spawn(async move |view, cx| {
+        let actions = state.actions;
+        let browse = browser(&screen, &actions, w, cx);
+        let updates = cx.spawn_in(w, async move |view, cx| {
             while screens.changed().await.is_ok() {
                 let next = screens.borrow_and_update().clone();
                 if view
-                    .update(cx, |v, cx| {
+                    .update_in(cx, |v, w, cx| {
+                        if let (Screen::Library { copy, .. }, Some(browser)) = (&next, &v.browse) {
+                            browser.update(cx, |b, cx| b.update_copy(copy.clone(), cx));
+                        } else {
+                            v.browse = browser(&next, &v.actions, w, cx);
+                        }
                         v.screen = next;
                         cx.notify();
                     })
@@ -32,7 +41,8 @@ impl Desktop {
             }
         });
         Self {
-            actions: state.actions,
+            actions,
+            browse,
             screen,
             _updates: updates,
         }
@@ -131,7 +141,7 @@ impl Desktop {
                 name,
                 demo,
                 offline,
-            } => return self.collection(copy, name, *demo, *offline),
+            } => return self.collection(copy, name, demo.is_some(), *offline),
         };
         content.child(self.legal())
     }
@@ -227,7 +237,7 @@ impl Desktop {
                 .child(note(status))
                 .child(self.action("Retry", Action::Retry))
         } else {
-            let count = copy.all("album").map_or(0, |items| items.len());
+            let count = copy.album_count().unwrap_or_default();
             let mut ready = column.child(title(format!("{name} · {count} albums")));
             if demo {
                 ready = ready.child(note("Demo · Changes last until you close this window."));
@@ -236,10 +246,10 @@ impl Desktop {
                 }
             } else if offline {
                 ready = ready
-                    .child(note("Offline · Showing your saved collection."))
+                    .child(note(last_sync(copy)))
                     .child(self.action("Reconnect", Action::Retry));
             }
-            ready
+            ready.children(self.browse.clone())
         };
         if !demo {
             content = content
@@ -248,6 +258,36 @@ impl Desktop {
         }
         content
     }
+}
+fn browser(
+    screen: &Screen,
+    actions: &mpsc::UnboundedSender<Action>,
+    w: &mut Window,
+    cx: &mut Context<'_, Desktop>,
+) -> Option<Entity<crate::browse::Browse>> {
+    if let Screen::Library { copy, demo, .. } = screen {
+        Some(cx.new(|cx| {
+            crate::browse::Browse::new(copy.clone(), demo.clone(), actions.clone(), w, cx)
+        }))
+    } else {
+        None
+    }
+}
+
+fn last_sync(copy: &CollectionSnapshot) -> String {
+    let Some(t) = copy
+        .last_sync
+        .and_then(|t| time::OffsetDateTime::from_unix_timestamp(t).ok())
+    else {
+        return "Offline · Showing your saved collection.".into();
+    };
+    format!(
+        "Offline · Last synced {} {} at {:02}:{:02} UTC",
+        t.day(),
+        t.month(),
+        t.hour(),
+        t.minute()
+    )
 }
 fn mark() -> Div {
     div()
@@ -318,7 +358,7 @@ mod tests {
             let (actions, mut events) = mpsc::unbounded_channel();
             let (_send, screens) = watch::channel(screen);
             let window = cx.open_window(size(px(960.), px(680.)), |w, cx| {
-                let view = cx.new(|cx| Desktop::new(WindowState { actions, screens }, cx));
+                let view = cx.new(|cx| Desktop::new(WindowState { actions, screens }, w, cx));
                 gpui_kit::base::Root::new(view, w, cx)
             });
             assert!(

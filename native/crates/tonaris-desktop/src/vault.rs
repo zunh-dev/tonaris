@@ -8,6 +8,8 @@ pub enum Vault {
     System(String),
     #[cfg(test)]
     Test(std::sync::Arc<tokio::sync::Mutex<Option<Secret>>>),
+    #[cfg(test)]
+    Locked(std::sync::Arc<std::sync::atomic::AtomicBool>),
 }
 
 enum Operation {
@@ -25,6 +27,14 @@ impl Vault {
     async fn run(&self, op: Operation) -> Result<Option<Secret>> {
         match self {
             Self::System(origin) => system(origin, op).await,
+            #[cfg(test)]
+            Self::Locked(locked) => {
+                if locked.load(std::sync::atomic::Ordering::SeqCst) {
+                    Err(Fault::Keyring)
+                } else {
+                    Ok(None)
+                }
+            }
             #[cfg(test)]
             Self::Test(cell) => {
                 let mut current = cell.lock().await;
