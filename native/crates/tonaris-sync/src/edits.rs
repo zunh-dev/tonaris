@@ -185,6 +185,47 @@ pub fn projectable(name: &str) -> bool {
         && !matches!(name, "album.capture" | "album.import")
 }
 
+// Predict the same personal placement as DS-51 until the server change arrives.
+fn unsorted_top(db: &Connection, dirty: &mut Dirty, album: &str, always: bool) -> Result<()> {
+    let first:Option<String>=db.prepare_cached("SELECT min(json_extract(visible,'$.key')) FROM records WHERE kind='position' AND owner='unsorted' AND target<>? AND visible!='null'")?.query_row([album],|r|r.get(0))?;
+    if (always || first.is_some())
+        && let Some(key) = tonaris_core::position::between(None, first.as_deref())
+    {
+        let row = json!({"viewKey":"unsorted","itemId":album,"key":key});
+        put(
+            db,
+            dirty,
+            "position",
+            &format!("unsorted:{album}"),
+            &row,
+            true,
+        )?;
+    }
+    Ok(())
+}
+
+fn forget(db: &Connection, dirty: &mut Dirty, view: &str, album: &str) -> Result<()> {
+    let id = format!("{view}:{album}");
+    if !value(db, "position", &id)?.is_null() {
+        put(db, dirty, "position", &id, &Value::Null, true)?;
+    }
+    Ok(())
+}
+
+fn remove_entry(db: &Connection, dirty: &mut Dirty, row: &Value) -> Result<()> {
+    if row.is_null() {
+        return Ok(());
+    }
+    let album = text(row, "albumId")?;
+    let list = text(row, "listId")?;
+    forget(db, dirty, list, album)?;
+    let other:bool=db.prepare_cached("SELECT EXISTS(SELECT 1 FROM records WHERE kind='membership' AND target=? AND owner<>? AND visible!='null')")?.query_row([album,list],|r|r.get(0))?;
+    if !other {
+        unsorted_top(db, dirty, album, true)?;
+    }
+    Ok(())
+}
+
 pub fn project(
     db: &Connection,
     dirty: &mut Dirty,
@@ -214,6 +255,7 @@ pub fn project(
     let membership = |dirty: &mut Dirty, album: &str, list: &str| -> Result<()> {
         let key = format!("{list}:{album}");
         if value(db, "membership", &key)?.is_null() {
+            forget(db, dirty, "unsorted", album)?;
             let at = OffsetDateTime::from_unix_timestamp_nanos(i128::from(stamp) * 1_000_000)?
                 .format(&Rfc3339)?;
             put(
@@ -232,7 +274,11 @@ pub fn project(
             hide_related(db, dirty, &kind, &id)?;
             row = Value::Null;
         }
-        "membership.remove" | "fieldValue.remove" | "link.remove" => row = Value::Null,
+        "membership.remove" => {
+            remove_entry(db, dirty, &row)?;
+            row = Value::Null;
+        }
+        "link.remove" | "fieldValue.remove" => row = Value::Null,
         "album.create" => {
             if !row.is_null() {
                 return Ok(());
@@ -241,6 +287,8 @@ pub fn project(
             patch(&mut row, args)?;
             if let Some(list) = args["listId"].as_str() {
                 membership(dirty, &id, list)?;
+            } else {
+                unsorted_top(db, dirty, &id, false)?;
             }
         }
         "membership.add" => {
@@ -334,7 +382,9 @@ fn retry_fields(message: &mut Value, current: &Value) -> Result<bool> {
             changed = true;
         }
         // View mode and direction form a single setting and must travel together.
-        let paired = name == "view.set" && matches!(key.as_str(), "sortDir" | "sortMode");
+        let paired = name == "view.set" && matches!(key.as_str(), "sortDir" | "sortMode")
+            || matches!(name.as_str(), "view.set" | "defaults.set")
+                && matches!(key.as_str(), "layout" | "gatefold");
         if equal && !paired {
             args.as_object_mut().context("missing args")?.remove(key);
         } else {

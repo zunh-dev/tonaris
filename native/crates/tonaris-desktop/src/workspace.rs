@@ -35,6 +35,8 @@ enum Dialog {
     More,
     Index,
     Position,
+    Manual,
+    Groups,
     Description,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -78,6 +80,8 @@ pub struct Workspace {
     page_load: Option<Task<()>>,
     covers: art::Covers,
     header: Option<display::Header>,
+    drafts: std::collections::HashMap<String, display::Header>,
+    move_target: Option<(String, String)>,
     collapsed: std::collections::HashSet<&'static str>,
     index: Entity<gpui_cn::InputState>,
     cursor_id: Option<String>,
@@ -147,6 +151,8 @@ impl Workspace {
             page_load: None,
             covers: art::Covers::default(),
             header: None,
+            drafts: std::collections::HashMap::new(),
+            move_target: None,
             collapsed: std::collections::HashSet::default(),
             index,
             cursor_id: None,
@@ -211,6 +217,8 @@ impl Workspace {
     fn install(&mut self, catalog: Catalog) {
         let initial = self.catalog.items.is_empty();
         self.catalog = catalog;
+        self.drafts
+            .retain(|route, _| self.catalog.items.contains_key(route));
         if initial {
             if self.library.demo.is_some() && self.device.last_view.is_none() {
                 self.device.expanded.push("shared".into());
@@ -249,7 +257,10 @@ impl Workspace {
         };
         if self.page.as_ref().is_none_or(|p| p.route != item.id) {
             self.page = None;
-            self.header = None;
+            self.stash_header();
+            if self.device.editing {
+                self.header = self.drafts.remove(&item.id);
+            }
             self.collapsed.clear();
             self.cursor_id = None;
             self.message = None;
@@ -266,7 +277,10 @@ impl Workspace {
                     return;
                 }
                 v.failure = result.is_err().then_some("Couldn’t load this view.");
-                v.page = result.ok().map(Arc::new);
+                v.page = result.ok().map(|mut p| {
+                    p.collapse(&v.collapsed);
+                    Arc::new(p)
+                });
                 if let Some(page) = &v.page {
                     if v.cursor_id
                         .as_ref()
@@ -425,11 +439,24 @@ impl Workspace {
         self.save();
         cx.notify();
     }
+    fn stash_header(&mut self) {
+        if let Some(h) = self.header.take()
+            && h.start != h.draft
+            && self.catalog.items.contains_key(&h.route)
+        {
+            self.drafts.insert(h.route.clone(), h);
+        }
+    }
     fn toggle_edit(&mut self, cx: &mut Context<'_, Self>) {
         if self.dialog.is_some() || self.nav.current.id.starts_with("shared/") {
             return;
         }
         self.device.editing = !self.device.editing;
+        if self.device.editing {
+            self.header = self.drafts.remove(&self.nav.current.id);
+        } else {
+            self.stash_header();
+        }
         self.save();
         cx.notify();
     }
@@ -470,6 +497,13 @@ impl Workspace {
         if dialog == Dialog::Add {
             self.form.destination = Some(self.nav.current.id.clone());
             self.form.focus(w, cx);
+        }
+        if dialog == Dialog::Position {
+            self.move_target = self.page.as_ref().and_then(|p| {
+                p.order
+                    .get(self.active_index(p))
+                    .map(|key| (p.route.clone(), key.clone()))
+            });
         }
         if matches!(dialog, Dialog::Index | Dialog::Position) {
             self.index.update(cx, |f, cx| {

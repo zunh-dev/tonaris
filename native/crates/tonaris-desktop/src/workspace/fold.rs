@@ -36,11 +36,21 @@ fn matches(p: &Page, query: &str) -> Vec<usize> {
         .collect()
 }
 impl Workspace {
+    fn moving(&self, p: &Page) -> Option<usize> {
+        let (route, id) = self.move_target.as_ref()?;
+        if route != &p.route || p.sort.as_str() != "manual" {
+            return None;
+        }
+        p.order.iter().position(|key| key == id)
+    }
     pub(super) fn jump(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(p) = self.page.clone() else { return };
         let text = self.index.read(cx).value();
         if self.dialog == Some(Dialog::Position) {
-            let from = self.active_index(&p);
+            let Some(from) = self.moving(&p) else {
+                self.close(w, cx);
+                return;
+            };
             let Some(span) = p.group(from) else { return };
             let Some(pos) = text
                 .trim()
@@ -62,7 +72,9 @@ impl Workspace {
     pub(super) fn index_form(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let Some(p) = &self.page else { return body };
         if self.dialog == Some(Dialog::Position) {
-            let index = self.active_index(p);
+            let Some(index) = self.moving(p) else {
+                return body.child(note("This item is no longer available to move."));
+            };
             let Some(span) = p.group(index) else {
                 return body;
             };
@@ -329,6 +341,11 @@ impl Workspace {
                             .justify_end()
                             .px(px(20.))
                             .pt(px(10.))
+                            .when(p.grouped, |d| {
+                                d.child(button("Groups").px(px(10.)).child("Groups").on_click(
+                                    cx.listener(|v, _, w, cx| v.open(Dialog::Groups, w, cx)),
+                                ))
+                            })
                             .child(self.layouts(p, false, cx)),
                     )
                     .child(main),

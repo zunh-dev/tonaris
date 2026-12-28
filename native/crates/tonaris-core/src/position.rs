@@ -110,6 +110,7 @@ pub fn between(left: Option<&str>, right: Option<&str>) -> Option<String> {
 }
 
 /// Plan a move relative to one neighbor in the complete manual sequence.
+///
 /// The neighbor can come from a release group. Unplaced predecessors need
 /// their own keys before we can put the moving item behind them (TS-16).
 pub fn plan_move(

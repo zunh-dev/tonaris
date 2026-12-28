@@ -24,16 +24,18 @@ pub(super) fn edit(name: &str, args: Value, base: Value) -> Option<Mutation> {
 pub(super) fn patch(view: Option<&str>, from: &Value, mut changes: Value) -> Option<Mutation> {
     let mut base = json!({});
     let fields = changes.as_object_mut()?;
-    let paired = fields.contains_key("sortMode")
-        && (fields["sortMode"] != from["sortMode"] || fields["sortDir"] != from["sortDir"]);
-    fields.retain(|key, value| {
-        if *value != from[key] || paired && matches!(key.as_str(), "sortDir" | "sortMode") {
-            base[key] = from[key].clone();
-            true
-        } else {
-            false
+    fields.retain(|key, value| *value != from[key]);
+    // The pair is one setting, even when only one half changed (FR-09.4).
+    for pair in [["sortMode", "sortDir"], ["layout", "gatefold"]] {
+        if pair.iter().any(|key| fields.contains_key(*key)) {
+            for key in pair {
+                fields.entry(key).or_insert_with(|| from[key].clone());
+            }
         }
-    });
+    }
+    for key in fields.keys() {
+        base[key] = from[key].clone();
+    }
     if fields.is_empty() {
         return None;
     }
@@ -61,6 +63,7 @@ pub(super) struct Page {
     pub sequence: Vec<String>,
     pub order: Vec<String>,
     pub sections: Vec<(&'static str, std::ops::Range<usize>)>,
+    pub counts: HashMap<&'static str, usize>,
     pub keys: order::Keys,
     pub years: Option<(u64, u64)>,
 }
@@ -81,11 +84,8 @@ fn records(data: &Library, item: &Item) -> Result<Vec<Album>> {
                     stack.push(id.to_owned());
                     continue;
                 }
-                let mut list = item.clone();
-                list.kind = Some(tonaris_sync::core::wire::ContainerKind::List);
-                id.clone_into(&mut list.id);
                 result.extend(
-                    records(data, &list)?
+                    entries_for(copy, id)?
                         .into_iter()
                         .filter(|a| seen.insert(a.id.clone())),
                 );
@@ -122,6 +122,9 @@ fn records(data: &Library, item: &Item) -> Result<Vec<Album>> {
             .filter_map(|m| share.albums.iter().find(|a| a.id == m.album_id).cloned())
             .collect());
     }
+    entries_for(copy, id)
+}
+fn entries_for(copy: &tonaris_sync::CollectionSnapshot, id: &str) -> Result<Vec<Album>> {
     let entries = copy
         .group("membership", id)?
         .iter()
@@ -289,11 +292,26 @@ impl Page {
             keys,
             sequence,
             order,
+            counts: sections.iter().map(|(key, r)| (*key, r.len())).collect(),
             sections,
             albums,
             links,
             years,
         })
+    }
+    pub fn collapse(&mut self, hidden: &std::collections::HashSet<&'static str>) {
+        if !self.grouped || hidden.is_empty() {
+            return;
+        }
+        let mut visible = vec![];
+        for (name, span) in &mut self.sections {
+            let start = visible.len();
+            if !hidden.contains(name) {
+                visible.extend_from_slice(&self.order[span.clone()]);
+            }
+            *span = start..visible.len();
+        }
+        self.order = visible;
     }
     pub fn header(&self, choices: &Value) -> Option<&Album> {
         choices["headerAlbumId"]
@@ -312,7 +330,11 @@ impl Page {
             .map(|(_, span)| span.clone())
     }
     pub fn move_item(&self, from: usize, to: usize, after: bool) -> Option<Mutation> {
-        if self.sort != SortMode::Manual || !self.group(from)?.contains(&to) || from == to {
+        if self.route == "shared"
+            || self.sort != SortMode::Manual
+            || !self.group(from)?.contains(&to)
+            || from == to
+        {
             return None;
         }
         let item = raw(self.order.get(from)?);

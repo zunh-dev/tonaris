@@ -190,26 +190,7 @@ impl Controller {
     }
 
     async fn demo(mut self, mut backend: DemoBackend) {
-        while let Some(action) = self.actions.recv().await {
-            if let Action::Service(url) = &action
-                && let Ok(link) = tonaris_sync::core::links::parse_link(url)
-            {
-                let _ = open(link.url).await;
-            }
-            if let Action::Terms | Action::Privacy | Action::Help = action {
-                let path = match action {
-                    Action::Terms => "terms",
-                    Action::Service(url) => {
-                        if let Ok(link) = tonaris_sync::core::links::parse_link(&url) {
-                            let _ = open(link.url).await;
-                        }
-                        continue;
-                    }
-                    Action::Help => "help",
-                    _ => "privacy",
-                };
-                let _ = open(format!("{}/{path}", self.options.web)).await;
-            }
+        while let Some(action) = self.next().await {
             if let Action::Edit(items) = action {
                 if backend.edit(items).await.is_err() {
                     self.show(Screen::Retry(Fault::Local));
@@ -223,6 +204,12 @@ impl Controller {
     async fn next(&mut self) -> Option<Action> {
         loop {
             let url = match self.actions.recv().await? {
+                Action::Service(url) => {
+                    if let Ok(link) = tonaris_sync::core::links::parse_link(&url) {
+                        let _ = open(link.url).await;
+                    }
+                    continue;
+                }
                 Action::Help => format!("{}/help", self.options.web),
                 Action::Terms => format!("{}/terms", self.options.web),
                 Action::Privacy => format!("{}/privacy", self.options.web),

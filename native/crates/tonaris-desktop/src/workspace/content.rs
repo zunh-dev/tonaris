@@ -9,6 +9,42 @@ use gpui_kit::{
 };
 use tonaris_sync::core::{order, wire::Album};
 
+pub(super) fn plain(source: &str) -> String {
+    use tonaris_sync::core::description::{Block, Line, Run, parse};
+    fn line(runs: &Line) -> String {
+        runs.iter()
+            .map(|run| match run {
+                Run::Text(text) => text.clone(),
+                Run::Strong(label) | Run::Emphasis(label) | Run::Link { label, .. } => line(label),
+            })
+            .collect()
+    }
+    let lines = |rows: &Vec<Line>| rows.iter().map(line).collect::<Vec<_>>().join("\n");
+    parse(source)
+        .into_iter()
+        .map(|b| match b {
+            Block::Paragraph(rows) => lines(&rows),
+            Block::List {
+                ordered,
+                start,
+                items,
+            } => items
+                .iter()
+                .enumerate()
+                .map(|(i, rows)| {
+                    let prefix = if ordered {
+                        format!("{}.", usize::from(start) + i)
+                    } else {
+                        "•".into()
+                    };
+                    format!("{prefix} {}", lines(rows))
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
 pub(super) fn heading(text: impl Into<String>) -> Div {
     div()
         .text_size(px(16.))
@@ -139,7 +175,7 @@ impl Workspace {
         } else {
             section = section.child(heading(item.name.clone()));
             if !item.description.is_empty() {
-                section = section.child(note(item.description.replace('*', "")));
+                section = section.child(note(plain(&item.description)));
             }
             if item.albums() {
                 section = section.child(
@@ -255,11 +291,7 @@ impl Workspace {
                 linear_color_stop(rgb(style::BG_APP).opacity(0.65), 1.),
             )));
         }
-        let n = if item.albums() {
-            p.order.len()
-        } else {
-            p.albums.len()
-        };
+        let n = p.albums.len();
         let mut details = div()
             .flex()
             .items_center()
@@ -304,7 +336,7 @@ impl Workspace {
                     .px(px(6.))
                     .child("Edit header")
                     .on_click(cx.listener(|v, _, _, cx| {
-                        if v.header.take().is_none() {
+                        if v.header.is_none() {
                             v.header = v.page.as_deref().map(super::display::Header::new);
                         }
                         cx.notify();
@@ -317,7 +349,12 @@ impl Workspace {
         }
         row.child(div().flex_1()).child(self.layouts(p, false, cx))
     }
-    fn group_heading(&self, name: &'static str, n: usize, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn group_heading(
+        &self,
+        name: &'static str,
+        n: usize,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let collapsed = self.collapsed.contains(name);
         div()
             .w_full()
@@ -353,6 +390,7 @@ impl Workspace {
                         if !v.collapsed.remove(name) {
                             v.collapsed.insert(name);
                         }
+                        v.refresh_page(cx);
                         cx.notify();
                     }))
                     .test_support(),
@@ -417,7 +455,7 @@ impl Workspace {
                         .items_center()
                         .pb(px(6.))
                         .h(px(34.))
-                        .child(note(first.replace('*', "")).truncate().flex_1().min_w_0())
+                        .child(note(plain(first)).truncate().flex_1().min_w_0())
                         .child(button("More description").child("More").on_click(
                             cx.listener(|v, _, w, cx| v.open(Dialog::Description, w, cx)),
                         )),
@@ -494,7 +532,7 @@ impl Workspace {
         };
         let (top, mut y) = self.preface(p, available, header, cx);
         scroll = scroll.child(top);
-        if p.order.is_empty() {
+        if p.order.is_empty() && p.albums.is_empty() {
             return pane.child(scroll.child(self.empty(p, cx)));
         }
         let grid = p.layout == "grid";
@@ -517,10 +555,10 @@ impl Workspace {
         for (name, range) in &p.sections {
             if !name.is_empty() {
                 if offset > y {
-                    sticky = Some((*name, range.len()));
+                    sticky = Some((*name, p.counts[name]));
                     scroll = scroll.child(div().h(px(28.)));
                 } else {
-                    scroll = scroll.child(self.group_heading(name, range.len(), cx));
+                    scroll = scroll.child(self.group_heading(name, p.counts[name], cx));
                 }
                 y += 28.;
                 if self.collapsed.contains(name) {
@@ -709,7 +747,7 @@ impl Workspace {
             body = body.child(title().mt(px(8.)));
         }
         if let Some(first) = child.description.lines().next() {
-            body = body.child(note(first.replace('*', "")).text_size(px(12.)).truncate());
+            body = body.child(note(plain(first)).text_size(px(12.)).truncate());
         }
         body
     }
@@ -744,7 +782,7 @@ impl Workspace {
         } else {
             cell = cell.child(self.child_cell(id, grid));
         }
-        if p.sort.as_str() == "manual" {
+        if self.device.editing && p.sort.as_str() == "manual" {
             cell = self.movable(cell, p, index, grid, cx);
         }
         let target = id.clone();

@@ -143,6 +143,8 @@ impl Workspace {
         let (title, width) = match kind {
             Dialog::Index => ("Go to album", 410.),
             Dialog::Position => ("Move to position", 300.),
+            Dialog::Manual => ("Rearrange items", 300.),
+            Dialog::Groups => ("Release type", 280.),
             Dialog::Description => ("Description", 500.),
             Dialog::Search => ("Search", 460.),
             Dialog::Path => ("Path", 380.),
@@ -213,10 +215,31 @@ impl Workspace {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
         match kind {
             Dialog::Index | Dialog::Position => self.index_form(body, cx),
+            Dialog::Groups => {
+                if let Some(p) = &self.page {
+                    for (name, _) in &p.sections {
+                        if !name.is_empty() {
+                            body = body.child(self.group_heading(name, p.counts[name], cx));
+                        }
+                    }
+                }
+                body
+            }
+            Dialog::Manual => body.child(note("Rearranging needs manual order.")).child(
+                button("Switch to manual order")
+                    .child("Switch to manual order")
+                    .on_click(cx.listener(|v, _, w, cx| {
+                        if let Some(p) = &v.page {
+                            v.submit(p.update(json!({"sortMode":"manual","sortDir":p.dir})));
+                        }
+                        v.close(w, cx);
+                    }))
+                    .test_support(),
+            ),
             Dialog::Description => body.child(note(
                 self.page
                     .as_ref()
-                    .map_or_default(|p| p.description.replace('*', "")),
+                    .map_or_default(|p| super::content::plain(&p.description)),
             )),
             Dialog::Search => body.child(self.browse.clone()),
             Dialog::Account => self.account(body, cx),

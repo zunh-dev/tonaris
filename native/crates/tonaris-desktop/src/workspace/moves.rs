@@ -7,6 +7,7 @@ struct Drag {
     route: String,
     id: String,
     group: &'static str,
+    from: usize,
     label: String,
 }
 struct Label(String);
@@ -80,8 +81,14 @@ impl Workspace {
         }
         if let Some(command) = p.move_item(from, to, after) {
             self.cursor_id = Some(p.order[from].clone());
+            let name = p
+                .albums
+                .get(&p.order[from])
+                .map(|a| &a.title)
+                .or_else(|| self.catalog.items.get(&p.order[from]).map(|i| &i.name))
+                .map_or("item", String::as_str);
             self.message = Some(format!(
-                "Moved to {} of {}",
+                "Moved {name} to position {} of {}",
                 target - group.start + 1,
                 group.len()
             ));
@@ -111,49 +118,52 @@ impl Workspace {
             .map_or("", |s| s.0);
         let route = p.route.clone();
         let drag = Drag {
+            from: index,
             route: route.clone(),
             id: id.clone(),
             group,
             label,
         };
         let target = id.clone();
-        let handle = div()
-            .id(format!("move-{id}"))
-            .aria_label("Move to position")
-            .text_size(px(16.))
-            .text_color(rgb(style::FG_TERTIARY))
-            .px(px(4.))
-            .cursor_grab()
-            .child("⠿")
-            .when(grid, |h| {
-                h.absolute()
-                    .top(px(6.))
-                    .left(px(6.))
-                    .rounded_md()
-                    .bg(rgb(style::BG_APP).opacity(0.86))
-            })
-            .on_drag(drag, |drag, _, _, cx| cx.new(|_| Label(drag.label.clone())))
-            .on_click(cx.listener(move |v, _, w, cx| {
-                cx.stop_propagation();
-                v.cursor_id = Some(target.clone());
-                v.open(Dialog::Position, w, cx);
-            }));
-        cell.child(handle)
-            .drag_over::<Drag>(move |d, drag, _, _| {
-                if drag.group != group || drag.route != route {
-                    return d;
-                }
-                let d = if grid { d.border_l_2() } else { d.border_t_2() };
-                d.border_color(rgb(style::FOCUS))
-            })
-            .on_drop(cx.listener(move |v, drag: &Drag, _, cx| {
-                if let Some(page) = &v.page
-                    && page.route == drag.route
-                    && let Some(from) = page.order.iter().position(|id| *id == drag.id)
-                {
-                    v.reorder(from, index, from < index, cx);
-                }
-            }))
+        let cell = if grid {
+            cell.on_drag(drag, |drag, _, _, cx| cx.new(|_| Label(drag.label.clone())))
+        } else {
+            let handle = div()
+                .id(format!("move-{id}"))
+                .aria_label("Move to position")
+                .text_size(px(16.))
+                .text_color(rgb(style::FG_TERTIARY))
+                .px(px(4.))
+                .cursor_grab()
+                .child("⠿")
+                .on_drag(drag, |drag, _, _, cx| cx.new(|_| Label(drag.label.clone())))
+                .on_click(cx.listener(move |v, _, w, cx| {
+                    cx.stop_propagation();
+                    v.cursor_id = Some(target.clone());
+                    v.open(Dialog::Position, w, cx);
+                }));
+            cell.child(handle)
+        };
+        cell.drag_over::<Drag>(move |d, drag, _, _| {
+            if drag.group != group || drag.route != route || drag.from == index {
+                return d;
+            }
+            let d = match (grid, drag.from < index) {
+                (true, true) => d.border_r_2(),
+                (false, true) => d.border_b_2(),
+                (true, false) => d.border_l_2(),
+                (false, false) => d.border_t_2(),
+            };
+            d.border_color(rgb(style::FOCUS))
+        })
+        .on_drop(cx.listener(move |v, drag: &Drag, _, cx| {
+            if let Some(page) = &v.page
+                && page.route == drag.route
+                && let Some(from) = page.order.iter().position(|id| *id == drag.id)
+            {
+                v.reorder(from, index, from < index, cx);
+            }
+        }))
     }
     pub(super) fn collection_key(
         &mut self,
@@ -164,7 +174,7 @@ impl Workspace {
         let Some(p) = self.page.clone() else {
             return false;
         };
-        if p.order.is_empty() {
+        if p.order.is_empty() || p.route == "shared" {
             return false;
         }
         let key = e.keystroke.key.as_str();
@@ -172,7 +182,7 @@ impl Workspace {
         let at = self.active_index(&p);
         if mods.alt && matches!(key, "up" | "down") {
             if p.sort != SortMode::Manual {
-                self.open(Dialog::Display, w, cx);
+                self.open(Dialog::Manual, w, cx);
                 return true;
             }
             if let Some(g) = p.group(at) {

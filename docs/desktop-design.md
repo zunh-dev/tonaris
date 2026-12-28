@@ -84,7 +84,7 @@ In Manual, show an insertion line and destination as the person drags a handle. 
 
 *As built in #727.* The desktop reads complete views on a worker and builds the visible rows with one extra row on either side. Each personal display change goes through the normal sync queue. Select **Edit header** in Edit to choose a cover or **Color only**. Use **Top**, **Bottom**, **−** and **+** to adjust vertical position. Save sends only the fields changed since opening the editor.
 
-In Manual, drag the grip or click it to enter a position. Alt+Up and Alt+Down move one place. Hold Shift too to move to an end of the current group. In Gatefold, press / to search by artist, title or position.
+In Manual, enter Edit to drag a card or a row’s grip. Click a grip to enter a position. In either mode, Display offers Move to position. Alt+Up and Alt+Down move one place. Hold Shift too to move to an end of the current group. In Gatefold, press / to search by artist, title or position.
 
 ## DS-136. List and Album
 

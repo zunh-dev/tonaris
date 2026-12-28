@@ -156,6 +156,7 @@ pub async fn live(
     origin: &str,
     api: &tonaris_sync::Client,
     user: &crate::auth::Identity,
+    browser: &reqwest::Client,
 ) -> anyhow::Result<()> {
     use tonaris_sync::{Paths, Session, Status, Store};
     let temp = tempfile::tempdir()?;
@@ -185,6 +186,7 @@ pub async fn live(
         api,
         &data,
         Paths::at(other.path(), other.path(), origin, &user.id)?,
+        browser,
     )
     .await?;
     let device = check_routes(data)?;
@@ -516,6 +518,7 @@ async fn sync_positions(
     api: &tonaris_sync::Client,
     data: &Library,
     paths: tonaris_sync::Paths,
+    browser: &reqwest::Client,
 ) -> anyhow::Result<()> {
     use serde_json::json;
     use tokio::time::{Duration, timeout};
@@ -562,6 +565,15 @@ async fn sync_positions(
         page::Page::read(&current, &catalog.items[&list])
     };
     let before = read()?;
+    timeout(
+        limit,
+        browser
+            .post("http://localhost/order")
+            .body(list.clone())
+            .send(),
+    )
+    .await??
+    .error_for_status()?;
     let command = before.move_item(1, 0, false).context("move to top")?;
     session.local(move |s| s.enqueue(&[command])).await?;
     timeout(
@@ -573,5 +585,57 @@ async fn sync_positions(
     assert_eq!(after.order[0], before.order[1]);
     assert_eq!(before.albums, after.albums);
     reader.stop().await;
+    Ok(())
+}
+
+#[test]
+fn layout_compares_both_fields_and_preserves_markdown_literals() -> anyhow::Result<()> {
+    use serde_json::json;
+    let start = json!({"gatefold":null,"layout":null});
+    let edit = page::patch(Some("unsorted"), &start, json!({"gatefold":true})).context("fold")?;
+    let body = serde_json::to_value(edit)?;
+    assert_eq!(body["base"], start);
+    assert_eq!(
+        body["args"],
+        json!({"viewKey":"unsorted","gatefold":true,"layout":null})
+    );
+    let defaults = json!({"layout":"rows","gatefold":false});
+    let body = serde_json::to_value(page::patch(None, &defaults, json!({"layout":"grid"})))?;
+    assert_eq!(body["base"], defaults);
+    assert_eq!(body["args"], json!({"layout":"grid","gatefold":false}));
+    assert_eq!(content::plain("A*Teens and **B**"), "A*Teens and B");
+    Ok(())
+}
+
+#[test]
+fn hidden_group_is_absent_from_navigation_but_keeps_manual_positions() -> anyhow::Result<()> {
+    use serde_json::json;
+    let mut data = Library::demo(&DemoBackend::open()?);
+    let (_temp, mut store) = local_store()?;
+    let catalog = Catalog::read(&data.copy, &Inbox::default(), None, false)?;
+    let list = catalog
+        .items
+        .values()
+        .find(|i| i.name == "Late night")
+        .context("list")?;
+    let edit = page::patch(
+        Some(&list.id),
+        &json!({}),
+        json!({"grouped":true,"sortMode":"manual","sortDir":"asc"}),
+    )
+    .context("choice")?;
+    store.enqueue(&[edit])?;
+    data.copy = store.snapshot();
+    let mut p = page::Page::read(&data, list)?;
+    let full = p.sequence.clone();
+    let count = p.counts["album"];
+    p.collapse(&std::collections::HashSet::from(["album"]));
+    assert_eq!(p.order.len(), full.len() - count);
+    assert_eq!(p.sequence, full);
+    assert!(
+        p.order
+            .iter()
+            .all(|id| tonaris_sync::core::order::group(&p.albums[id]) != "album")
+    );
     Ok(())
 }

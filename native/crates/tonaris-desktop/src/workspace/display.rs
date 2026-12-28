@@ -249,16 +249,33 @@ impl Workspace {
                     b.bg(rgb(style::BG_SELECTED))
                 })
                 .child(label);
-            controls=controls.child(option.on_click(cx.listener(move|v,_,_,cx|{
-      let Some(draft)=&mut v.header else{return};
-      match label{
-       "Auto"=>draft.draft=json!({"headerAlbumId":null,"headerQuiet":null,"headerPosition":null}),
-       "Color only"=>draft.draft["headerQuiet"]=if quiet{Value::Null}else{true.into()},
-       "Save header"=>{let command=draft.save();v.submit(command);v.header=None;}
-       _=>v.header=None
-      }
-      cx.notify();
-   })).test_support());
+            controls = controls.child(
+                option
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        let Some(draft) = &mut v.header else { return };
+                        match label {
+                            "Auto" => {
+                                draft.draft = json!({
+                                    "headerAlbumId": null,
+                                    "headerQuiet": null,
+                                    "headerPosition": null,
+                                });
+                            }
+                            "Color only" => {
+                                draft.draft["headerQuiet"] =
+                                    if quiet { Value::Null } else { true.into() }
+                            }
+                            "Save header" => {
+                                let edit = draft.save();
+                                v.submit(edit);
+                                v.header = None;
+                            }
+                            _ => v.header = None,
+                        }
+                        cx.notify();
+                    }))
+                    .test_support(),
+            );
         }
         controls
     }
