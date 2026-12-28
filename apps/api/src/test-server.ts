@@ -29,7 +29,9 @@ for (let index = 0; index < count; index += 1) {
   const second = await t.signIn(email);
   accounts.push({ id: first.id, email, sessions: [first.cookie, second.cookie] });
 }
-console.log(JSON.stringify({ url, webOrigin: t.config.webOrigin, accounts }));
+console.log(
+  JSON.stringify({ url, apiOrigin: t.config.apiOrigin, webOrigin: t.config.webOrigin, accounts }),
+);
 
 async function stop() {
   // A request a client gave up on just before may still be running (the server can't cancel it); give it a moment

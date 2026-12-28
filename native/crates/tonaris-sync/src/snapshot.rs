@@ -1,0 +1,338 @@
+use crate::{
+    locked,
+    outbox::{Report, Save},
+};
+use anyhow::{Result, ensure};
+use rusqlite::{Connection, OpenFlags};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+use tonaris_core::{
+    normalize::{SearchText, latin_key},
+    search::rank,
+};
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Device {
+    pub last_view: Option<String>,
+    pub show_lists: Option<bool>,
+    pub window: Option<[i32; 4]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Owned,
+    Checking,
+    Edit,
+    View,
+    Lost,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Stopped,
+    Connecting,
+    CatchingUp(usize),
+    Live,
+    Reconnecting,
+    SignedOut,
+}
+
+type Rows = Arc<Vec<Value>>;
+#[derive(Debug, Hash, PartialEq, Eq, Clone)]
+pub enum Query {
+    Id(String, String),
+    Kind(String),
+    Group(String, String),
+    Lists(String),
+    Unsorted,
+}
+impl Query {
+    fn fetch(&self, db: &Connection) -> Result<Rows> {
+        let (filter, kind, key) = match self {
+            Self::Id(kind, key) => ("kind=?1 AND id=?2", kind.as_str(), key.as_str()),
+            Self::Kind(kind) => ("kind=?1 AND ?2=''", kind.as_str(), ""),
+            Self::Group(kind, key) => ("kind=?1 AND owner=?2", kind.as_str(), key.as_str()),
+            Self::Lists(key) => ("kind=?1 AND target=?2", "membership", key.as_str()),
+            Self::Unsorted => (
+                "kind=?1 AND NOT EXISTS(SELECT 1 FROM records m WHERE m.kind=?2 AND m.target=records.id AND m.visible!='null') ORDER BY id DESC",
+                "album",
+                "membership",
+            ),
+        };
+        let mut stmt = db.prepare_cached(&format!(
+            "SELECT visible FROM records WHERE visible!='null' AND {filter}"
+        ))?;
+        let mut rows = stmt.query([kind, key])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            found.push(serde_json::from_slice(row.get_ref(0)?.as_bytes()?)?);
+        }
+        Ok(Arc::new(found))
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Dirty {
+    pub all: bool,
+    pub queries: HashSet<Query>,
+    pub names: HashSet<(String, String)>,
+}
+impl Dirty {
+    pub fn touch(&mut self, kind: &str, id: &str, owner: &str, target: &str) {
+        if self.all {
+            return;
+        }
+        self.queries.insert(Query::Kind(kind.into()));
+        self.queries.insert(Query::Id(kind.into(), id.into()));
+        self.queries.insert(Query::Group(kind.into(), owner.into()));
+        if kind == "membership" {
+            self.queries.insert(Query::Lists(target.into()));
+        }
+        if matches!(kind, "album" | "membership") {
+            self.queries.insert(Query::Unsorted);
+        }
+        if matches!(kind, "album" | "container") {
+            self.names.insert((kind.into(), id.into()));
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Name {
+    id: String,
+    group: String,
+    title: SearchText,
+    artist: Option<SearchText>,
+}
+impl Name {
+    fn new(id: String, group: String, title: &str, artist: Option<&str>) -> Self {
+        Self {
+            id,
+            group,
+            title: SearchText::new(title),
+            artist: artist.map(SearchText::new),
+        }
+    }
+}
+
+// Shards let one title change without cloning or normalizing the entire index.
+const SHARDS: usize = 256;
+fn partition(id: &str) -> usize {
+    id.bytes()
+        .rev()
+        .take(6)
+        .fold(0usize, |n, b| (n * 31 + usize::from(b)) % SHARDS)
+}
+#[derive(Debug, Clone)]
+struct Names(Vec<Arc<Vec<Name>>>);
+impl Names {
+    fn load(db: &Connection) -> Result<Self> {
+        let mut result = Self((0..SHARDS).map(|_| Arc::new(Vec::new())).collect());
+        let mut stmt=db.prepare("SELECT id,coalesce(json_extract(visible,'$.kind'),'album'),coalesce(json_extract(visible,'$.title'),json_extract(visible,'$.name')),json_extract(visible,'$.artistCredit') FROM records WHERE kind IN ('album','container') AND visible!='null'")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            let slot = partition(&id);
+            Arc::make_mut(&mut result.0[slot]).push(Name::new(
+                id,
+                row.get(1)?,
+                row.get_ref(2)?.as_str()?,
+                row.get_ref(3)?.as_str_or_null()?,
+            ));
+        }
+        Ok(result)
+    }
+    fn update(&mut self, db: &Connection, kind: &str, id: &str) -> Result<()> {
+        let bucket = Arc::make_mut(&mut self.0[partition(id)]);
+        bucket.retain(|n| n.id != id || (n.group == "album") != (kind == "album"));
+        if let Some(item) = Query::Id(kind.into(), id.into()).fetch(db)?.first() {
+            bucket.push(Name::new(
+                id.into(),
+                item["kind"].as_str().unwrap_or("album").into(),
+                item["title"]
+                    .as_str()
+                    .or_else(|| item["name"].as_str())
+                    .unwrap_or_default(),
+                item["artistCredit"].as_str(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default, Debug, Clone)]
+struct Indexes {
+    groups: HashMap<Query, Rows>,
+    names: Option<Names>,
+}
+#[derive(Debug)]
+struct Read {
+    db: Connection,
+    index: Indexes,
+}
+
+#[derive(Debug, Clone)]
+pub struct CollectionSnapshot {
+    pub seq: Option<u64>,
+    pub device: Device,
+    pub status: Status,
+    pub access: Access,
+    pub elsewhere: Arc<HashSet<String>>,
+    read: Arc<Mutex<Read>>,
+    epoch: Arc<AtomicU64>,
+    revision: u64,
+}
+
+impl CollectionSnapshot {
+    pub(crate) fn pin(
+        path: &Path,
+        access: Access,
+        epoch: &Arc<AtomicU64>,
+        previous: Option<&Self>,
+        dirty: &Dirty,
+        elsewhere: HashSet<String>,
+    ) -> Result<Self> {
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.execute_batch("BEGIN")?;
+        // The first read pins this transaction to the exact WAL commit.
+        let (seq, device): (Option<i64>, String) =
+            db.query_row("SELECT seq,device FROM meta", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+        let seq = seq.map(u64::try_from).transpose()?;
+        let mut index = Indexes::default();
+        if let Some(last) = previous
+            && !dirty.all
+        {
+            index = locked(&last.read)?.index.clone();
+            for key in &dirty.queries {
+                index.groups.remove(key);
+            }
+            if let Some(names) = &mut index.names {
+                for (kind, id) in &dirty.names {
+                    names.update(&db, kind, id)?;
+                }
+            }
+        }
+        Ok(Self {
+            seq,
+            device: serde_json::from_str(&device)?,
+            status: previous.map_or(Status::Stopped, |s| s.status),
+            access,
+            elsewhere: Arc::new(elsewhere),
+            read: Arc::new(Mutex::new(Read { db, index })),
+            epoch: epoch.clone(),
+            revision: epoch.load(Ordering::Acquire),
+        })
+    }
+    fn check(&self) -> Result<()> {
+        ensure!(
+            self.epoch.load(Ordering::Acquire) == self.revision
+                && !matches!(self.access, Access::Checking | Access::Lost)
+                && self.status != Status::SignedOut,
+            "collection unavailable"
+        );
+        Ok(())
+    }
+    fn rows(&self, query: Query) -> Result<Rows> {
+        self.check()?;
+        let mut read = locked(&self.read)?;
+        if let Some(hit) = read.index.groups.get(&query) {
+            return Ok(hit.clone());
+        }
+        let rows = query.fetch(&read.db)?;
+        if read.index.groups.len() >= 2048 {
+            read.index.groups.clear();
+        }
+        read.index.groups.insert(query, rows.clone());
+        drop(read);
+        Ok(rows)
+    }
+    /// # Errors
+    /// These reads can fail on revoked access, invalid stored records or database errors.
+    pub fn record<T: DeserializeOwned>(&self, kind: &str, id: &str) -> Result<Option<T>> {
+        self.rows(Query::Id(kind.into(), id.into()))?
+            .first()
+            .map(T::deserialize)
+            .transpose()
+            .map_err(Into::into)
+    }
+    /// # Errors
+    /// Returns storage or access errors.
+    pub fn all(&self, kind: &str) -> Result<Rows> {
+        self.rows(Query::Kind(kind.into()))
+    }
+    /// Children of a folder, entries in a list, links and field values of an album or positions in a view.
+    /// # Errors
+    /// Returns storage or access errors.
+    pub fn group(&self, kind: &str, key: &str) -> Result<Rows> {
+        self.rows(Query::Group(kind.into(), key.into()))
+    }
+    /// # Errors
+    /// Returns storage or access errors.
+    pub fn memberships(&self, album: &str) -> Result<Rows> {
+        self.rows(Query::Lists(album.into()))
+    }
+    /// # Errors
+    /// Returns storage or access errors.
+    pub fn unsorted(&self) -> Result<Rows> {
+        self.rows(Query::Unsorted)
+    }
+    /// # Errors
+    /// Returns storage or access errors.
+    pub fn count(&self, kind: &str, group: &str) -> Result<usize> {
+        Ok(self.group(kind, group)?.len())
+    }
+    /// # Errors
+    /// Returns storage or access errors.
+    pub fn saves(&self) -> Result<Vec<Save>> {
+        self.check()?;
+        crate::outbox::saves(&locked(&self.read)?.db)
+    }
+    /// # Errors
+    /// Returns storage or access errors.
+    pub fn reports(&self) -> Result<Vec<Report>> {
+        self.check()?;
+        crate::outbox::reports(&locked(&self.read)?.db)
+    }
+    /// Build the name index once on a background worker.
+    /// # Errors
+    /// Returns storage or access errors.
+    pub fn prepare_search(&self) -> Result<()> {
+        self.check()?;
+        let mut read = locked(&self.read)?;
+        if read.index.names.is_none() {
+            read.index.names = Some(Names::load(&read.db)?);
+        }
+        drop(read);
+        Ok(())
+    }
+    /// # Errors
+    /// Returns storage or access errors. The result is the total and the highest ranked IDs.
+    pub fn search(&self, group: &str, query: &str, limit: usize) -> Result<(usize, Vec<String>)> {
+        self.prepare_search()?;
+        let names = locked(&self.read)?.index.names.clone();
+        let rows = names
+            .iter()
+            .flat_map(|n| n.0.iter())
+            .flat_map(|b| b.iter())
+            .filter(|n| n.group == group);
+        let page = rank(
+            rows.map(|n| (n.id.as_str(), &n.title, n.artist.as_ref())),
+            &latin_key(query),
+            limit,
+        );
+        Ok((
+            page.total,
+            page.ids.into_iter().map(str::to_owned).collect(),
+        ))
+    }
+}

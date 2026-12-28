@@ -10,6 +10,8 @@
   "scripts": {
     "build": "bun run --filter './apps/*' build",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run check:workspace && bun run check:refs && bun run check:specs && bun run db:check && bun run openapi:check && bun test && bun run test:e2e && bun run test:e2e:webkit:smoke",
+    "bench:desktop": "bun tooling/src/workload/desktop.ts",
+    "test:desktop-sync": "bun tooling/src/test-native-sync.ts",
     "check:desktop": "bun tooling/src/check-desktop.ts",
     "check:refs": "bun tooling/src/drift/references.ts",
     "check:specs": "bun --bun openspec validate --all --strict",

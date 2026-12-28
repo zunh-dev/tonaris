@@ -149,10 +149,11 @@ impl SearchText {
                 }
                 start = self.key.ceil_char_boundary(at + 1);
             }
-            return self.key.contains(query).then_some(2);
+            return (start > 0).then_some(2);
         }
         // Keep only reachable query offsets. Never enumerate whole strings of alternatives.
         let mut states = Vec::<(usize, u8)>::new();
+        let mut reached = Vec::new();
         let mut best = None;
         let mut pos = 0;
         let mut choices = self.alternatives.iter().peekable();
@@ -176,7 +177,7 @@ impl SearchText {
                 1
             };
             states.push((0, tier));
-            let mut reached = Vec::new();
+            reached.clear();
             for &(matched, rank) in &states {
                 let rest = &query[matched..];
                 for &option in options {
@@ -200,7 +201,7 @@ impl SearchText {
                     }
                 }
             }
-            states = reached;
+            std::mem::swap(&mut states, &mut reached);
             pos += options[0].len();
         }
         best
@@ -216,5 +217,9 @@ pub fn matches(query: &str, text: &str) -> bool {
 
 /// JS compares UTF-16 code units, including for non-BMP names.
 pub(crate) fn compare(a: &str, b: &str) -> std::cmp::Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
+    if a.is_ascii() && b.is_ascii() {
+        a.cmp(b)
+    } else {
+        a.encode_utf16().cmp(b.encode_utf16())
+    }
 }

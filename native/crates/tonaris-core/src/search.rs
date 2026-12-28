@@ -33,26 +33,32 @@ pub struct Results<'a> {
     pub albums: Page<'a>,
 }
 
-fn page<'a>(entries: &[Entry<'a>], key: &str, limit: usize) -> Page<'a> {
+pub type Candidate<'id, 'text> = (&'id str, &'text SearchText, Option<&'text SearchText>);
+
+/// Rank the engine's incremental name index with the same comparisons as a borrowed snapshot.
+pub fn rank<'id, 'text>(
+    entries: impl Iterator<Item = Candidate<'id, 'text>>,
+    key: &str,
+    limit: usize,
+) -> Page<'id> {
+    if key.is_empty() {
+        return Page {
+            total: 0,
+            ids: vec![],
+        };
+    }
     let mut found: Vec<_> = entries
-        .iter()
         .filter_map(|row| {
-            let title = row.text.tier(key);
-            let artist = row.artist.as_ref().and_then(|v| v.tier(key));
-            let tier = title.into_iter().chain(artist).min()?;
-            Some((tier, row))
+            let title = row.1.tier(key);
+            let artist = row.2.and_then(|v| v.tier(key));
+            Some((title.into_iter().chain(artist).min()?, row))
         })
         .collect();
-    let by_rank = |(ta, a): &(u8, &Entry<'_>), (tb, b): &(u8, &Entry<'_>)| {
+    let by_rank = |(ta, a): &(u8, Candidate<'_, '_>), (tb, b): &(u8, Candidate<'_, '_>)| {
         ta.cmp(tb)
-            .then_with(|| compare(&a.text.key, &b.text.key))
-            .then_with(|| {
-                compare(
-                    a.artist.as_ref().map_or("", |t| &t.key),
-                    b.artist.as_ref().map_or("", |t| &t.key),
-                )
-            })
-            .then_with(|| a.id.cmp(b.id))
+            .then_with(|| compare(&a.1.key, &b.1.key))
+            .then_with(|| compare(a.2.map_or("", |t| &t.key), b.2.map_or("", |t| &t.key)))
+            .then_with(|| a.0.cmp(b.0))
     };
     let total = found.len();
     if total > limit {
@@ -62,8 +68,18 @@ fn page<'a>(entries: &[Entry<'a>], key: &str, limit: usize) -> Page<'a> {
     found.sort_unstable_by(by_rank);
     Page {
         total,
-        ids: found.into_iter().map(|(_, row)| row.id).collect(),
+        ids: found.into_iter().map(|(_, row)| row.0).collect(),
     }
+}
+
+fn page<'a>(entries: &[Entry<'a>], key: &str, limit: usize) -> Page<'a> {
+    rank(
+        entries
+            .iter()
+            .map(|row| (row.id, &row.text, row.artist.as_ref())),
+        key,
+        limit,
+    )
 }
 
 impl<'a> Index<'a> {
