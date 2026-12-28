@@ -17,6 +17,7 @@
     "*.config.ts",
     "server.ts",
     "wait-for-api.ts",
-    "scripts/help-pages.ts"
+    "scripts/help-pages.ts",
+    "scripts/native-tables.ts"
   ]
 }
