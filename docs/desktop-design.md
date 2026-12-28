@@ -62,7 +62,7 @@ Show a container's color or its nearest ancestor's color on its symbol and map b
 
 *As built in #726.* The native shell uses the web icon drawings, bundled Inter Variable and JetBrains Mono. It uses a static change of state for navigation, including when reduced motion is on. The sidebar draws only visible rows. Its selected row has a plain fill and a medium label. In the tree, Left closes a folder or goes to its parent, Right opens it or reaches its first child, and Enter visits the focused location. F6 moves focus between the collection and the tree. Select the current name or press ⌘L on macOS or Ctrl+L on Linux to open the path. Use Up, Down and Enter to visit a parent.
 
-The demo starts in Late night. A live account starts at Collection or its last accessible location. The toolbar and tree stay in place while switching destinations. The initial cover preview, manual entry and sort controls exercise navigation. The full album views belong to #728. The other destinations gain their own tools in the following issues.
+The demo starts in Late night. A live account starts at Collection or its last accessible location. The toolbar and tree stay in place while switching destinations. The initial cover preview, manual entry and sort controls exercise navigation. The full browsing views belong to #727 and the album inspector to #728. The other destinations gain their own tools in the following issues.
 
 ## DS-134. Panorama, Grid and Rows
 
