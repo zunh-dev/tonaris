@@ -1,0 +1,102 @@
+{
+  "$comment": "FR-05.1, FR-05.3, FR-05.5–FR-05.9. IDs stand in for ascending UUIDv7s. Albums start in list entry order. An empty artistCredit means no artist. Each sort gives the combined order and the nonempty sections in display order. Manual keys are partial and may tie.",
+  "albums": [
+    { "id": "c", "title": "Café", "artistCredit": "Été", "originalYear": 2000, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "ep", "isLive": false },
+    { "id": "g", "title": "夜", "artistCredit": "青", "originalYear": null, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": null, "isLive": null },
+    { "id": "b", "title": "CAFE", "artistCredit": "ETE", "originalYear": 2000, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "single", "isLive": null },
+    { "id": "f", "title": "Æther", "artistCredit": "Bjørn", "originalYear": 2024, "recordingYearStart": 1978, "recordingYearEnd": 1980, "releaseType": "album", "isLive": true },
+    { "id": "d", "title": "cafe", "artistCredit": "", "originalYear": null, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "album", "isLive": false },
+    { "id": "a", "title": "Σήμα", "artistCredit": "Ιώ", "originalYear": 2020, "recordingYearStart": 1979, "recordingYearEnd": null, "releaseType": "compilation", "isLive": false },
+    { "id": "h", "title": "Amber", "artistCredit": "Són", "originalYear": 2000, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "album", "isLive": null },
+    { "id": "e", "title": "Oasis", "artistCredit": "", "originalYear": 1996, "recordingYearStart": null, "recordingYearEnd": null, "releaseType": "ep", "isLive": false }
+  ],
+  "albumKeys": { "h": "a0", "e": "Zz", "d": "a0" },
+  "unsorted": ["h", "g", "f", "e", "d", "c", "b", "a"],
+  "albumSorts": {
+    "year": {
+      "asc": {
+        "combined": ["f", "a", "e", "h", "b", "c", "d", "g"],
+        "sections": [
+          {"group": "album", "ids": ["h", "d"]},
+          {"group": "ep", "ids": ["e", "c"]},
+          {"group": "single", "ids": ["b"]},
+          {"group": "live", "ids": ["f"]},
+          {"group": "compilation", "ids": ["a"]},
+          {"group": "unclassified", "ids": ["g"]}
+        ]
+      },
+      "desc": {
+        "combined": ["h", "b", "c", "e", "a", "f", "d", "g"],
+        "sections": [
+          {"group": "album", "ids": ["h", "d"]},
+          {"group": "ep", "ids": ["c", "e"]},
+          {"group": "single", "ids": ["b"]},
+          {"group": "live", "ids": ["f"]},
+          {"group": "compilation", "ids": ["a"]},
+          {"group": "unclassified", "ids": ["g"]}
+        ]
+      }
+    },
+    "name": {
+      "asc": {
+        "combined": ["h", "d", "b", "c", "e", "f", "a", "g"],
+        "sections": [
+          {"group": "album", "ids": ["h", "d"]},
+          {"group": "ep", "ids": ["c", "e"]},
+          {"group": "single", "ids": ["b"]},
+          {"group": "live", "ids": ["f"]},
+          {"group": "compilation", "ids": ["a"]},
+          {"group": "unclassified", "ids": ["g"]}
+        ]
+      },
+      "desc": {
+        "combined": ["g", "a", "f", "e", "d", "b", "c", "h"],
+        "sections": [
+          {"group": "album", "ids": ["d", "h"]},
+          {"group": "ep", "ids": ["e", "c"]},
+          {"group": "single", "ids": ["b"]},
+          {"group": "live", "ids": ["f"]},
+          {"group": "compilation", "ids": ["a"]},
+          {"group": "unclassified", "ids": ["g"]}
+        ]
+      }
+    },
+    "manual": {
+      "asc": {
+        "combined": ["e", "d", "h", "c", "g", "b", "f", "a"],
+        "sections": [
+          {"group": "album", "ids": ["d", "h"]},
+          {"group": "ep", "ids": ["e", "c"]},
+          {"group": "single", "ids": ["b"]},
+          {"group": "live", "ids": ["f"]},
+          {"group": "compilation", "ids": ["a"]},
+          {"group": "unclassified", "ids": ["g"]}
+        ]
+      },
+      "desc": {
+        "combined": ["e", "d", "h", "c", "g", "b", "f", "a"],
+        "sections": [
+          {"group": "album", "ids": ["d", "h"]},
+          {"group": "ep", "ids": ["e", "c"]},
+          {"group": "single", "ids": ["b"]},
+          {"group": "live", "ids": ["f"]},
+          {"group": "compilation", "ids": ["a"]},
+          {"group": "unclassified", "ids": ["g"]}
+        ]
+      }
+    }
+  },
+  "containers": [
+    { "id": "e", "kind": "folder", "name": "Köln" },
+    { "id": "d", "kind": "list", "name": "Arvo" },
+    { "id": "a", "kind": "list", "name": "東京" },
+    { "id": "b", "kind": "folder", "name": "Koln" },
+    { "id": "c", "kind": "folder", "name": "Oslo" }
+  ],
+  "containerKeys": { "d": "Zz", "b": "a0" },
+  "containerSorts": {
+    "name": { "asc": ["b", "e", "c", "d", "a"], "desc": ["c", "b", "e", "a", "d"] },
+    "created": { "asc": ["b", "c", "e", "a", "d"], "desc": ["e", "c", "b", "d", "a"] },
+    "manual": { "asc": ["d", "b", "a", "c", "e"], "desc": ["d", "b", "a", "c", "e"] }
+  }
+}

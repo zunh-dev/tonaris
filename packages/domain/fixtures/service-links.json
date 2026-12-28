@@ -1,0 +1,26 @@
+{
+  "$comment": "FR-06.5, FR-06.6. For each album, choose only saved links in the person's order. Web opens url. App uses appUrl when available and opens url otherwise. Settings can name a service with no saved link.",
+  "albums": [
+    {
+      "order": [],
+      "links": [
+        { "service": "tidal", "url": "https://tidal.com/album/77654321", "appUrl": "tidal://album/77654321" },
+        { "service": "qobuz", "url": "https://open.qobuz.com/album/0060253780880", "appUrl": "qobuzapp://album/0060253780880" },
+        { "service": "apple-music", "url": "https://music.apple.com/fi/album/1440783617", "appUrl": "music://music.apple.com/fi/album/1440783617" },
+        { "service": "youtube-music", "url": "https://music.youtube.com/playlist?list=OLAK5uy_nWC5iqagpZUFETQCWd8k-Fi_Ec3cWwClM", "appUrl": null },
+        { "service": "spotify", "url": "https://open.spotify.com/album/1KQ1Pf4ikoK1jBbOtOHvOv", "appUrl": "spotify:album:1KQ1Pf4ikoK1jBbOtOHvOv" }
+      ],
+      "services": ["spotify", "apple-music", "qobuz", "tidal", "youtube-music"]
+    },
+    {
+      "order": ["qobuz", "tidal", "tidal"],
+      "links": [
+        { "service": "apple-music", "url": "https://music.apple.com/us/album/1440783617?i=1440783622", "appUrl": "music://music.apple.com/us/album/1440783617?i=1440783622" },
+        { "service": "spotify", "url": "https://open.spotify.com/track/3oo3sYwFzKqVvnpQyiAkNx", "appUrl": "spotify:track:3oo3sYwFzKqVvnpQyiAkNx" },
+        { "service": "tidal", "url": "https://tidal.com/track/12345678", "appUrl": "tidal://track/12345678" }
+      ],
+      "services": ["tidal", "spotify", "apple-music"]
+    },
+    { "order": ["spotify"], "links": [], "services": [] }
+  ]
+}
