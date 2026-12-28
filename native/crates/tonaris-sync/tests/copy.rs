@@ -1,0 +1,333 @@
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tonaris_core::wire::{Change, Mutation};
+use tonaris_sync::{Access, Device, Lane, Paths, Request, Resubmitted, Stage, Store};
+
+const TRACE: &str = include_str!("../../../../packages/domain/fixtures/sync.json");
+fn setup() -> Result<(tempfile::TempDir, Paths, Store, Value)> {
+    let dir = tempfile::tempdir()?;
+    let paths = Paths::at(
+        dir.path(),
+        &dir.path().join("cache"),
+        "https://a.test",
+        "person",
+    )?;
+    let mut store = Store::open(paths.clone(), None)?;
+    let trace: Value = serde_json::from_str(TRACE)?;
+    store.bootstrap(trace["snapshots"][0].to_string().as_bytes())?;
+    Ok((dir, paths, store, trace))
+}
+#[test]
+fn copy_is_atomic_across_gaps_and_restart() -> Result<()> {
+    let (dir, paths, mut store, trace) = setup()?;
+    let initial = store.snapshot();
+    let mut updates = store.subscribe();
+    let changes: Vec<Change> = serde_json::from_value(trace["streams"][0]["changes"].clone())?;
+    let mut invalid = changes.clone();
+    invalid[1].seq += 1;
+    assert!(store.apply(&invalid).is_err());
+    assert!(store.bootstrap(&b"{\"albums\": ["[..]).is_err());
+    assert!(!updates.has_changed()?);
+    store.apply(&changes)?;
+    assert_eq!(updates.borrow_and_update().seq, Some(7));
+    assert_eq!(initial.all("album")?[0]["title"], "Lights");
+    assert_eq!(store.snapshot().all("album")?[0]["title"], "Shore");
+    assert!(store.snapshot().elsewhere.contains(&changes[0].id));
+    let device = Device {
+        last_view: Some("unsorted".into()),
+        show_lists: Some(true),
+        window: Some([10, 20, 1200, 820]),
+    };
+    store.remember(&device)?;
+    drop(store);
+    let reopened = Store::open(paths.clone(), None)?;
+    assert_eq!(reopened.snapshot().device, device);
+    assert_eq!(reopened.snapshot().seq, Some(7));
+    for (api, person) in [
+        ("https://a.test", "different"),
+        ("https://b.test", "person"),
+    ] {
+        let other = Paths::at(dir.path(), dir.path(), api, person)?;
+        assert_eq!(Store::open(other, None)?.snapshot().seq, None);
+    }
+    drop((updates, reopened, initial));
+    paths.clear()?;
+    assert!(!paths.database(None).exists());
+    Ok(())
+}
+
+#[test]
+fn awaiting_position_and_late_conflict() -> Result<()> {
+    let (_dir, paths, mut store, trace) = setup()?;
+    let request: Mutation = serde_json::from_value(trace["writes"][0]["mutation"].clone())?;
+    let id = request.mutation_id.clone();
+    store.enqueue(std::slice::from_ref(&request))?;
+    assert_eq!(store.snapshot().all("album")?[0]["title"], "Another title");
+    assert_eq!(store.snapshot().search("album", "another", 8)?.0, 1);
+    let original = serde_json::to_value(store.next(Lane::Main)?)?;
+    drop(store);
+    let mut resumed = Store::open(paths.clone(), None)?;
+    assert_eq!(resumed.snapshot().saves()?[0].stage, Stage::Unconfirmed);
+    assert_eq!(serde_json::to_value(resumed.next(Lane::Main)?)?, original);
+    resumed.answered(&[serde_json::from_value(
+        trace["writes"][0]["responses"][1]["body"].clone(),
+    )?])?;
+    assert_eq!(resumed.snapshot().all("album")?[0]["title"], "Lights");
+    resumed.apply(&serde_json::from_value::<Vec<_>>(
+        trace["streams"][0]["changes"].clone(),
+    )?)?;
+    drop(resumed);
+    let mut retry = Store::open(paths, None)?;
+    assert_eq!(retry.snapshot().saves()?[0].stage, Stage::Conflict);
+    let submitted = retry.resubmit(&[id])?;
+    let Resubmitted::Sent(fresh) = &submitted[0] else {
+        return Err(anyhow::anyhow!("no retry"));
+    };
+    assert_ne!(*fresh, request.mutation_id);
+    let job = serde_json::to_value(retry.next(Lane::Main)?)?;
+    assert_eq!(job["base"]["title"], "Shore");
+    retry.answered(&[serde_json::from_value(
+        json!({"mutationId":fresh,"outcome":{"status":"confirmed","seq":8,"result":{}}}),
+    )?])?;
+    assert_eq!(retry.snapshot().saves()?[0].stage, Stage::Waiting);
+    assert!(retry.next(Lane::Main)?.is_none());
+    let mut event = trace["streams"][2]["changes"][0].clone();
+    event["mutationId"] = json!(fresh);
+    event["data"]["title"] = job["args"]["title"].clone();
+    retry.apply(&[serde_json::from_value(event)?])?;
+    assert_eq!(retry.snapshot().saves()?[0].stage, Stage::Confirmed);
+    assert!(retry.snapshot().elsewhere.is_empty());
+    assert_eq!(retry.snapshot().search("album", "another", 8)?.0, 1);
+    Ok(())
+}
+
+#[test]
+fn two_lanes_and_batch_boundaries() -> Result<()> {
+    let (_dir, paths, mut store, _) = setup()?;
+    let mut jobs = Vec::new();
+    for i in 0..201 {
+        let parent = if i == 0 { Value::Null } else { json!("id0") };
+        jobs.push(serde_json::from_value(json!({"name":"container.create","mutationId":i.to_string(),
+            "args":{"kind":"folder","name":format!("Folder {i}"),"id":format!("id{i}"),"parentId":parent}}))?);
+    }
+    store.enqueue(&jobs)?;
+    let capture = |id: &str| {
+        serde_json::from_value::<Mutation>(
+            json!({"name":"album.capture","mutationId":id,"args":{"albumId":id,"listId":"list","link":"https://tidal.com/album/1"}}),
+        )
+    };
+    store.enqueue(&[capture("a")?, capture("b")?])?;
+    assert!(store.next(Lane::Capture)?.is_none());
+    let Some(Request::Many(batch)) = store.next(Lane::Main)? else {
+        return Err(anyhow::anyhow!("no batch"));
+    };
+    assert_eq!(batch.items.len(), 200);
+    assert_eq!(batch.items[1].depends_on, ["0"]);
+    let mut answers = Vec::new();
+    for i in 0..200 {
+        let outcome = if i == 0 {
+            json!({"status":"conflict","conflicts":[]})
+        } else {
+            json!({"status":"skipped","dependsOn":"0","because":"conflict"})
+        };
+        answers.push(serde_json::from_value(
+            json!({"mutationId":i.to_string(),"outcome":outcome}),
+        )?);
+    }
+    store.answered(&answers)?;
+    assert!(store.next(Lane::Main)?.is_none());
+    assert_eq!(store.snapshot().saves()?[200].stage, Stage::Skipped);
+    let first = store.next(Lane::Capture)?.context("no capture")?;
+    assert_eq!(serde_json::to_value(&first)?["mutationId"], "a");
+    store.unconfirmed(&first)?;
+    drop(store);
+    let mut reopened = Store::open(paths, None)?;
+    assert_eq!(reopened.snapshot().reports()?[0].items.len(), 201);
+    assert_eq!(
+        serde_json::to_value(reopened.next(Lane::Capture)?)?,
+        serde_json::to_value(first)?
+    );
+    Ok(())
+}
+
+#[test]
+fn incremental_groups_recover_without_overwriting_other_edits() -> Result<()> {
+    let (_dir, _paths, mut store, trace) = setup()?;
+    let album = &trace["snapshots"][0]["albums"][0]["id"];
+    let before = store.snapshot();
+    assert_eq!(before.unsorted()?.len(), 1);
+    let untouched = before.all("field")?;
+    let jobs = serde_json::from_value::<Vec<Mutation>>(json!([
+        {"mutationId":"a","name":"membership.add","args":{"albumId":album,"listId":"l"}},
+        {"mutationId":"b","name":"order.set","args":{"viewKey":"l","keys":{"a":"a0"}},"base":{"a":null}},
+        {"mutationId":"c","name":"album.describe","args":{"id":album,"description":"Still here"},"base":{"description":null}}
+    ]))?;
+    store.enqueue(&jobs)?;
+    let after = store.snapshot();
+    assert!(Arc::ptr_eq(&untouched, &after.all("field")?));
+    assert_eq!(after.count("membership", "l")?, 1);
+    assert_eq!(
+        after.memberships(album.as_str().context("album")?)?.len(),
+        1
+    );
+    assert!(after.unsorted()?.is_empty());
+    assert_eq!(after.group("position", "l")?[0]["key"], "a0");
+    assert_eq!(before.unsorted()?.len(), 1);
+    let failed = json!({"status":"failed","code":"denied","problem":{"status":403,"title":"Denied","code":"denied","type":"about:blank"}});
+    store.answered(&[serde_json::from_value(
+        json!({"mutationId":"a","outcome":failed}),
+    )?])?;
+    assert_eq!(store.snapshot().unsorted()?.len(), 1);
+    assert_eq!(
+        store.snapshot().all("album")?[0]["description"],
+        "Still here"
+    );
+    assert_eq!(store.snapshot().saves()?[0].stage, Stage::Failed);
+    Ok(())
+}
+
+#[test]
+fn share_rechecks_and_revokes_old_reads() -> Result<()> {
+    let (_dir, paths, owned, trace) = setup()?;
+    let mut share = Store::open(paths.clone(), Some("r"))?;
+    let mut data = trace["snapshots"][0].clone();
+    data["rootId"] = json!("r");
+    data["role"] = json!("edit");
+    data["owner"] = json!({"avatarHue":null,"displayName":"Owner"});
+    share.shared(&serde_json::from_value(data.clone())?)?;
+    share.enqueue(&[serde_json::from_value(
+        trace["writes"][0]["mutation"].clone(),
+    )?])?;
+    let old = share.snapshot();
+    assert!(owned.snapshot().saves()?.is_empty());
+    share.reset(false)?;
+    assert!(old.all("album").is_err());
+    assert!(share.next(Lane::Main)?.is_none());
+    drop(share);
+    let mut share = Store::open(paths, Some("r"))?;
+    assert_eq!(share.snapshot().access, Access::Checking);
+    assert!(share.snapshot().all("album").is_err());
+    data["role"] = json!("view");
+    share.shared(&serde_json::from_value(data)?)?;
+    assert_eq!(share.snapshot().access, Access::View);
+    assert_eq!(share.snapshot().all("album")?[0]["title"], "Lights");
+    assert!(share.snapshot().saves()?.is_empty());
+    let drafts = share.snapshot().interrupted()?;
+    assert_eq!(drafts[0].input, json!({"title":"Another title"}));
+    share.reset(true)?;
+    assert!(share.snapshot().all("album").is_err());
+    assert_eq!(share.snapshot().interrupted()?[0].input, drafts[0].input);
+    share.dismiss(&drafts[0].id)?;
+    assert!(share.snapshot().interrupted()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_retry_uses_only_changed_fields_after_a_reset() -> Result<()> {
+    let (_dir, _paths, mut store, trace) = setup()?;
+    let mut edit = trace["writes"][0]["mutation"].clone();
+    edit["args"]["title"] = json!("Lights");
+    edit["args"]["originalYear"] = json!(1999);
+    edit["base"]["originalYear"] = json!(2001);
+    let id = edit["mutationId"]
+        .as_str()
+        .context("missing id")?
+        .to_owned();
+    store.enqueue(&[serde_json::from_value(edit)?])?;
+    store.answered(&[serde_json::from_value(
+        trace["writes"][0]["responses"][1]["body"].clone(),
+    )?])?;
+    store.reset(false)?;
+    assert!(store.resubmit(std::slice::from_ref(&id)).is_err());
+    store.bootstrap(trace["snapshots"][0].to_string().as_bytes())?;
+    store.resubmit(&[id])?;
+    let job = serde_json::to_value(store.next(Lane::Main)?)?;
+    assert_eq!(job["base"], json!({"originalYear":2000}));
+    assert_eq!(
+        job["args"],
+        json!({"id":trace["snapshots"][0]["albums"][0]["id"],"originalYear":1999})
+    );
+    Ok(())
+}
+
+#[test]
+fn losing_one_album_removes_its_conflict_details() -> Result<()> {
+    let (_dir, paths, _owned, trace) = setup()?;
+    let mut share = Store::open(paths.clone(), Some("r"))?;
+    let mut data = trace["snapshots"][0].clone();
+    data["rootId"] = json!("r");
+    data["role"] = json!("edit");
+    data["owner"] = json!({"avatarHue":null,"displayName":"Owner"});
+    share.shared(&serde_json::from_value(data.clone())?)?;
+    share.enqueue(&[serde_json::from_value(
+        trace["writes"][0]["mutation"].clone(),
+    )?])?;
+    share.answered(&[serde_json::from_value(
+        trace["writes"][0]["responses"][1]["body"].clone(),
+    )?])?;
+    let prior = share.snapshot();
+    assert_eq!(prior.saves()?[0].stage, Stage::Conflict);
+    data["albums"] = json!([]);
+    share.shared(&serde_json::from_value(data)?)?;
+    assert!(prior.saves().is_err());
+    assert!(share.snapshot().saves()?.is_empty());
+    drop(share);
+    let mut resumed = Store::open(paths, Some("r"))?;
+    assert_eq!(
+        resumed.snapshot().interrupted()?[0].input,
+        json!({"title":"Another title"})
+    );
+    assert!(resumed.next(Lane::Main)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn optimistic_deletes_update_dependents_and_rollback() -> Result<()> {
+    let (_dir, _paths, mut store, trace) = setup()?;
+    let mut data = trace["snapshots"][0].clone();
+    let id = data["albums"][0]["id"].clone();
+    data["containers"] = json!([{"id":"f","parentId":null,"kind":"folder","name":"Folder","color":null,"icon":null,"description":null},{"id":"l","parentId":"f","kind":"list","name":"Music","color":null,"icon":null,"description":null}]);
+    data["memberships"] = json!([{"listId":"l","albumId":id,"addedAt":"2026-01-01T00:00:00Z"}]);
+    data["positions"] = json!([{"viewKey":"l","itemId":id,"key":"a0"}]);
+    data["fieldValues"] = json!([{"albumId":id,"fieldId":"year","value":"2000"}]);
+    data["links"] =
+        json!([{"albumId":id,"service":"spotify","url":"https://open.spotify.com/album/1"}]);
+    store.bootstrap(data.to_string().as_bytes())?;
+    for (name, target) in [
+        ("album.delete", id),
+        ("container.delete", json!("f")),
+        ("field.delete", json!("year")),
+    ] {
+        let args = if name == "field.delete" {
+            json!({"id":target,"scopeHash":"initial"})
+        } else {
+            json!({"id":target,"unitId":"unit"})
+        };
+        store.enqueue(&[serde_json::from_value(
+            json!({"name":name,"mutationId":name,"args":args}),
+        )?])?;
+        let hidden = store.snapshot();
+        if name != "field.delete" {
+            assert_eq!(hidden.count("membership", "l")?, 0);
+            assert!(hidden.all("position")?.is_empty());
+        }
+        if name == "container.delete" {
+            assert!(hidden.all("container")?.is_empty());
+            assert_eq!(hidden.unsorted()?.len(), 1);
+        } else {
+            assert!(hidden.all("fieldValue")?.is_empty());
+        }
+        if name == "album.delete" {
+            assert!(hidden.all("link")?.is_empty());
+        }
+        store.answered(&[serde_json::from_value(
+            json!({"mutationId":name,"outcome":{"status":"conflict","conflicts":[]}}),
+        )?])?;
+        assert_eq!(store.snapshot().count("membership", "l")?, 1);
+        assert_eq!(store.snapshot().all("position")?.len(), 1);
+        assert_eq!(store.snapshot().all("fieldValue")?.len(), 1);
+        assert!(store.snapshot().unsorted()?.is_empty());
+    }
+    Ok(())
+}
