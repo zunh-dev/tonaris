@@ -22,7 +22,37 @@ This spec defines how Tonaris looks, reads, and behaves on screen: visual system
 
 ## Desktop app
 
-The native Rust and GPUI app offers the full workspace on Apple Silicon Macs and Linux (PRD sections 2.2 and 2.3, #719). Windows follows later. It uses semantic colors from the Tonaris dark palette and Inter for controls (DS-10 to DS-13) and the shared save states. The offline view distinguishes locally queued edits from confirmed saves. The web app keeps its existing connection rules (DS-81). The desktop layouts, keyboard map and platform controls will go through visual review in #721.
+The native Rust and GPUI app offers the full workspace on Apple Silicon Macs and Linux (PRD sections 2.2 and 2.3, #719). Windows follows later. The creator approved the three views in #721 with the tree open and plain row edges. The [desktop design](desktop-design.md) gives the measurements, theme, shortcuts and checks. The browser keeps its connection rules (DS-81).
+
+**DS-130 Window.** Keep the web workspace, native titlebar and fixed toolbar. Test compact, standard and wide windows. Notices float without moving the collection. (Q-02)
+
+**DS-131 Appearance.** Map the semantic dark palette to GPUI. Reuse Inter, book serif headings and the web selection fill. Use weight to distinguish selected rows. Leave both edges plain. (Q-02, Q-10)
+
+**DS-132 Startup.** Separate sign-in, version and terms checks, first sync, returning offline and Demo. (FR-11.1, FR-11.14, AC-35)
+
+**DS-133 Navigation.** Keep both trees, the path and the active branch visible across layouts. Leave collapsing the tree to the person using it. (FR-01.3, FR-01.19, FR-01.20)
+
+**DS-134 Panorama and browsing.** Carry over the web header, description, Grid, compact Rows and empty states. (FR-04.1, FR-04.3)
+
+**DS-135 Gatefold and Display.** Keep Spotlight, its live selector and index. Expose personal sort, grouping and keyboard reordering in every applicable view. (FR-04.3, FR-05.1, FR-05.2)
+
+**DS-136 Inspectors.** Reserve the List column from 1100 px on editable lists. Show Album and Description in place. Keep the current layout when editing details, artwork, fields and services. (FR-04.2, FR-04.4, FR-06.1)
+
+**DS-137 Search and Map.** Use one palette for quick search and commands. Give the radial map its own subtree search and camera history. (FR-12.2, FR-04.5)
+
+**DS-138 Capture.** Keep links, match choices, import review and manual entry together in Add albums. (FR-02.1, FR-02.4, FR-02.13)
+
+**DS-139 Organization.** Reuse the icon picker, sharing previews, deletion confirmations and Trash recovery choices. (FR-01.4, FR-01.15, FR-01.20, X-07)
+
+**DS-140 Sharing.** Show the owner, role and accessible path in shared views. Separate invitations, People and owner controls. (FR-07.19, FR-07.20, FR-07.24)
+
+**DS-141 Activity.** Distinguish queued edits from confirmed saves. Retain conflicts and batch reports. Preview selective undo in History. (FR-09.3, FR-09.4, FR-09.6, FR-13.5)
+
+**DS-142 Settings.** Keep profile, preferences, field definitions, data, connections and account actions in one place. (FR-03.7, FR-08.1, FR-11.13)
+
+**DS-143 Reviews and administration.** Give approvals and proposed edits separate decisions. Reserve Creator Admin for the creator. (FR-10.6, FR-10.10, FR-11.6)
+
+**DS-144 Focus.** Route keys to the active dialog, input, tree or workspace. Preserve drafts and return focus when closing an overlay. (FR-12.2, Q-02)
 
 ## Web redesign (#630)
 
