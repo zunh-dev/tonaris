@@ -84,7 +84,7 @@ View starts clean. Edit shows checkboxes, manual handles and editable cells. Mar
 - **List.** Keep Share for owners in the panel header. In View show the name, rendered description, Albums, Live, Years, a collapsible decade chart and Last opened. Use recording start, otherwise original year, once per album. A decade reveals its first album in the current arrangement. In Edit put Name, Description, Header and Missing details above the statistics. Show Artwork and Link counts. **Review** steps through the affected albums.
 - **Album.** Replace the panel contents in place. The top strip shows position, Previous, Next and Close. Show the cover, title, artist, chronology, release and Live, formatted description, links, custom fields and list chips. Description can fill the same panel. Closing details returns to List. **Last opened** returns to the album in that list. When there is no reserved column, show details on demand.
 - **Editing.** Double-click or press Enter on an editable cell. The full form uses a title, artist credit and either an original year or recording year. An end year cannot precede its start. Include type, Live, Markdown with a character count, memberships, links and fields. Explain when a change appears in other lists. Offer an HTTPS artwork field, **Find artwork** and **Use as list header** when applicable. In the cover picker show up to eight Cover Art Archive results in two rows, with search, preview, a selection mark and **Use cover**. Keep the old image on cancel or failure.
-- **Services.** Use text names and a small outbound arrow. Respect preference, order and hidden services. Validate one link per service. Allow a playlist as a saved link. Open Spotify, Apple Music, Qobuz and Tidal through the configured app or website. YouTube Music opens on the web. If an app cannot open, offer **Open in browser** with the corresponding canonical link.
+- **Services.** Use text names and a small outbound arrow. Keep every saved link visible in the person's order. Hide only unused fields. Let people paste links from any supported service. O opens the chooser. The person picks a service each time (FR-06.3, FR-06.5). Validate one link per service. Allow a playlist as a saved link. Open Spotify, Apple Music, Qobuz and Tidal through the configured app or website. YouTube Music opens on the web. If an app cannot open, offer **Open in browser** with the corresponding canonical link.
 
 ## DS-137. Search and Map
 
@@ -107,17 +107,17 @@ Use one 560 px dialog with a destination picker and Links, Album list and Manual
 
 Create and rename in place. Show name, parent, Markdown description, a palette with Clear and the inherited color, and a searchable 120-icon grid. Start with suggestions from the path. Match genres, moods, decades and subjects. Clearing restores the regular folder or list symbol. Explain a duplicate name, excessive depth or collection limit beside the choice.
 
-**Move to** shows a searchable hierarchy with disabled invalid destinations. Apply the same checks to drops. Show the sharing preview before applying a move and confirm a change in audience. Describe the gain or loss without identifying recipients to editors. Drag an album to another list to add it. Holding Option or Alt moves it instead. **Add to list** offers the same destination choices.
+**Move to** shows a searchable hierarchy with disabled invalid destinations. Apply the same checks to drops. Show the sharing preview before applying a move and confirm a change in audience. Show owners who gains or loses access and which direct shares remain. For editors say only "Who can see it changes" or "Sharing unchanged" (DS-69). Drag an album to another list to add it. Holding Option or Alt moves it instead. **Add to list** offers the same destination choices.
 
 Removing a membership offers Undo. For a folder deletion, name the folder, descendants and sharing impact and explain where albums remain. Confirm collection-wide album deletion separately. Use the share-specific scope for editors (FR-07.21). Preserve the web Undo behavior for a list (DS-50).
 
-Trash shows each recoverable unit, contents, deletion date and expiry. Restore asks for an active destination when the parent is missing, a new name or destination on a collision and an album match on a release conflict. Keep the original in Trash on cancel. Report skipped memberships. Confirm permanent removal with the selection count, including **Clear all Trash**. Show progress across batches.
+Trash shows each recoverable unit, contents, deletion date and expiry. Restore asks for an active destination when the parent is missing and a new name or destination on a collision. Preview inherited access and any direct shares that will resume before recovering a container or album. On a duplicate release, pause and show both albums (DS-56). Focus **Keep the active album**. Offer **Delete the active album, then restore** with confirmation before retrying. Cancel leaves both records untouched. Report skipped memberships. Confirm permanent removal with the selection count, including **Clear all Trash**. Show progress across batches.
 
 ## DS-140. Sharing, invitations and people
 
-The owner's **Share** dialog shows a display-name prompt when required, then a person or email picker, Can view or Can edit, delivery status and retry. Separate invitations and direct grants from inherited access. Explain which other routes remain after a revocation. Put the guest link switch and Copy link together. Identify the effect of turning it off.
+The owner's **Share** dialog shows a display-name prompt when required, then a person or email picker, Can view or Can edit, delivery status and retry. Separate invitations and direct grants from inherited access. Explain which other routes remain after a revocation. Put the guest link switch and Copy link together. Explain who keeps access after turning it off. Before sending or enabling access, explain that viewers see no custom fields and editors see them all. Folder access includes current and future descendants. Anyone with the link can view. Before granting Can edit, describe what the editor can change and what stays with the owner.
 
-Show saved shares with owner, role, access route and availability. Invitations have Accept and Decline. People shows recent connections, a filter and each person's profile with About, up to four favorite albums and shares in each direction.
+Show saved shares with owner, role, access route and availability. Invitations have Accept and Decline. People shows recent connections, a filter and each person's profile with About, up to four favorite albums and shares in each direction. **Stop sharing with a person** confirms the outgoing invitations they lose, including those in Trash. **Remove from People** hides the person from the page and suggestions without revoking access.
 
 - **View only** replaces the mode switch with the owner and role. Keep personal display and arrangement. Hide custom fields.
 - **Can edit** identifies the owner throughout the shared workspace. Limit the tree, breadcrumbs, lookups, membership chips and all previews to accessible locations. Allow the owner's field values. Hide field definitions management, access controls and the owner's Trash. Block moving or deleting the shared root. On lost access remove the contents and explain what happened.
@@ -135,7 +135,7 @@ Reserve a quiet toolbar slot for Live, Connecting, Reconnecting, Catching up wit
 
 Open Settings at Preferences with six sections in keyboard order. Keep the section list visible beside one scrolling form. Use a section menu in compact windows.
 
-1. **Preferences** sets sort, direction, grouping, layout and service choices, including the preferred service, hidden services and whether links open in an app or browser.
+1. **Preferences** sets sort, direction, grouping, layout and service choices, including service order, which empty fields to show and whether links open in an app or browser.
 2. **Profile** shows display name, automatic or chosen avatar hue, About with a 160-character counter and up to four favorites. Explain why the display name must stay filled while sharing.
 3. **Custom fields** lists up to 50 definitions with active and Trash counts. Edit names and options here. Show why a type change is unavailable or which options it discards. Allow up to 100 unique choices. For removing an option in use or deleting any field, show current impact and confirm. Ask again if the impact changes.
 4. **Data** shows usage, then Export. Use the system Save dialog, show download progress and report the retry time at the hourly limit.
@@ -148,7 +148,7 @@ In Album, unused fields appear in **Add field**. Applied fields show a value or 
 
 **Pending approvals** opens a queue and review panel. Name the connected app, exact targets, sharing effects, recoverability and time left before Approve or Decline. Block expired decisions. A private **Proposals** link opens a separate, initially unchecked list with before and after values, dependencies, expiry, Discard and an action showing the number chosen. Show per-change outcomes, including conflicts. Keep private review links scoped to the intended account.
 
-Put **Creator Admin** behind the creator role. Admissions shows the pause state, issue, resend and revoke actions. Members shows active recovery and actions to begin or cancel an email recovery. Operations lists recent failed jobs and a clearly labeled action to send a redacted test error. Keep these controls out of ordinary account menus and search results.
+Put **Creator Admin** behind the creator role. Admissions shows Pause or Resume and actions to issue, resend and revoke invitations. Members shows active recovery and actions to begin or cancel an email recovery. Operations lists recent failed jobs and a clearly labeled action to send a redacted test error. Keep these controls out of ordinary account menus and search results.
 
 ## DS-144. Keyboard and focus
 
@@ -158,7 +158,7 @@ Register one action for each command. Use it in menus, shortcut help, the palett
 | --- | --- | --- |
 | Search or commands, toggle palette | ⌘K | Ctrl+K |
 | Keyboard reference | ? | ? |
-| Back, Forward | ⌘[ , ⌘] | Alt+Left, Alt+Right |
+| Back, Forward | ⌘[ and ⌘] | Alt+Left, Alt+Right |
 | Sidebar | [ | [ |
 | Focus the next or previous pane | F6, Shift+F6 | F6, Shift+F6 |
 | Collection, Unsorted, Trash, Settings | G then H, U, T or S | G then H, U, T or S |
@@ -171,10 +171,10 @@ Register one action for each command. Use it in menus, shortcut help, the palett
 | Move in a grid, previous or next row | Arrows, K or J | Arrows, K or J |
 | Row ends, collection ends | Home/End, ⌘Home/End | Home/End, Ctrl+Home/End |
 | Move one place, move to start or end | ⌥Up/Down, ⌥Shift+Up/Down | Alt+Up/Down, Alt+Shift+Up/Down |
-| Move to, add to list, open in service | M, L, O | M, L, O |
+| Move to, add to list, choose service | M, L, O | M, L, O |
 | Share | Shift+S | Shift+S |
 | Remove membership or delete container | Backspace | Backspace |
-| Confirm album deletion, restore in Trash | ⌘Backspace, R | Ctrl+Backspace, R |
+| Ask to delete an album, restore in Trash | ⌘Backspace, R | Ctrl+Backspace, R |
 | Gatefold previous, next, ends, index | Left/K, Right/J, Home/End, / | Left/K, Right/J, Home/End, / |
 | Map search, zoom, fit | /, + or −, 0 | /, + or −, 0 |
 | Submit form or open a standalone search result | ⌘Enter | Ctrl+Enter |
