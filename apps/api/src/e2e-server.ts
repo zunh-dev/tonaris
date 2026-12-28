@@ -4,7 +4,7 @@
 // service. Every account has agreed to the current terms, except those whose address starts `unagreed-`, which
 // meet the agreement screen (TON-131).
 
-import { agreeToTerms } from "@tonaris/db";
+import { agreeToTerms, registerDesktopClient } from "@tonaris/db";
 import { createTestDatabase } from "@tonaris/db/testing";
 import { emailKey, termsVersion } from "@tonaris/domain";
 
@@ -58,6 +58,7 @@ const { hub, worker, app } = createRuntime({
   imageFetch: fixtureImageFetch,
   covers: fixtureCovers,
 });
+await registerDesktopClient(database.db, config.apiOrigin);
 app.listen({ port, maxRequestBodySize });
 console.log(`e2e API on ${app.server?.url.href}, schema ${database.schema}`);
 

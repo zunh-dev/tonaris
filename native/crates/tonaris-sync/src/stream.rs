@@ -70,7 +70,7 @@ async fn get(worker: &Worker, path: &str, sse: bool) -> Result<Response> {
     } else {
         request.timeout(SILENCE)
     };
-    let response = timeout(SILENCE, request.send()).await??;
+    let response = timeout(SILENCE, worker.api.execute(request)).await??;
     worker.response(response).await
 }
 

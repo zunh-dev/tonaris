@@ -29,6 +29,8 @@ pub fn private_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// # Errors
+/// Rejects non-HTTPS origins outside the loopback interface.
 pub fn api_origin(origin: &str) -> Result<String> {
     let url = Url::parse(origin)?;
     ensure!(
@@ -90,6 +92,27 @@ impl Paths {
             |id| format!("share-{}.sqlite", digest(id)),
         ))
     }
+    /// Check the entire account, including closed share queues, before sign-out.
+    /// # Errors
+    /// If a copy cannot be read, the caller cannot assume it is safe to discard.
+    pub fn outstanding(&self) -> Result<bool> {
+        if !self.data.try_exists()? {
+            return Ok(false);
+        }
+        for entry in fs::read_dir(&self.data)? {
+            let path = entry?.path();
+            if path.extension().is_none_or(|ext| ext != "sqlite") {
+                continue;
+            }
+            let db = rusqlite::Connection::open_with_flags(
+                &path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )?;
+            if db.prepare("SELECT 1 FROM saves WHERE dismissed=0 AND stage!='confirmed' UNION ALL SELECT 1 FROM drafts LIMIT 1")?.exists([])?{return Ok(true);}
+        }
+        Ok(false)
+    }
+
     /// Stop the owner's and share sessions before deleting this account's private directories.
     /// # Errors
     /// Returns any failure to remove local files.

@@ -202,6 +202,17 @@ impl CollectionSnapshot {
         elsewhere: HashSet<String>,
     ) -> Result<Self> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Self::from_db(db, access, epoch, previous, dirty, elsewhere)
+    }
+
+    pub(crate) fn from_db(
+        db: Connection,
+        access: Access,
+        epoch: &Arc<AtomicU64>,
+        previous: Option<&Self>,
+        dirty: &Dirty,
+        elsewhere: HashSet<String>,
+    ) -> Result<Self> {
         db.execute_batch("BEGIN")?;
         // The first read pins this transaction to the exact WAL commit.
         let (seq, device): (Option<i64>, String) =

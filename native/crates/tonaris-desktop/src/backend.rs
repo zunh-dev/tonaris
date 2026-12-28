@@ -1,0 +1,142 @@
+use crate::{
+    auth::{Fault, Result},
+    sleeves,
+};
+use std::sync::Arc;
+use tokio::sync::watch;
+use tonaris_sync::{
+    CollectionSnapshot, Sample, Session, Store,
+    core::wire::{Mutation, SharedSnapshot},
+};
+
+/// The UI observes committed snapshots and sends edits on the worker runtime.
+pub trait DesktopBackend {
+    fn subscribe(&self) -> watch::Receiver<Arc<CollectionSnapshot>>;
+    fn edit(&mut self, items: Vec<Mutation>) -> impl Future<Output = anyhow::Result<()>> + Send;
+}
+
+pub enum LiveBackend {
+    Connected(Session),
+    Offline(Box<Store>),
+}
+impl DesktopBackend for LiveBackend {
+    fn subscribe(&self) -> watch::Receiver<Arc<CollectionSnapshot>> {
+        match self {
+            Self::Connected(session) => session.subscribe(),
+            Self::Offline(store) => store.subscribe(),
+        }
+    }
+    async fn edit(&mut self, items: Vec<Mutation>) -> anyhow::Result<()> {
+        match self {
+            Self::Connected(session) => session.local(move |s| s.enqueue(&items)).await,
+            Self::Offline(store) => store.enqueue(&items),
+        }
+    }
+}
+
+pub struct DemoBackend {
+    collection: Sample,
+    pub shared: Arc<SharedSnapshot>,
+    updates: watch::Sender<Arc<CollectionSnapshot>>,
+}
+
+impl DemoBackend {
+    pub fn open() -> Result<Self> {
+        let collection = Sample::new(sleeves::OWNER, include_bytes!("../assets/owned.json"))
+            .map_err(|_| Fault::Local)?;
+        let shared = serde_json::from_slice(include_bytes!("../assets/shared.json"))
+            .map_err(|_| Fault::Local)?;
+        let snapshot = collection.snapshot().map_err(|_| Fault::Local)?;
+        let (updates, _) = watch::channel(snapshot);
+        let backend = Self {
+            collection,
+            shared: Arc::new(shared),
+            updates,
+        };
+        if backend
+            .shared
+            .albums
+            .iter()
+            .any(|a| a.artwork_url.as_deref().and_then(Self::cover).is_none())
+        {
+            return Err(Fault::Local);
+        }
+        Ok(backend)
+    }
+
+    pub fn cover(url: &str) -> Option<&'static [u8]> {
+        sleeves::cover(url)
+    }
+}
+impl DesktopBackend for DemoBackend {
+    fn subscribe(&self) -> watch::Receiver<Arc<CollectionSnapshot>> {
+        self.updates.subscribe()
+    }
+    fn edit(&mut self, items: Vec<Mutation>) -> impl Future<Output = anyhow::Result<()>> + Send {
+        std::future::ready(
+            self.collection
+                .edit(&items)
+                .and_then(|()| self.collection.snapshot())
+                .map(|copy| {
+                    self.updates.send_replace(copy);
+                }),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::Context as _;
+    use tonaris_sync::core::{
+        order,
+        wire::{Album, SortDir, SortMode},
+    };
+    #[tokio::test]
+    async fn demo_is_complete_editable_and_ephemeral() -> anyhow::Result<()> {
+        let timer = std::time::Instant::now();
+        let mut demo = DemoBackend::open()?;
+        let mut watch = demo.subscribe();
+        let initial = watch.borrow_and_update().clone();
+        let albums =
+            serde_json::from_value::<Vec<Album>>(serde_json::to_value(&*initial.all("album")?)?)?;
+        assert_eq!(albums.len(), 24);
+        assert_eq!(initial.all("field")?.len(), 6);
+        assert_eq!(initial.unsorted()?.len(), 2);
+        assert_eq!(
+            initial.all("reference")?[0]["containerId"],
+            demo.shared.root_id
+        );
+        for album in albums.iter().chain(&demo.shared.albums) {
+            let data = DemoBackend::cover(album.artwork_url.as_deref().context("missing cover")?)
+                .context("missing file")?;
+            assert!(data.starts_with(b"RIFF"));
+        }
+        assert!(timer.elapsed() < std::time::Duration::from_millis(100));
+        let mut rows: Vec<_> = albums.iter().collect();
+        order::albums(
+            &mut rows,
+            &SortMode::Year,
+            &SortDir::Asc,
+            &order::Keys::default(),
+        );
+        let title = &rows[0].title;
+        let item = serde_json::from_value(
+            serde_json::json!({"mutationId":"local","name":"album.update","args":{"id":rows[0].id,"title":"Piano sketches"},"base":{"title":title}}),
+        )?;
+        demo.edit(vec![item]).await?;
+        watch.changed().await?;
+        assert_eq!(watch.borrow().search("album", "piano sketches", 8)?.0, 1);
+        assert_eq!(initial.search("album", "piano sketches", 8)?.0, 0);
+        let reopened = DemoBackend::open()?;
+        assert_eq!(
+            reopened
+                .subscribe()
+                .borrow()
+                .search("album", "piano sketches", 8)?
+                .0,
+            0
+        );
+        Ok(())
+    }
+}

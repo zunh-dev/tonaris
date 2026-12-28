@@ -2,7 +2,11 @@ use crate::{
     Access, CollectionSnapshot, Lane, Request, Status, Store, locked, paths::api_origin, stream,
 };
 use anyhow::{Result, anyhow, ensure};
-use reqwest::{Method, RequestBuilder, Response, StatusCode};
+use futures_util::future::BoxFuture;
+use reqwest::{
+    Method, RequestBuilder, Response, StatusCode,
+    header::{AUTHORIZATION, HeaderValue},
+};
 use std::{
     fmt,
     sync::{Arc, Mutex},
@@ -27,8 +31,16 @@ pub fn backoff(attempt: u32) -> Duration {
     Duration::from_millis(getrandom::u64().unwrap_or(cap / 2) % (cap + 1))
 }
 
+/// An account-specific token source. A rejection reports the precise token used
+/// so callers can share a single refresh even when several requests race.
+pub trait Bearer: Send + Sync {
+    /// A definitive grant refusal returns None. A temporary failure returns an error.
+    fn token(&self, rejected: Option<String>) -> BoxFuture<'_, Result<Option<String>>>;
+}
+
 #[derive(Clone)]
 pub struct Client {
+    bearer: Option<Arc<dyn Bearer>>,
     pub(crate) http: reqwest::Client,
     pub(crate) origin: String,
     token: Arc<Mutex<String>>,
@@ -54,13 +66,57 @@ impl Client {
             .build()?;
         Ok(Self {
             http,
+            bearer: None,
             origin: api_origin(origin)?,
             token: Arc::new(Mutex::new(token)),
             ended: CancellationToken::new(),
             cache_lock: Arc::default(),
         })
     }
-    pub(crate) fn active(&self) -> bool {
+    /// Use the same credential source for all streams, snapshots and writes.
+    #[must_use]
+    pub fn with_bearer(mut self, source: Arc<dyn Bearer>) -> Self {
+        self.bearer = Some(source);
+        self
+    }
+
+    /// # Errors
+    /// Send a request built by this client. Only the API may receive credentials.
+    /// A replay after refreshing preserves the original body and mutation ID.
+    pub async fn execute(&self, request: RequestBuilder) -> Result<Response> {
+        ensure!(self.active(), "signed out");
+        let mut request = request.build()?;
+        ensure!(
+            request.url().origin().ascii_serialization() == self.origin
+                && request.url().path().starts_with("/v1/"),
+            "different API origin"
+        );
+        let Some(source) = &self.bearer else {
+            return Ok(self.http.execute(request).await?);
+        };
+        let mut rejected = None;
+        for _ in 0..2 {
+            let Some(token) = source.token(rejected).await? else {
+                self.ended.cancel();
+                return Err(anyhow!("signed out"));
+            };
+            let mut auth = HeaderValue::from_str(&format!("Bearer {token}"))?;
+            auth.set_sensitive(true);
+            request.headers_mut().insert(AUTHORIZATION, auth);
+            let retry = request
+                .try_clone()
+                .ok_or_else(|| anyhow!("body cannot replay"));
+            let response = self.http.execute(retry?).await?;
+            if response.status() != StatusCode::UNAUTHORIZED {
+                return Ok(response);
+            }
+            rejected = Some(token);
+        }
+        self.ended.cancel();
+        Err(anyhow!("signed out"))
+    }
+
+    pub fn active(&self) -> bool {
         !self.ended.is_cancelled()
     }
 
@@ -87,11 +143,11 @@ impl Client {
     pub fn request(&self, method: Method, path: &str) -> Result<RequestBuilder> {
         ensure!(self.active(), "signed out");
         ensure!(path.starts_with("/v1/"), "expected a v1 path");
-        let token = locked(&self.token)?;
-        Ok(self
-            .http
-            .request(method, format!("{}{path}", self.origin))
-            .bearer_auth(token.as_str()))
+        let request = self.http.request(method, format!("{}{path}", self.origin));
+        if self.bearer.is_some() {
+            return Ok(request);
+        }
+        Ok(request.bearer_auth(locked(&self.token)?.as_str()))
     }
 }
 
@@ -140,17 +196,16 @@ impl Worker {
             Request::One(_) => "/v1/mutations",
             Request::Many(_) => "/v1/batches",
         };
-        let job = self
-            .api
-            .request(Method::POST, path)?
-            .json(request)
-            .timeout(if lane == Lane::Capture {
-                CAPTURE
-            } else {
-                SILENCE
-            })
-            .send();
-        let response = job.await?;
+        let job =
+            self.api
+                .request(Method::POST, path)?
+                .json(request)
+                .timeout(if lane == Lane::Capture {
+                    CAPTURE
+                } else {
+                    SILENCE
+                });
+        let response = self.api.execute(job).await?;
         let response = self.response(response).await?;
         let status = response.status();
         let bytes = response.bytes().await?;
@@ -297,7 +352,8 @@ impl Session {
             tokio::select! {
                 ()=account.stop.cancelled()=>(),
                 ()=account.api.ended.cancelled()=>{
-                    let _=account.status(Status::SignedOut).await;
+                    let api=account.api.clone();
+                    let _=account.run(move |store|api.clear(store)).await;
                     account.stop.cancel();
                 }
             }

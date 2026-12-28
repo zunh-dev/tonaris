@@ -199,6 +199,24 @@ Some are adapted from public MIT collections; see `.agents/skills/THIRD_PARTY_NO
 
 Issue tracking uses GitHub Issues on this repository (`zunh-dev/tonaris`) through the `gh` CLI (no external MCP server is required). Milestones group delivery phases, native GitHub Issue Types classify `Feature`, `Design`, `Bug`, `Chore` and `Spike`, labels use `area:*`, `cap:*`, `gate:*` and `priority:*`, and blocking relationships use GitHub's native issue dependencies (`gh issue list --state open --search "-is:blocked"`).
 
+### Desktop client
+
+Use Rust 1.100.0 and the platform packages in [the GPUI spike](docs/spikes/2026-12-28-gpui-desktop-prove-first.md). Run from the repository root.
+
+```sh
+mise run desktop-dev -- --demo
+mise run desktop-dev -- --api-url http://localhost:3001 --web-url http://localhost:3000
+bun run check:desktop
+bun run test:desktop-auth
+bun run test:desktop-sync
+```
+
+The demo uses Robin's Help collection in memory. Closing the window discards its changes. For a live account, start the API and web app first. Without overrides, the desktop client uses `https://api.tonaris.app` and `https://tonaris.app`. Flags override `TONARIS_API_URL` and `TONARIS_WEB_URL`. Unlock the login keychain on a Mac or start a Secret Service keyring in the Linux desktop session.
+
+The browser handoff test needs Postgres, Mailpit and Playwright's Chromium. It uses a test credential store by default. Set `TONARIS_TEST_VAULT=system` to exercise a temporary OS credential entry. The test removes the entry after sign-out.
+
+After changing the Help collection, run `bun tooling/src/demo/desktop.ts` with the test database available, then `bun run format` and `cargo fmt --manifest-path native/crates/tonaris-desktop/Cargo.toml`. This exports the owned and shared snapshots and points the compiler to the matching web covers. Run `bun apps/web/scripts/desktop-welcome.tsx` after changing the web mark or agreement.
+
 ## Working conventions
 
 - **IDs are stable.** GitHub issues and OpenSpec changes cite the rule IDs they implement, such as `FR-07.9`, `DS-12`, or `TS-08`.

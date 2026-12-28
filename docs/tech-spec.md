@@ -808,6 +808,10 @@ Eden types and the OpenAPI document both derive from the same Zod schemas, so th
 - A desktop stream ends when its access token expires. Revocation, reuse, recovery and account deletion end affected owner and shared streams immediately and record the revocation (TS-113). Revoking one desktop leaves other sign-ins active.
 - Web sessions keep using the cookie.
 
+*As built in #725.* The desktop app opens the system browser and waits up to five minutes for a callback on an ephemeral IPv4 loopback port. It checks the host, path and state before exchanging a code. Keychain on macOS and Secret Service on Linux keep one grant per API origin. The app serializes refresh, stores the new pair together and retries a refused request once with its original mutation ID. A locked store calls for a retry. The window shows fixed error messages.
+
+The desktop app checks the minimum version and agreement before connecting sync. When offline, it can open an existing owned copy if the saved account accepted the bundled terms. It checks again before reconnecting. Sign-out checks outstanding work in the account and its share databases, asks about discarding changes, revokes the grant and clears the local copy. If the server cannot confirm revocation, the app says so. Demo mode reads the generated Help collection into memory and never opens a live client or credential store.
+
 Every query and command takes a principal (`packages/domain/src/principals.ts`: a signed-in `user` from the web or a native app, an `mcp` grant with its mode, or a link `guest`). Authorization lives in `packages/domain/src/policies.ts`, never in route handlers; it answers `permission_denied` or `app_only` (X-03).
 
 *Built in TON-189 (X-01, FR-07.19–FR-07.21):* **editors.** `authorizeWrite` still allows only the owner; editors go through `contentAccess` (`packages/domain/src/command-kit.ts`), which every content check asks (`changeableContainer`, `changeableList`, `changeableAlbum`):

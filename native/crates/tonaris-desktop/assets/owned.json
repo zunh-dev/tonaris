@@ -1,0 +1,942 @@
+{
+  "seq": 0,
+  "albums": [
+    {
+      "id": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "title": "Night Bus Hymns",
+      "artistCredit": "Sodium Choir",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1996,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/bus.png",
+      "description": null
+    },
+    {
+      "id": "019cb549-3600-7f5b-bc2b-02845dc7ad06",
+      "title": "Low Tide Archive",
+      "artistCredit": "Maren Okafor",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2019,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/tide.png",
+      "description": null
+    },
+    {
+      "id": "019cb5b7-1300-75f6-b9de-002c46875449",
+      "title": "Quiet Machines",
+      "artistCredit": "Elin Varga",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2014,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/machines.png",
+      "description": null
+    },
+    {
+      "id": "019cb65b-de80-7229-a175-3e4d39516118",
+      "title": "Field Notes",
+      "artistCredit": "Noor Halvorsen",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2021,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/field.png",
+      "description": null
+    },
+    {
+      "id": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "title": "Blue Hour Sessions",
+      "artistCredit": "Ayo Lindqvist Quartet",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1961,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/bluehour.png",
+      "description": null
+    },
+    {
+      "id": "019cb700-aa00-74bc-8f0f-401a807e136f",
+      "title": "Static Bloom",
+      "artistCredit": "Glass Orchard",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1993,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/bloom.png",
+      "description": null
+    },
+    {
+      "id": "019cb8b8-1e00-737c-ae38-5acf6c98c6ad",
+      "title": "Paper Suns",
+      "artistCredit": "Wren & the Tall Grass",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1974,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/suns.png",
+      "description": null
+    },
+    {
+      "id": "019cba01-b500-76cd-8cbc-2dffac0d7a33",
+      "title": "Concrete Garden",
+      "artistCredit": "Dela Moreau",
+      "releaseType": "ep",
+      "isLive": false,
+      "originalYear": 2011,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/garden.png",
+      "description": null
+    },
+    {
+      "id": "019cbb14-5d80-71a2-a9a3-deecd5badc81",
+      "title": "Ultraviolet Commute",
+      "artistCredit": "Kai Sønder",
+      "releaseType": "ep",
+      "isLive": false,
+      "originalYear": 2023,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/uv.png",
+      "description": null
+    },
+    {
+      "id": "019cbc5d-f480-7cf6-9a92-1f85069c5c43",
+      "title": "Saltwater Radio",
+      "artistCredit": "Harbour Lights",
+      "releaseType": "album",
+      "isLive": true,
+      "originalYear": 1985,
+      "recordingYearStart": 1985,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/radio.png",
+      "description": null
+    },
+    {
+      "id": "019cbd39-ae80-7351-90f6-d68eb8ce62eb",
+      "title": "Saudade Avenue",
+      "artistCredit": "Lúcia Brandão",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1979,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/saudade.png",
+      "description": null
+    },
+    {
+      "id": "019cbd70-9d00-7b95-bbd9-f3dd4ab1baa6",
+      "title": "Kōen no Asa",
+      "artistCredit": "Hiro Tanabe Trio",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1984,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/koen.png",
+      "description": null
+    },
+    {
+      "id": "019cbda7-8b80-74a2-b367-0322c149538e",
+      "title": "Copper & Salt",
+      "artistCredit": "Amara Nwosu",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2017,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/copper.png",
+      "description": null
+    },
+    {
+      "id": "019cbeba-3400-761b-83a0-c279544447c6",
+      "title": "Midnight Ferry",
+      "artistCredit": "Coastline Orchestra",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1988,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/ferry.png",
+      "description": null
+    },
+    {
+      "id": "019cbf28-1100-77d1-b73e-efde6eeba0ce",
+      "title": "Desert Telegraph",
+      "artistCredit": "Sahel Wires",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2015,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/telegraph.png",
+      "description": null
+    },
+    {
+      "id": "019cbfcc-dc80-7947-9686-ca3b821d9826",
+      "title": "Velvet Static",
+      "artistCredit": "Juno Park",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2026,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/velvet.png",
+      "description": null
+    },
+    {
+      "id": "019cc03a-b980-7464-a1cd-31bfb7636f30",
+      "title": "Low Brass Weather",
+      "artistCredit": "Okonkwo-Reyes Sextet",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1966,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/brass.png",
+      "description": null
+    },
+    {
+      "id": "019cc14d-6200-782f-9d8a-f6025e546c9c",
+      "title": "Spiral Hymn",
+      "artistCredit": "Alice Moreno Ensemble",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1971,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/spiral.png",
+      "description": null
+    },
+    {
+      "id": "019cc296-f900-7c68-b3bd-7464b22da102",
+      "title": "First Light Tapes",
+      "artistCredit": "Dawn Wire",
+      "releaseType": "ep",
+      "isLive": false,
+      "originalYear": 2026,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/firstlight.png",
+      "description": null
+    },
+    {
+      "id": "019cc417-7e80-70cd-8711-b5ca1a3ae4e5",
+      "title": "Harbour Songs",
+      "artistCredit": "Iona MacLeod",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2003,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/harbour.png",
+      "description": null
+    },
+    {
+      "id": "019cc561-1580-754c-bff8-4c856c0b7f4b",
+      "title": "Live at the Roundhouse",
+      "artistCredit": "Stillwater",
+      "releaseType": "album",
+      "isLive": true,
+      "originalYear": 1999,
+      "recordingYearStart": 1998,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/roundhouse.png",
+      "description": null
+    },
+    {
+      "id": "019cc605-e100-711c-a6bd-f3b44d0666a0",
+      "title": "Ojos de Agua",
+      "artistCredit": "Valeria Ruiz",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2026,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/ojos.png",
+      "description": null
+    },
+    {
+      "id": "019cc786-6680-7eb4-98b5-8b30a0feb6d7",
+      "title": "Slow Orbit",
+      "artistCredit": "Tessellate",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 2012,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/orbit.png",
+      "description": null
+    },
+    {
+      "id": "019cc82b-3200-7f15-8408-34bb1a217149",
+      "title": "Lantern Room",
+      "artistCredit": "Okari Mwangi Quintet",
+      "releaseType": "album",
+      "isLive": false,
+      "originalYear": 1959,
+      "recordingYearStart": null,
+      "recordingYearEnd": null,
+      "artworkUrl": "https://covers.tonaris.test/lantern.png",
+      "description": null
+    }
+  ],
+  "containers": [
+    {
+      "id": "019cac0f-2680-77a0-8e2a-d297142baca6",
+      "kind": "folder",
+      "parentId": null,
+      "name": "Moods",
+      "description": null,
+      "color": "amber",
+      "icon": "moon"
+    },
+    {
+      "id": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "kind": "list",
+      "parentId": "019cac0f-2680-77a0-8e2a-d297142baca6",
+      "name": "Late night",
+      "description": "For after midnight: slow, warm and **quiet**. Nothing that wakes the neighbours.\n\nMost of these I found on night buses and in empty stations, so they sound best through headphones, with the lights low. Start with *Blue Hour Sessions*, end with *Saltwater Radio*.\n\nNo drums louder than the rain.",
+      "color": null,
+      "icon": null
+    },
+    {
+      "id": "019cadfd-8900-7a55-be81-c71f8cd00ae0",
+      "kind": "list",
+      "parentId": "019cac0f-2680-77a0-8e2a-d297142baca6",
+      "name": "Rainy Sundays",
+      "description": null,
+      "color": null,
+      "icon": null
+    },
+    {
+      "id": "019caea2-5480-7974-8182-f3adc318513f",
+      "kind": "list",
+      "parentId": "019cac0f-2680-77a0-8e2a-d297142baca6",
+      "name": "Morning coffee",
+      "description": null,
+      "color": null,
+      "icon": null
+    },
+    {
+      "id": "019caf47-2000-716d-9aca-c0bff4c9f1db",
+      "kind": "folder",
+      "parentId": null,
+      "name": "Jazz",
+      "description": "Records from the **1950s to the 70s**, mostly from my dad's shelf.",
+      "color": "blue",
+      "icon": "saxophone"
+    },
+    {
+      "id": "019cb022-da00-75a7-b779-4493e3528f87",
+      "kind": "list",
+      "parentId": "019caf47-2000-716d-9aca-c0bff4c9f1db",
+      "name": "Hard bop",
+      "description": null,
+      "color": null,
+      "icon": null
+    },
+    {
+      "id": "019cb135-8280-7794-967d-fe7a61470816",
+      "kind": "list",
+      "parentId": "019caf47-2000-716d-9aca-c0bff4c9f1db",
+      "name": "Spiritual jazz",
+      "description": null,
+      "color": null,
+      "icon": null
+    },
+    {
+      "id": "019cb1a3-5f80-7a5c-a44b-0091f59dcca6",
+      "kind": "list",
+      "parentId": null,
+      "name": "Road trips",
+      "description": null,
+      "color": "teal",
+      "icon": "road"
+    },
+    {
+      "id": "019cb2b6-0800-7f7c-803b-8bd0f12acb58",
+      "kind": "list",
+      "parentId": null,
+      "name": "Discoveries 2026",
+      "description": null,
+      "color": "green",
+      "icon": "sparkles"
+    },
+    {
+      "id": "019cb323-e500-7276-864a-f33f3471c904",
+      "kind": "list",
+      "parentId": null,
+      "name": "To listen",
+      "description": null,
+      "color": null,
+      "icon": null
+    }
+  ],
+  "memberships": [
+    {
+      "listId": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "albumId": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "addedAt": "2026-03-03T18:00:00.000Z"
+    },
+    {
+      "listId": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "albumId": "019cb549-3600-7f5b-bc2b-02845dc7ad06",
+      "addedAt": "2026-03-03T20:00:00.000Z"
+    },
+    {
+      "listId": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "albumId": "019cb5b7-1300-75f6-b9de-002c46875449",
+      "addedAt": "2026-03-03T22:00:00.000Z"
+    },
+    {
+      "listId": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "albumId": "019cb65b-de80-7229-a175-3e4d39516118",
+      "addedAt": "2026-03-04T01:00:00.000Z"
+    },
+    {
+      "listId": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "addedAt": "2026-03-04T03:00:00.000Z"
+    },
+    {
+      "listId": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "albumId": "019cb700-aa00-74bc-8f0f-401a807e136f",
+      "addedAt": "2026-03-04T04:00:00.000Z"
+    },
+    {
+      "listId": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "albumId": "019cba01-b500-76cd-8cbc-2dffac0d7a33",
+      "addedAt": "2026-03-04T18:00:00.000Z"
+    },
+    {
+      "listId": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "albumId": "019cbc5d-f480-7cf6-9a92-1f85069c5c43",
+      "addedAt": "2026-03-05T05:00:00.000Z"
+    },
+    {
+      "listId": "019cadfd-8900-7a55-be81-c71f8cd00ae0",
+      "albumId": "019cb549-3600-7f5b-bc2b-02845dc7ad06",
+      "addedAt": "2026-03-03T20:00:00.000Z"
+    },
+    {
+      "listId": "019cadfd-8900-7a55-be81-c71f8cd00ae0",
+      "albumId": "019cb65b-de80-7229-a175-3e4d39516118",
+      "addedAt": "2026-03-04T01:00:00.000Z"
+    },
+    {
+      "listId": "019cadfd-8900-7a55-be81-c71f8cd00ae0",
+      "albumId": "019cbd39-ae80-7351-90f6-d68eb8ce62eb",
+      "addedAt": "2026-03-05T09:00:00.000Z"
+    },
+    {
+      "listId": "019cadfd-8900-7a55-be81-c71f8cd00ae0",
+      "albumId": "019cc417-7e80-70cd-8711-b5ca1a3ae4e5",
+      "addedAt": "2026-03-06T17:00:00.000Z"
+    },
+    {
+      "listId": "019caea2-5480-7974-8182-f3adc318513f",
+      "albumId": "019cb5b7-1300-75f6-b9de-002c46875449",
+      "addedAt": "2026-03-03T22:00:00.000Z"
+    },
+    {
+      "listId": "019caea2-5480-7974-8182-f3adc318513f",
+      "albumId": "019cb8b8-1e00-737c-ae38-5acf6c98c6ad",
+      "addedAt": "2026-03-04T12:00:00.000Z"
+    },
+    {
+      "listId": "019caea2-5480-7974-8182-f3adc318513f",
+      "albumId": "019cbd70-9d00-7b95-bbd9-f3dd4ab1baa6",
+      "addedAt": "2026-03-05T10:00:00.000Z"
+    },
+    {
+      "listId": "019cb022-da00-75a7-b779-4493e3528f87",
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "addedAt": "2026-03-04T03:00:00.000Z"
+    },
+    {
+      "listId": "019cb022-da00-75a7-b779-4493e3528f87",
+      "albumId": "019cc03a-b980-7464-a1cd-31bfb7636f30",
+      "addedAt": "2026-03-05T23:00:00.000Z"
+    },
+    {
+      "listId": "019cb022-da00-75a7-b779-4493e3528f87",
+      "albumId": "019cc82b-3200-7f15-8408-34bb1a217149",
+      "addedAt": "2026-03-07T12:00:00.000Z"
+    },
+    {
+      "listId": "019cb135-8280-7794-967d-fe7a61470816",
+      "albumId": "019cc14d-6200-782f-9d8a-f6025e546c9c",
+      "addedAt": "2026-03-06T04:00:00.000Z"
+    },
+    {
+      "listId": "019cb135-8280-7794-967d-fe7a61470816",
+      "albumId": "019cc82b-3200-7f15-8408-34bb1a217149",
+      "addedAt": "2026-03-07T12:00:00.000Z"
+    },
+    {
+      "listId": "019cb1a3-5f80-7a5c-a44b-0091f59dcca6",
+      "albumId": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "addedAt": "2026-03-03T18:00:00.000Z"
+    },
+    {
+      "listId": "019cb1a3-5f80-7a5c-a44b-0091f59dcca6",
+      "albumId": "019cb700-aa00-74bc-8f0f-401a807e136f",
+      "addedAt": "2026-03-04T04:00:00.000Z"
+    },
+    {
+      "listId": "019cb1a3-5f80-7a5c-a44b-0091f59dcca6",
+      "albumId": "019cb8b8-1e00-737c-ae38-5acf6c98c6ad",
+      "addedAt": "2026-03-04T12:00:00.000Z"
+    },
+    {
+      "listId": "019cb1a3-5f80-7a5c-a44b-0091f59dcca6",
+      "albumId": "019cbb14-5d80-71a2-a9a3-deecd5badc81",
+      "addedAt": "2026-03-04T23:00:00.000Z"
+    },
+    {
+      "listId": "019cb1a3-5f80-7a5c-a44b-0091f59dcca6",
+      "albumId": "019cbda7-8b80-74a2-b367-0322c149538e",
+      "addedAt": "2026-03-05T11:00:00.000Z"
+    },
+    {
+      "listId": "019cb1a3-5f80-7a5c-a44b-0091f59dcca6",
+      "albumId": "019cbf28-1100-77d1-b73e-efde6eeba0ce",
+      "addedAt": "2026-03-05T18:00:00.000Z"
+    },
+    {
+      "listId": "019cb2b6-0800-7f7c-803b-8bd0f12acb58",
+      "albumId": "019cbfcc-dc80-7947-9686-ca3b821d9826",
+      "addedAt": "2026-03-05T21:00:00.000Z"
+    },
+    {
+      "listId": "019cb2b6-0800-7f7c-803b-8bd0f12acb58",
+      "albumId": "019cc296-f900-7c68-b3bd-7464b22da102",
+      "addedAt": "2026-03-06T10:00:00.000Z"
+    },
+    {
+      "listId": "019cb2b6-0800-7f7c-803b-8bd0f12acb58",
+      "albumId": "019cc605-e100-711c-a6bd-f3b44d0666a0",
+      "addedAt": "2026-03-07T02:00:00.000Z"
+    },
+    {
+      "listId": "019cb323-e500-7276-864a-f33f3471c904",
+      "albumId": "019cc296-f900-7c68-b3bd-7464b22da102",
+      "addedAt": "2026-03-06T10:00:00.000Z"
+    },
+    {
+      "listId": "019cb323-e500-7276-864a-f33f3471c904",
+      "albumId": "019cc561-1580-754c-bff8-4c856c0b7f4b",
+      "addedAt": "2026-03-06T23:00:00.000Z"
+    },
+    {
+      "listId": "019cb323-e500-7276-864a-f33f3471c904",
+      "albumId": "019cc605-e100-711c-a6bd-f3b44d0666a0",
+      "addedAt": "2026-03-07T02:00:00.000Z"
+    }
+  ],
+  "links": [
+    {
+      "albumId": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "service": "qobuz",
+      "url": "https://open.qobuz.com/album/5rbab720xe8ei"
+    },
+    {
+      "albumId": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/wxDXMR6dggxHDXuKNCFUlS"
+    },
+    {
+      "albumId": "019cb549-3600-7f5b-bc2b-02845dc7ad06",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/1348251696"
+    },
+    {
+      "albumId": "019cb5b7-1300-75f6-b9de-002c46875449",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/GL04H8OIcZuJOqrtwRWNFs"
+    },
+    {
+      "albumId": "019cb5b7-1300-75f6-b9de-002c46875449",
+      "service": "tidal",
+      "url": "https://tidal.com/album/480221126"
+    },
+    {
+      "albumId": "019cb65b-de80-7229-a175-3e4d39516118",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/254364131"
+    },
+    {
+      "albumId": "019cb65b-de80-7229-a175-3e4d39516118",
+      "service": "qobuz",
+      "url": "https://open.qobuz.com/album/i8l1l7zrxrqkv"
+    },
+    {
+      "albumId": "019cb65b-de80-7229-a175-3e4d39516118",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/CLYes7S6xcImvxwADSGC8V"
+    },
+    {
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/437762822"
+    },
+    {
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "service": "qobuz",
+      "url": "https://open.qobuz.com/album/4nq4aw9oja3nh"
+    },
+    {
+      "albumId": "019cb700-aa00-74bc-8f0f-401a807e136f",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/kxsJxPCrmwIueDPmtlqUxZ"
+    },
+    {
+      "albumId": "019cb8b8-1e00-737c-ae38-5acf6c98c6ad",
+      "service": "youtube-music",
+      "url": "https://music.youtube.com/playlist?list=OLAK5uy_pkQhRrcurOY5R6ecwlGsKRGfQLF2_kLEx"
+    },
+    {
+      "albumId": "019cba01-b500-76cd-8cbc-2dffac0d7a33",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/NRVh5PUAPy35WgHZ5ERkSS"
+    },
+    {
+      "albumId": "019cbb14-5d80-71a2-a9a3-deecd5badc81",
+      "service": "tidal",
+      "url": "https://tidal.com/album/459813633"
+    },
+    {
+      "albumId": "019cbc5d-f480-7cf6-9a92-1f85069c5c43",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/558031967"
+    },
+    {
+      "albumId": "019cbd39-ae80-7351-90f6-d68eb8ce62eb",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/529951002"
+    },
+    {
+      "albumId": "019cbd39-ae80-7351-90f6-d68eb8ce62eb",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/fIF2g5Q73HcHHXlHNXREZY"
+    },
+    {
+      "albumId": "019cbd70-9d00-7b95-bbd9-f3dd4ab1baa6",
+      "service": "qobuz",
+      "url": "https://open.qobuz.com/album/llazq9fuie69g"
+    },
+    {
+      "albumId": "019cbda7-8b80-74a2-b367-0322c149538e",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/7W4Ys4E8lYkSmugbzCRLdr"
+    },
+    {
+      "albumId": "019cbeba-3400-761b-83a0-c279544447c6",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/1970500829"
+    },
+    {
+      "albumId": "019cbf28-1100-77d1-b73e-efde6eeba0ce",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/DrBsJsqi3qMQwp3gxr1IRI"
+    },
+    {
+      "albumId": "019cbf28-1100-77d1-b73e-efde6eeba0ce",
+      "service": "youtube-music",
+      "url": "https://music.youtube.com/playlist?list=OLAK5uy_u_IjnhrkLUWj2PhMqwlk8KLnIgwsNohjW"
+    },
+    {
+      "albumId": "019cbfcc-dc80-7947-9686-ca3b821d9826",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/eYD0M5HQYRaL43kJe7D40f"
+    },
+    {
+      "albumId": "019cc03a-b980-7464-a1cd-31bfb7636f30",
+      "service": "qobuz",
+      "url": "https://open.qobuz.com/album/n00j97wrojgjf"
+    },
+    {
+      "albumId": "019cc14d-6200-782f-9d8a-f6025e546c9c",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/1075537017"
+    },
+    {
+      "albumId": "019cc14d-6200-782f-9d8a-f6025e546c9c",
+      "service": "tidal",
+      "url": "https://tidal.com/album/381928339"
+    },
+    {
+      "albumId": "019cc296-f900-7c68-b3bd-7464b22da102",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/pdGsUgZZAxYnepqjrvHi3g"
+    },
+    {
+      "albumId": "019cc417-7e80-70cd-8711-b5ca1a3ae4e5",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/485366149"
+    },
+    {
+      "albumId": "019cc561-1580-754c-bff8-4c856c0b7f4b",
+      "service": "tidal",
+      "url": "https://tidal.com/album/355249813"
+    },
+    {
+      "albumId": "019cc605-e100-711c-a6bd-f3b44d0666a0",
+      "service": "youtube-music",
+      "url": "https://music.youtube.com/playlist?list=OLAK5uy_zQco5jt3eKHCVW6vr_tC1HQql3ipKbBVG"
+    },
+    {
+      "albumId": "019cc786-6680-7eb4-98b5-8b30a0feb6d7",
+      "service": "spotify",
+      "url": "https://open.spotify.com/album/2gelFm9Wx6dvySO011KyeE"
+    },
+    {
+      "albumId": "019cc82b-3200-7f15-8408-34bb1a217149",
+      "service": "apple-music",
+      "url": "https://music.apple.com/album/1391961596"
+    }
+  ],
+  "fields": [
+    {
+      "id": "019cabd9-2260-7123-9f0b-b6dfeb5dc4b3",
+      "name": "Rating",
+      "type": "single_choice",
+      "options": [
+        {
+          "id": "019cabd9-2260-7ca4-9b76-67bd875a914b",
+          "label": "★"
+        },
+        {
+          "id": "019cabd9-2260-70d1-ba68-957bb9073acd",
+          "label": "★★"
+        },
+        {
+          "id": "019cabd9-2260-74dc-b8ee-74144434c676",
+          "label": "★★★"
+        },
+        {
+          "id": "019cabd9-2260-7985-8ad0-5d7a82aca048",
+          "label": "★★★★"
+        },
+        {
+          "id": "019cabd9-2260-7cb6-9b32-aa4d5b89fb96",
+          "label": "★★★★★"
+        }
+      ]
+    },
+    {
+      "id": "019cabda-0cc0-765f-a1e8-2acf4a6e550c",
+      "name": "Format",
+      "type": "multiple_choice",
+      "options": [
+        {
+          "id": "019cabda-0cc0-7e1f-b07e-521bb6dceb79",
+          "label": "Vinyl"
+        },
+        {
+          "id": "019cabda-0cc0-703c-b0e6-2164d5ba3cbf",
+          "label": "CD"
+        },
+        {
+          "id": "019cabda-0cc0-79e2-a57e-eeda7af90768",
+          "label": "Cassette"
+        },
+        {
+          "id": "019cabda-0cc0-7300-8115-afa1036451cf",
+          "label": "Digital"
+        }
+      ]
+    },
+    {
+      "id": "019cabda-f720-79cb-92db-286408ae745c",
+      "name": "Bought",
+      "type": "date",
+      "options": []
+    },
+    {
+      "id": "019cabdb-e180-7805-a497-fd9d09e0e12b",
+      "name": "Heard live",
+      "type": "yes_no",
+      "options": []
+    },
+    {
+      "id": "019cabdc-cbe0-7d32-9337-a37dda7f87f2",
+      "name": "Plays",
+      "type": "number",
+      "options": []
+    },
+    {
+      "id": "019cabdd-b640-7a6a-8131-57b8fa69e967",
+      "name": "Notes",
+      "type": "text",
+      "options": []
+    }
+  ],
+  "fieldValues": [
+    {
+      "albumId": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "fieldId": "019cabd9-2260-7123-9f0b-b6dfeb5dc4b3",
+      "value": "019cabd9-2260-7985-8ad0-5d7a82aca048"
+    },
+    {
+      "albumId": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "fieldId": "019cabda-0cc0-765f-a1e8-2acf4a6e550c",
+      "value": ["019cabda-0cc0-703c-b0e6-2164d5ba3cbf", "019cabda-0cc0-7300-8115-afa1036451cf"]
+    },
+    {
+      "albumId": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "fieldId": "019cabdb-e180-7805-a497-fd9d09e0e12b",
+      "value": true
+    },
+    {
+      "albumId": "019cb4db-5900-7bc5-b5f7-ace127a6d26f",
+      "fieldId": "019cabdc-cbe0-7d32-9337-a37dda7f87f2",
+      "value": "42"
+    },
+    {
+      "albumId": "019cb549-3600-7f5b-bc2b-02845dc7ad06",
+      "fieldId": "019cabd9-2260-7123-9f0b-b6dfeb5dc4b3",
+      "value": "019cabd9-2260-7985-8ad0-5d7a82aca048"
+    },
+    {
+      "albumId": "019cb549-3600-7f5b-bc2b-02845dc7ad06",
+      "fieldId": "019cabdc-cbe0-7d32-9337-a37dda7f87f2",
+      "value": "17"
+    },
+    {
+      "albumId": "019cb65b-de80-7229-a175-3e4d39516118",
+      "fieldId": "019cabd9-2260-7123-9f0b-b6dfeb5dc4b3",
+      "value": "019cabd9-2260-7cb6-9b32-aa4d5b89fb96"
+    },
+    {
+      "albumId": "019cb65b-de80-7229-a175-3e4d39516118",
+      "fieldId": "019cabda-0cc0-765f-a1e8-2acf4a6e550c",
+      "value": ["019cabda-0cc0-7e1f-b07e-521bb6dceb79", "019cabda-0cc0-7300-8115-afa1036451cf"]
+    },
+    {
+      "albumId": "019cb65b-de80-7229-a175-3e4d39516118",
+      "fieldId": "019cabda-f720-79cb-92db-286408ae745c",
+      "value": "2021-11-02"
+    },
+    {
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "fieldId": "019cabd9-2260-7123-9f0b-b6dfeb5dc4b3",
+      "value": "019cabd9-2260-7cb6-9b32-aa4d5b89fb96"
+    },
+    {
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "fieldId": "019cabda-0cc0-765f-a1e8-2acf4a6e550c",
+      "value": ["019cabda-0cc0-7e1f-b07e-521bb6dceb79"]
+    },
+    {
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "fieldId": "019cabda-f720-79cb-92db-286408ae745c",
+      "value": "2019-04-13"
+    },
+    {
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "fieldId": "019cabdb-e180-7805-a497-fd9d09e0e12b",
+      "value": false
+    },
+    {
+      "albumId": "019cb6c9-bb80-7873-94a5-366c86d37049",
+      "fieldId": "019cabdd-b640-7a6a-8131-57b8fa69e967",
+      "value": "My dad's copy, a little worn on side B."
+    },
+    {
+      "albumId": "019cbd39-ae80-7351-90f6-d68eb8ce62eb",
+      "fieldId": "019cabda-0cc0-765f-a1e8-2acf4a6e550c",
+      "value": ["019cabda-0cc0-7e1f-b07e-521bb6dceb79"]
+    },
+    {
+      "albumId": "019cbd39-ae80-7351-90f6-d68eb8ce62eb",
+      "fieldId": "019cabda-f720-79cb-92db-286408ae745c",
+      "value": "2024-08-30"
+    },
+    {
+      "albumId": "019cbd39-ae80-7351-90f6-d68eb8ce62eb",
+      "fieldId": "019cabdd-b640-7a6a-8131-57b8fa69e967",
+      "value": "Found it in a shop in Lisbon."
+    },
+    {
+      "albumId": "019cbfcc-dc80-7947-9686-ca3b821d9826",
+      "fieldId": "019cabdc-cbe0-7d32-9337-a37dda7f87f2",
+      "value": "9"
+    },
+    {
+      "albumId": "019cc82b-3200-7f15-8408-34bb1a217149",
+      "fieldId": "019cabd9-2260-7123-9f0b-b6dfeb5dc4b3",
+      "value": "019cabd9-2260-7985-8ad0-5d7a82aca048"
+    },
+    {
+      "albumId": "019cc82b-3200-7f15-8408-34bb1a217149",
+      "fieldId": "019cabda-0cc0-765f-a1e8-2acf4a6e550c",
+      "value": ["019cabda-0cc0-7e1f-b07e-521bb6dceb79"]
+    }
+  ],
+  "views": [
+    {
+      "viewKey": "019cad58-bd80-77ba-9b6f-2a68692aa222",
+      "sortMode": null,
+      "sortDir": null,
+      "grouped": null,
+      "gatefold": null,
+      "headerAlbumId": null,
+      "headerPosition": null,
+      "headerQuiet": null,
+      "layout": "grid"
+    },
+    {
+      "viewKey": "019cb022-da00-75a7-b779-4493e3528f87",
+      "sortMode": null,
+      "sortDir": null,
+      "grouped": null,
+      "gatefold": null,
+      "headerAlbumId": null,
+      "headerPosition": null,
+      "headerQuiet": null,
+      "layout": "grid"
+    },
+    {
+      "viewKey": "019cb2b6-0800-7f7c-803b-8bd0f12acb58",
+      "sortMode": null,
+      "sortDir": null,
+      "grouped": null,
+      "gatefold": null,
+      "headerAlbumId": null,
+      "headerPosition": null,
+      "headerQuiet": null,
+      "layout": "grid"
+    }
+  ],
+  "positions": [],
+  "defaults": {
+    "listSortMode": "year",
+    "listSortDir": "asc",
+    "folderSortMode": "manual",
+    "folderSortDir": "asc",
+    "grouped": false,
+    "layout": "rows",
+    "gatefold": false,
+    "folderLayout": "grid",
+    "linkTarget": "web",
+    "hiddenServices": [],
+    "serviceOrder": []
+  },
+  "trashUnits": [],
+  "references": [
+    {
+      "containerId": "019cc9e2-a600-759e-a7c6-66f03cc807a2"
+    }
+  ]
+}

@@ -12,6 +12,7 @@ async function check(directory: URL) {
 }
 
 await $`bun apps/web/scripts/native-tables.ts --check`;
+await $`bun apps/web/scripts/desktop-welcome.tsx --check`;
 await check(native);
 await check(desktop);
 const build = $.cwd(Bun.fileURLToPath(desktop));

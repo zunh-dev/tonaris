@@ -1,0 +1,457 @@
+use crate::{
+    auth::{Auth, Fault, Identity, Result},
+    backend::{DemoBackend, DesktopBackend, LiveBackend},
+    oauth::Login,
+    sleeves,
+    vault::Vault,
+};
+use std::{
+    process::{Command, Stdio},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    sync::{mpsc, watch},
+    task,
+    time::{interval, sleep},
+};
+use tokio_util::sync::CancellationToken;
+use tonaris_sync::{
+    CollectionSnapshot, Paths, Session, Status, Store, api_origin, core::wire::Mutation,
+};
+
+pub struct Options {
+    pub api: String,
+    pub web: String,
+    pub demo: bool,
+    pub smoke: bool,
+}
+impl Options {
+    pub fn parse() -> anyhow::Result<Self> {
+        let mut args = std::env::args().skip(1);
+        let mut api =
+            std::env::var("TONARIS_API_URL").unwrap_or_else(|_| "https://api.tonaris.app".into());
+        let mut web =
+            std::env::var("TONARIS_WEB_URL").unwrap_or_else(|_| "https://tonaris.app".into());
+        let mut demo = false;
+        let mut smoke = false;
+        while let Some(flag) = args.next() {
+            match flag.as_str() {
+                "--api-url" => {
+                    api = args
+                        .next()
+                        .ok_or_else(|| anyhow::anyhow!("--api-url needs an origin"))?;
+                }
+                "--web-url" => {
+                    web = args
+                        .next()
+                        .ok_or_else(|| anyhow::anyhow!("--web-url needs an origin"))?;
+                }
+                "--demo" => demo = true,
+                "--smoke" => smoke = true,
+                _ => anyhow::bail!("Expected --demo, --api-url or --web-url"),
+            }
+        }
+        Ok(Self {
+            api: api_origin(&api)?,
+            web: api_origin(&web)?,
+            demo,
+            smoke,
+        })
+    }
+}
+
+#[derive(Clone)]
+pub enum Screen {
+    Starting,
+    Welcome(Option<Fault>),
+    Waiting,
+    Retry(Fault),
+    Update(String),
+    Terms,
+    Discard,
+    Library {
+        name: String,
+        copy: Arc<CollectionSnapshot>,
+        demo: bool,
+        offline: bool,
+    },
+}
+
+#[derive(Clone)]
+pub enum Action {
+    SignIn,
+    Again,
+    Cancel,
+    Retry,
+    SignOut,
+    Discard,
+    Agree,
+    Terms,
+    Privacy,
+    Download,
+    Edit(Vec<Mutation>),
+}
+
+pub struct WindowState {
+    pub actions: mpsc::UnboundedSender<Action>,
+    pub screens: watch::Receiver<Screen>,
+}
+struct Controller {
+    actions: mpsc::UnboundedReceiver<Action>,
+    screens: watch::Sender<Screen>,
+    options: Options,
+}
+
+impl WindowState {
+    pub fn start(runtime: &tokio::runtime::Runtime, options: Options) -> Result<Self> {
+        let (actions, inbox) = mpsc::unbounded_channel();
+        let demo = if options.demo {
+            Some(DemoBackend::open()?)
+        } else {
+            None
+        };
+        let initial = demo.as_ref().map_or(Screen::Starting, |b| Screen::Library {
+            name: sleeves::NAME.into(),
+            copy: b.subscribe().borrow().clone(),
+            demo: true,
+            offline: false,
+        });
+        let (out, screens) = watch::channel(initial);
+        let controller = Controller {
+            actions: inbox,
+            screens: out,
+            options,
+        };
+        runtime.spawn(async move {
+            if let Some(backend) = demo {
+                controller.demo(backend).await;
+            } else {
+                controller.live().await;
+            }
+        });
+        Ok(Self { actions, screens })
+    }
+}
+async fn open(url: String) -> Result<()> {
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let status = task::spawn_blocking(move || {
+        Command::new(program)
+            .arg(url)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+    })
+    .await
+    .map_err(|_| Fault::Browser)?
+    .map_err(|_| Fault::Browser)?;
+    if !status.success() {
+        return Err(Fault::Browser);
+    }
+    Ok(())
+}
+
+impl Controller {
+    fn show(&self, s: Screen) {
+        self.screens.send_replace(s);
+    }
+
+    async fn demo(mut self, mut backend: DemoBackend) {
+        while let Some(action) = self.actions.recv().await {
+            if let Action::Edit(items) = action {
+                if backend.edit(items).await.is_err() {
+                    self.show(Screen::Retry(Fault::Local));
+                    continue;
+                }
+                self.show(Screen::Library {
+                    name: sleeves::NAME.into(),
+                    copy: backend.subscribe().borrow().clone(),
+                    demo: true,
+                    offline: false,
+                });
+            }
+        }
+    }
+
+    async fn next(&mut self) -> Option<Action> {
+        loop {
+            let url = match self.actions.recv().await? {
+                Action::Terms => format!("{}/terms", self.options.web),
+                Action::Privacy => format!("{}/privacy", self.options.web),
+                Action::Download => "https://github.com/zunh-dev/tonaris/releases/latest".into(),
+                other => return Some(other),
+            };
+            if open(url).await.is_err() {
+                self.show(Screen::Retry(Fault::Browser));
+            }
+        }
+    }
+
+    async fn login(&mut self, auth: &Auth) -> Result<()> {
+        let login = Login::start(&auth.origin).await?;
+        let url = login.url.to_string();
+        self.show(Screen::Waiting);
+        let cancel = CancellationToken::new();
+        let finish = login.finish(auth, &cancel);
+        tokio::pin!(finish);
+        open(url.clone()).await?;
+        loop {
+            tokio::select! {
+                result=&mut finish=>return result,
+                action=self.next()=>match action {
+                    Some(Action::Again)=>open(url.clone()).await?,
+                    Some(Action::Cancel)|None=>{cancel.cancel();return finish.await;},
+                    _=>(),
+                }
+            }
+        }
+    }
+
+    async fn live(mut self) {
+        let api = self.options.api.clone();
+        let mut notice = None;
+        while !self.actions.is_closed() {
+            let auth = match Auth::new(&api, Vault::System(api.clone())) {
+                Ok(auth) => auth,
+                Err(error) => {
+                    self.show(Screen::Retry(error));
+                    self.next().await;
+                    continue;
+                }
+            };
+            match self.attempt(&auth, notice.take()).await {
+                Ok(()) | Err(Fault::Cancelled) => (),
+                Err(Fault::Expired) => {
+                    let _ = auth.sign_out().await;
+                    notice = Some(Fault::Expired);
+                }
+                Err(Fault::Revoke) => notice = Some(Fault::Revoke),
+                Err(error) => {
+                    self.show(Screen::Retry(error));
+                    self.next().await;
+                }
+            }
+        }
+    }
+
+    async fn attempt(&mut self, auth: &Arc<Auth>, notice: Option<Fault>) -> Result<()> {
+        self.show(Screen::Starting);
+        let saved = auth.restore().await?;
+        let minimum = auth.minimum().await;
+        if let Ok(Some(version)) = minimum {
+            self.show(Screen::Update(version));
+            self.next().await;
+            return Ok(());
+        }
+        if !saved {
+            self.show(Screen::Welcome(
+                notice.or_else(|| minimum.as_ref().err().copied()),
+            ));
+            if !matches!(self.next().await, Some(Action::SignIn)) {
+                return Ok(());
+            }
+            self.login(auth).await?;
+            self.show(Screen::Starting);
+            if let Some(required) = auth.minimum().await? {
+                self.show(Screen::Update(required));
+                self.next().await;
+                return Ok(());
+            }
+        }
+        let previous = auth.identity().await;
+        let client = auth.client()?;
+        let check = match minimum {
+            Err(error) if saved => Err(error),
+            _ => auth.account(&client, false).await,
+        };
+        let (mut who, offline) = match check {
+            Ok(who) => (who, false),
+            Err(Fault::Offline) => (
+                previous.filter(|who| who.admitted).ok_or(Fault::Offline)?,
+                true,
+            ),
+            Err(Fault::Expired) => {
+                if let Some(who) = previous {
+                    paths(auth, &who)?.clear().map_err(|_| Fault::Local)?;
+                }
+                return Err(Fault::Expired);
+            }
+            Err(other) => return Err(other),
+        };
+        let account = paths(auth, &who)?;
+        while !who.admitted {
+            self.show(Screen::Terms);
+            match self.next().await {
+                Some(Action::Agree) => who = auth.account(&client, true).await?,
+                Some(Action::SignOut) if self.confirm(&account).await? => {
+                    return sign_out(auth, account).await;
+                }
+                None => return Ok(()),
+                _ => (),
+            }
+        }
+        let local = account.clone();
+        let store = task::spawn_blocking(move || Store::open(local, None))
+            .await
+            .map_err(|_| Fault::Local)?
+            .map_err(|_| Fault::Local)?;
+        let mut backend = if offline {
+            if store.snapshot().seq.is_none() {
+                return Err(Fault::Offline);
+            }
+            LiveBackend::Offline(Box::new(store))
+        } else {
+            LiveBackend::Connected(Session::start(client, store).map_err(|_| Fault::Local)?)
+        };
+        let result = self
+            .collection(auth, &who, &account, &mut backend, offline)
+            .await;
+        let ending = matches!(result, Ok(true) | Err(Fault::Expired));
+        if let LiveBackend::Connected(session) = backend {
+            if ending {
+                session.sign_out().await.map_err(|_| Fault::Local)?;
+            } else {
+                session.stop().await;
+            }
+        }
+        if ending {
+            sign_out(auth, account).await?;
+        }
+        result.map(|_| ())
+    }
+
+    async fn collection(
+        &mut self,
+        auth: &Arc<Auth>,
+        who: &Identity,
+        account: &Paths,
+        backend: &mut LiveBackend,
+        offline: bool,
+    ) -> Result<bool> {
+        let mut copies = backend.subscribe();
+        let mut refresh = interval(Duration::from_secs(30));
+        refresh.tick().await;
+        loop {
+            let copy = copies.borrow_and_update().clone();
+            if copy.status == Status::SignedOut {
+                return Err(Fault::Expired);
+            }
+            self.show(Screen::Library {
+                name: who.name.clone(),
+                copy,
+                demo: false,
+                offline,
+            });
+            tokio::select! {
+                action=self.next()=>match action{
+                    Some(Action::SignOut) if self.confirm(account).await?=>return Ok(true),
+                    Some(Action::Edit(items))=>backend.edit(items).await.map_err(|_|Fault::Local)?,
+                    Some(Action::Retry)|None=>return Ok(false),
+                    _=>(),
+                },
+                result=copies.changed()=>result.map_err(|_|Fault::Local)?,
+                _=refresh.tick(),if !offline=>{
+                    match auth.keep_alive().await{
+                        Err(e) if e!=Fault::Offline=>return Err(e),
+                        _=>(),
+                    }
+                }
+                ()=sleep(Duration::from_secs(8)),if offline=>{
+                    if auth.minimum().await.is_ok(){return Ok(false);}
+                }
+            }
+        }
+    }
+
+    async fn confirm(&mut self, account: &Paths) -> Result<bool> {
+        let local = account.clone();
+        let pending = task::spawn_blocking(move || local.outstanding())
+            .await
+            .map_err(|_| Fault::Local)?
+            .map_err(|_| Fault::Local)?;
+        if !pending {
+            return Ok(true);
+        }
+        self.show(Screen::Discard);
+        Ok(matches!(self.next().await, Some(Action::Discard)))
+    }
+}
+fn paths(auth: &Auth, who: &Identity) -> Result<Paths> {
+    Paths::system(&auth.origin, &who.id).map_err(|_| Fault::Local)
+}
+async fn sign_out(auth: &Auth, account: Paths) -> Result<()> {
+    let status = auth.sign_out().await;
+    task::spawn_blocking(move || account.clear())
+        .await
+        .map_err(|_| Fault::Local)?
+        .map_err(|_| Fault::Local)?;
+    status
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[tokio::test]
+    async fn offline_changes_require_confirmation_to_discard() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let url = "https://example.test";
+        let paths = Paths::at(dir.path(), dir.path(), url, "local")?;
+        let mut store = Store::open(paths.clone(), None)?;
+        store.bootstrap(&include_bytes!("../assets/owned.json")[..])?;
+        let auth = Auth::new(url, Vault::test())?;
+        let who = Identity {
+            id: "local".into(),
+            name: "Robin".into(),
+            admitted: true,
+        };
+        let (send, actions) = mpsc::unbounded_channel();
+        let (screens, mut states) = watch::channel(Screen::Starting);
+        let mut controller = Controller {
+            actions,
+            screens,
+            options: Options {
+                api: url.into(),
+                web: url.into(),
+                demo: false,
+                smoke: false,
+            },
+        };
+        assert!(controller.confirm(&paths).await?);
+        let id = store.snapshot().all("album")?[0]["id"].clone();
+        let mut backend = LiveBackend::Offline(Box::new(store));
+        let listen = controller.collection(&auth, &who, &paths, &mut backend, true);
+        let work = async {
+            states
+                .wait_for(|s| matches!(s, Screen::Library { offline: true, .. }))
+                .await?;
+            let edit = serde_json::from_value(
+                json!({"name":"album.update","mutationId":"local","args":{"id":id,"title":"Piano sketches"},"base":{"title":"Before"}}),
+            )?;
+            send.send(Action::Edit(vec![edit]))
+                .map_err(|_| Fault::Local)?;
+            send.send(Action::SignOut).map_err(|_| Fault::Local)?;
+            states.wait_for(|s| matches!(s, Screen::Discard)).await?;
+            send.send(Action::Cancel).map_err(|_| Fault::Local)?;
+            states.wait_for(|s|matches!(s,Screen::Library{copy,..} if copy.search("album","piano sketches",8).is_ok_and(|r|r.0==1))).await?;
+            send.send(Action::SignOut).map_err(|_| Fault::Local)?;
+            states.wait_for(|s| matches!(s, Screen::Discard)).await?;
+            send.send(Action::Discard).map_err(|_| Fault::Local)?;
+            Ok::<_, anyhow::Error>(())
+        };
+        let (confirmed, edits) =
+            tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(listen, work) })
+                .await?;
+        edits?;
+        assert!(confirmed?);
+        drop(backend);
+        assert!(paths.outstanding()?);
+        sign_out(&auth, paths.clone()).await?;
+        assert!(!paths.database(None).exists());
+        Ok(())
+    }
+}
