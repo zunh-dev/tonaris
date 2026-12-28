@@ -1,0 +1,105 @@
+# Spec Delta
+
+## Purpose
+
+Define the native Tonaris window and interaction patterns for browsing and editing a collection on macOS and Linux.
+
+## ADDED Requirements
+
+### Requirement: Native window and keyboard focus
+The native workspace SHALL keep its toolbar at a fixed height, use semantic dark colors and route keyboard actions through the active control (Q-02, Q-10).
+
+#### Scenario: Editing a title
+- **WHEN** someone types J in an album title while a sync notice appears
+- **THEN** the title receives the character, the selected album stays put and the toolbar keeps its height.
+
+### Requirement: Collection navigation
+The sidebar SHALL show a person's location and let them navigate the collection hierarchy with the pointer or keyboard (FR-01.3).
+
+#### Scenario: Deep folder
+- **WHEN** a person reopens a list in a nested folder
+- **THEN** the tree reveals the active list and the path exposes its ancestors.
+
+### Requirement: Viewing and editing
+The workspace SHALL distinguish View from Edit and preserve the chosen layout across mode changes (FR-04.1).
+
+#### Scenario: Edit in Grid
+- **WHEN** the owner enters Edit from Grid
+- **THEN** the selected album stays visible in Grid and its editing controls become available.
+
+### Requirement: Album browsing
+Lists and Unsorted SHALL offer Rows, Grid and Gatefold, with a live selector in Gatefold (FR-04.3).
+
+#### Scenario: Far end of a long list
+- **WHEN** someone scrubs to the last position in Gatefold
+- **THEN** the title, cover, position and service links refer to the same album in the displayed order.
+
+### Requirement: List inspector
+An editable list SHALL keep a resizable panel in View and Edit at widths from 1100 logical pixels (FR-04.4).
+
+#### Scenario: Album details
+- **WHEN** a person opens and closes an album from a wide list
+- **THEN** the list statistics return in the same column without moving the grid.
+
+### Requirement: Collection map
+The desktop map SHALL show the owned tree, with a searchable folder view and an optional list layer (FR-04.5).
+
+#### Scenario: Focus on a branch
+- **WHEN** someone selects a folder and goes Back
+- **THEN** the previous map returns at its prior position and scale.
+
+### Requirement: Display options
+The display popover SHALL show the sort and direction available at the current location (FR-05.1).
+
+#### Scenario: Manual arrangement
+- **WHEN** a person switches a list to manual order
+- **THEN** the list exposes reorder controls and hides directions that do not apply.
+
+### Requirement: Link capture
+Add albums SHALL show the destination and preserve each submitted link through review (FR-02.1).
+
+#### Scenario: Match needed
+- **WHEN** one item in a batch needs a choice
+- **THEN** the person can review its candidates while other items retain their outcomes.
+
+### Requirement: Shared workspace
+The native workspace SHALL identify the owner and distinguish editing a share from managing access (FR-07.19).
+
+#### Scenario: Can edit
+- **WHEN** an editor opens someone else's shared list
+- **THEN** the owner and role appear alongside editing tools and the editor cannot change sharing.
+
+### Requirement: Visible save state
+The workspace SHALL distinguish queued, pending, unconfirmed, failed and confirmed edits (FR-09.3).
+
+#### Scenario: Offline edit
+- **WHEN** someone changes an owned album offline
+- **THEN** the field and sync indicator show that the change still awaits the server.
+
+### Requirement: Approval review
+The approvals view SHALL name the affected items, sharing effects, recoverability and expiry before a decision (FR-10.6).
+
+#### Scenario: Expired request
+- **WHEN** the review expires while open
+- **THEN** the review indicates expiry and disables approval.
+
+### Requirement: Native sign-in
+The welcome screen SHALL direct sign-in to the system browser and offer cancellation and retry (FR-11.1).
+
+#### Scenario: Cancelled sign-in
+- **WHEN** a person cancels before the browser returns
+- **THEN** the welcome screen offers sign-in again and reveals no collection.
+
+### Requirement: Quick search
+The workspace SHALL expose quick search with a visible control and the platform shortcut (FR-12.2).
+
+#### Scenario: Returning to a draft
+- **WHEN** a person opens the palette from a field and dismisses it
+- **THEN** focus and the unfinished text return to the field.
+
+### Requirement: Batch recovery
+The batch report SHALL preserve outcomes and allow retry of eligible items without repeating confirmed changes (FR-13.5).
+
+#### Scenario: Retry a partial failure
+- **WHEN** someone retries a failed link beside a completed one
+- **THEN** the original report updates that link and keeps the completed entry intact.
