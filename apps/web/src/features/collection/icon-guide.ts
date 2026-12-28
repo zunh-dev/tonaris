@@ -25,7 +25,7 @@ export const shelves = [
 export type Shelf = (typeof shelves)[number]["id"];
 
 /** What a folder with this name, on this shelf, is short for: "Death" in Metal is death metal. */
-const genreWord: Partial<Record<Shelf, string>> = {
+export const genreWord: Partial<Record<Shelf, string>> = {
   rock: "rock",
   metal: "metal",
   electronic: "electronic",
@@ -533,7 +533,7 @@ const guide: Record<Shelf, readonly Row[]> = {
 export type GuideEntry = { label: string; shelf: Shelf; icons: readonly ContainerIconName[] };
 type Keyed = GuideEntry & { keys: readonly { words: readonly string[]; everyday: boolean }[] };
 
-const skipped = new Set(["and", "the", "of", "music", "и", "музыка"]);
+export const skipped = new Set(["and", "the", "of", "music", "и", "музыка"]);
 
 /** A name's words, folded as the app's names are (TS-12), without those that say nothing here, unless it has no other. */
 function wordsOf(text: string): string[] {
@@ -544,7 +544,7 @@ function wordsOf(text: string): string[] {
   return telling.length > 0 ? telling : words;
 }
 
-const entries: readonly Keyed[] = shelves.flatMap(({ id: shelf }) =>
+export const entries: readonly Keyed[] = shelves.flatMap(({ id: shelf }) =>
   guide[shelf].map(([label, words, icons]) => ({
     label: label.replace(/^=/, ""),
     shelf,
@@ -655,7 +655,7 @@ function searchScore(entry: Keyed, typed: readonly string[], shelf: Shelf | unde
   return best;
 }
 
-const iconKeys = containerIcons.map((icon) => {
+export const iconKeys = containerIcons.map((icon) => {
   const name = wordsOf(iconName(icon));
   return { icon, name, words: [...name, ...wordsOf(iconWords(icon))] };
 });

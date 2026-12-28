@@ -11,6 +11,7 @@ async function check(directory: URL) {
   await cargo`cargo test --locked`;
 }
 
+await $`bun apps/web/scripts/native-tables.ts --check`;
 await check(native);
 await check(desktop);
 const build = $.cwd(Bun.fileURLToPath(desktop));

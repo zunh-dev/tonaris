@@ -774,6 +774,8 @@ Error `code`s:
 | Native mobile (#523) | Swift and Kotlin can use clients generated from the OpenAPI document. Keep both Rust crates independent of GPUI so mobile apps can reuse them through UniFFI. |
 | AI agents | MCP tools, not the REST API (TS-63) |
 
+*As built in #723.* `tonaris-core` builds the Rust message types from `apps/api/openapi/v1.json` and the case folds from the Unicode file in `packages/domain/fixtures/`. After changing the domain limits, Latin spellings or icon guide, run `bun apps/web/scripts/native-tables.ts` to refresh the Rust tables. `bun run check:desktop` checks the tables and runs the shared examples and property tests. The core has no UI, storage or HTTP dependency.
+
 *As built in #525.* Native clients test against the same examples as the web app. `packages/domain/fixtures/order.json` gives the expected album sections and container order for every sort and direction. `packages/domain/fixtures/service-links.json` gives the saved links, service order and app destinations, including the fallback to a web page. The ranked search cases are in `packages/domain/fixtures/search.json` (TS-50).
 
 Eden types and the OpenAPI document both derive from the same Zod schemas, so they can't drift. CI fails if the committed OpenAPI differs from the generated one (TS-124).
