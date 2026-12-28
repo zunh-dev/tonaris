@@ -5,7 +5,7 @@
 
 ## 2. Workspace
 
-- [x] 2.1 Build the indexed tree, live counts, account navigation and accessible shared branches.
+- [x] 2.1 Build the indexed tree, live counts, account navigation and accessible shared branches. Verify optional icons and colors disappear on revocation.
 - [x] 2.2 Implement toolbar, resizing, virtual rows, history, persistence and focus contexts.
 
 ## 3. Verification

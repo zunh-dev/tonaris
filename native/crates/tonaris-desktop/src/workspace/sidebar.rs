@@ -100,21 +100,7 @@ impl Workspace {
             .map(|p| p.name.as_str())
             .collect::<Vec<_>>()
             .join("  /  ");
-        let mut guides = div().flex().h_full();
-        let mut space = width - 188.;
-        for _ in 0..row.level {
-            if space < 12. {
-                break;
-            }
-            guides = guides.child(
-                div()
-                    .w(px(12.))
-                    .h_full()
-                    .pl(px(8.))
-                    .child(div().w(px(1.)).h_full().bg(rgb(style::BORDER_SUBTLE))),
-            );
-            space -= 12.;
-        }
+        let guides = branches(width, row.level);
         let target = id.clone();
         let mut body = div()
             .id(format!("location-{id}"))
@@ -157,6 +143,17 @@ impl Workspace {
                 .ml(px(7.))
                 .child(item.name.clone()),
         );
+        if let Some(owner) = &item.owner {
+            body = body.child(
+                div()
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(12.))
+                    .text_color(rgb(style::FG_TERTIARY))
+                    .child(format!(" · {owner}")),
+            );
+        }
         if let Some(count) = item.count {
             body = body.child(
                 hint(count.to_string())
@@ -376,7 +373,7 @@ impl Workspace {
             .w(px(8.))
             .when(sidebar, |d| d.left(px(width - 4.)))
             .when(!sidebar, |d| d.right(px(width - 4.)))
-            .hover(|h| h.bg(rgb(style::BORDER_STRONG).opacity(0.35)))
+            .hover(|h| h.border_l_1().border_color(rgb(style::BORDER_STRONG)))
             .focus_visible(|h| h.bg(rgb(style::FOCUS)))
             .on_mouse_down(
                 MouseButton::Left,
@@ -420,4 +417,23 @@ pub(super) fn hint(label: impl Into<String>) -> Div {
         .line_height(px(16.))
         .text_color(rgb(style::FG_TERTIARY))
         .child(label.into())
+}
+
+fn branches(width: f32, level: usize) -> Div {
+    let mut guides = div().flex().h_full();
+    let mut space = width - 188.;
+    for _ in 0..level {
+        if space < 12. {
+            break;
+        }
+        guides = guides.child(
+            div()
+                .w(px(12.))
+                .h_full()
+                .pl(px(8.))
+                .child(div().w(px(1.)).h_full().bg(rgb(style::BORDER_SUBTLE))),
+        );
+        space -= 12.;
+    }
+    guides
 }

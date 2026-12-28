@@ -811,10 +811,17 @@ export async function removeReference(
   return applied(referenceChange(containerId, "delete"));
 }
 
+// The sidebar only needs the symbols set inside the share (DS-133).
+const sharedSymbols = {
+  color: containerSchema.shape.color.unwrap().optional(),
+  icon: containerSchema.shape.icon.unwrap().optional(),
+};
+
 /** A Shared with me entry as the person sees it (DS-67): its owner, how it was shared, and whether it still works. */
 export const sharedEntrySchema = z
   .object({
     containerId: z.uuid(),
+    ...sharedSymbols,
     owner: z.object({
       id: z.uuid(),
       displayName: z.string().nullable(),
@@ -833,10 +840,16 @@ export const sharedEntrySchema = z
     role: z.enum(shareRoles).nullable().meta({
       description: "The person's role on it while it can be opened (FR-07.18); null once it can't.",
     }),
-    containers: z.array(containerFieldsSchema).meta({
-      description:
-        "The active folders and lists inside it while it can be opened, each under its parent: it, or a folder inside it (TON-130). Empty for a list, or once it can't be opened.",
-    }),
+    containers: z
+      .array(
+        containerFieldsSchema
+          .extend(sharedSymbols)
+          .meta({ description: "A folder or list (FR-01.1)." }),
+      )
+      .meta({
+        description:
+          "The active folders and lists inside it while it can be opened, each under its parent: it, or a folder inside it (TON-130). Empty for a list, or once it can't be opened.",
+      }),
   })
   .meta({ description: "A folder or list in Shared with me (FR-07.13)." });
 export type SharedEntry = z.infer<typeof sharedEntrySchema>;

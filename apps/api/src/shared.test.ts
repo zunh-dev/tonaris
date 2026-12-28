@@ -172,6 +172,14 @@ test("a shared folder's entry holds its active folders and lists, for the sideba
     // oxlint-disable-next-line no-await-in-loop
     await send({ name: "container.create", args: { id, kind, parentId, name } }, denis);
   }
+  await send(
+    { name: "container.setColor", args: { id: metal, color: "blue" }, base: { color: null } },
+    denis,
+  );
+  await send(
+    { name: "container.setIcon", args: { id: thrash, icon: "guitar" }, base: { icon: null } },
+    denis,
+  );
   await send({ name: "container.delete", args: { id: gone, unitId: uuidv7() } }, denis);
   const grantId = uuidv7();
   await send(
@@ -180,13 +188,16 @@ test("a shared folder's entry holds its active folders and lists, for the sideba
   );
   await send({ name: "share.accept", args: { grantId } }, anna);
   const [entry] = await shared(anna);
+  expect(entry?.color).toBe("blue");
   // In Trash, Gone isn't there.
   expect(entry?.containers.toSorted((a, b) => a.name.localeCompare(b.name))).toEqual([
     { id: doom, kind: "folder", parentId: metal, name: "Doom" },
-    { id: thrash, kind: "list", parentId: doom, name: "Thrash" },
+    { id: thrash, kind: "list", parentId: doom, name: "Thrash", icon: "guitar" },
   ]);
 
   // Once it can't be opened, it holds nothing.
   await send({ name: "share.revoke", args: { grantId } }, denis);
-  expect((await shared(anna)).flatMap((each) => each.containers)).toEqual([]);
+  const revoked = await shared(anna);
+  expect(revoked.flatMap((each) => each.containers)).toEqual([]);
+  expect(revoked[0]?.color).toBeUndefined();
 });

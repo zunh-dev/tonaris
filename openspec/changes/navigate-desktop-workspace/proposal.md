@@ -20,4 +20,4 @@ After signing in, people need to find their own and shared lists, keep a place i
 
 ## Impact
 
-The Rust client reads its local copy and the existing shared index, invitation and approval endpoints. The desktop asset check uses the web icon source. No web Help steps or pictures change.
+The Rust client reads its local copy and the shared index, invitations and approvals. The index adds optional color and icon fields for available roots and descendants so the tree can show their symbols in one read. The desktop asset check uses the web icon source. No web Help steps or pictures change.

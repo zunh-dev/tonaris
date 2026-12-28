@@ -63,7 +63,10 @@ impl Workspace {
             .unwrap_or_default()
     }
 
-    fn preview(&self) -> Vec<Album> {
+    pub(super) fn preview(&self) -> Vec<Album> {
+        if !self.catalog.items[&self.nav.current.id].albums() {
+            return vec![];
+        }
         let id = self.nav.current.id.as_str();
         let copy = &self.library.copy;
         let mut albums = if let Some(shared) = &self.library.demo
@@ -212,6 +215,7 @@ impl Workspace {
                     .on_click(cx.listener(move |v, _, _, cx| {
                         v.nav.current.selection = Some(target.clone());
                         v.nav.current.panel = true;
+                        v.save();
                         v.drawer = false;
                         cx.notify();
                     })),
@@ -220,7 +224,13 @@ impl Workspace {
         grid
     }
 
-    pub(super) fn center(&self, width: f32, layout: &Layout, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn center(
+        &self,
+        width: f32,
+        layout: &Layout,
+        albums: &[Album],
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let available = width
             - if layout.drawer { 0. } else { layout.sidebar }
             - if layout.overlay { 0. } else { layout.panel };
@@ -230,11 +240,11 @@ impl Workspace {
             .id("view")
             .size_full()
             .overflow_y_scroll()
-            .track_scroll(&self.scroll);
+            .track_scroll(&self.scroll)
+            .on_scroll(cx.listener(|v, _, _, cx| v.remember_scroll(cx)));
         let mut body = div().flex().flex_col().gap(px(16.)).w_full().p(px(20.));
         if item.albums() {
-            let albums = self.preview();
-            scroller = scroller.child(self.panorama(width, &albums));
+            scroller = scroller.child(self.panorama(width, albums));
             let dir = if self.view()["sortDir"] == "desc" {
                 "Newest first"
             } else {
@@ -273,7 +283,13 @@ impl Workspace {
                     "No albums yet."
                 }));
             }
-            body = body.child(self.covers(available, &albums, cx));
+            if item.count.is_some_and(|count| count > albums.len()) {
+                body = body.child(note(format!(
+                    "Preview of {} albums from this list",
+                    albums.len()
+                )));
+            }
+            body = body.child(self.covers(available, albums, cx));
         } else {
             body = body.child(heading(item.name.clone()));
             for id in item.children.iter().take(100) {
@@ -358,7 +374,7 @@ impl Workspace {
         body
     }
 
-    pub(super) fn panel(&self, layout: &Layout, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn panel(&self, layout: &Layout, albums: &[Album], cx: &Context<'_, Self>) -> Div {
         let mut panel = div()
             .h_full()
             .w(px(layout.panel))
@@ -373,11 +389,6 @@ impl Workspace {
             });
         let current = &self.nav.current;
         let item = &self.catalog.items[&current.id];
-        let albums = if item.albums() {
-            self.preview()
-        } else {
-            vec![]
-        };
         let selected = current
             .selection
             .as_ref()
@@ -407,6 +418,7 @@ impl Workspace {
                     .on_click(cx.listener(|v, _, _, cx| {
                         v.nav.current.panel = false;
                         v.nav.current.selection = None;
+                        v.save();
                         cx.notify();
                     })),
             );

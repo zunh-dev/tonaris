@@ -8,7 +8,7 @@ import {
   openGrantStatuses,
   shareTokenHash,
   shownEmailStatus,
-  type ContainerFields,
+  type Container,
   type OwnSharing,
   type ServiceLink,
   type SharedEntry,
@@ -260,17 +260,19 @@ export function shareSettings(
 async function foldersInside(
   db: Executor,
   roots: readonly string[],
-): Promise<Map<string, ContainerFields[]>> {
-  const inside = new Map<string, ContainerFields[]>();
+): Promise<Map<string, SharedEntry["containers"]>> {
+  const inside = new Map<string, SharedEntry["containers"]>();
   if (roots.length === 0) return inside;
-  const rows = await db.execute<ContainerFields & { root: string }>(sql`
+  const rows = await db.execute<Omit<Container, "description"> & { root: string }>(sql`
     with recursive ${descendantsCte(inArray(containers.id, [...roots]))}
-    select t.root, c.id, c.kind, c.parent_id as "parentId", c.name
+    select t.root, c.id, c.kind, c.parent_id as "parentId", c.name, c.color, c.icon
     from tree t join ${containers} c on c.id = t.id
     where t.id <> t.root
     order by c.id`);
-  for (const { root, ...container } of rows) {
-    inside.set(root, [...(inside.get(root) ?? []), container]);
+  for (const { root, color, icon, ...container } of rows) {
+    const children = inside.get(root) ?? [];
+    children.push({ ...container, ...(icon && { icon }), ...(color && { color }) });
+    inside.set(root, children);
   }
   return inside;
 }
@@ -289,6 +291,8 @@ export function sharedWithMe(db: Database, viewerId: string): Promise<SharedEntr
         ownerId: containers.ownerId,
         ownerName: users.displayName,
         ownerHue: users.avatarHue,
+        color: containers.color,
+        icon: containers.icon,
         name: containers.name,
         kind: containers.kind,
       })
@@ -329,6 +333,8 @@ export function sharedWithMe(db: Database, viewerId: string): Promise<SharedEntr
           containerId: row.containerId,
           owner: { id: row.ownerId, displayName: row.ownerName, avatarHue: row.ownerHue },
           name: available ? row.name : null,
+          color: available ? (row.color ?? undefined) : undefined,
+          icon: available ? (row.icon ?? undefined) : undefined,
           kind: available ? row.kind : null,
           via: {
             invitation: invited.has(row.containerId),

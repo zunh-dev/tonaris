@@ -26,7 +26,9 @@ impl Desktop {
                 let next = screens.borrow_and_update().clone();
                 if view
                     .update_in(cx, |v, w, cx| {
-                        if let (Screen::Library(library), Some(workspace)) = (&next, &v.workspace) {
+                        if let (Screen::Library(library), Some(workspace)) = (&next, &v.workspace)
+                            && library.copy.seq.is_some()
+                        {
                             workspace.update(cx, |b, cx| b.receive(library.clone(), cx));
                         } else {
                             v.workspace = create_workspace(&next, &v.actions, w, cx);

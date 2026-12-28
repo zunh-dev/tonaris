@@ -54,6 +54,9 @@ pub struct Workspace {
     dialog_focus: FocusHandle,
     previous: Option<FocusHandle>,
     dialog: Option<Dialog>,
+    path_cursor: usize,
+    dialog_scroll: ScrollHandle,
+    scroll_save: Option<Task<()>>,
     drawer: bool,
     drag: Option<Edge>,
     browse: Entity<Browse>,
@@ -105,6 +108,9 @@ impl Workspace {
             dialog_focus: cx.focus_handle(),
             previous: None,
             dialog: None,
+            path_cursor: 0,
+            dialog_scroll: ScrollHandle::new(),
+            scroll_save: None,
             drawer: false,
             drag: None,
             browse,
@@ -183,6 +189,8 @@ impl Workspace {
                     .filter(|s| s.starts_with("shared/"));
             }
             self.nav = Navigation::restore(&self.device, &self.catalog);
+            self.scroll
+                .set_offset(point(px(0.), px(self.nav.current.scroll)));
         } else {
             self.nav.reconcile(&self.catalog);
         }
@@ -216,7 +224,23 @@ impl Workspace {
         self.tree
             .scroll_to_item(self.cursor, ScrollStrategy::Nearest);
     }
+    fn remember_scroll(&mut self, cx: &Context<'_, Self>) {
+        let timer = cx
+            .background_executor()
+            .timer(std::time::Duration::from_millis(180));
+        self.scroll_save = Some(cx.spawn(async move |view, cx| {
+            timer.await;
+            let _ = view.update(cx, |v, _| v.save());
+        }));
+    }
     fn save(&mut self) {
+        self.device
+            .selected_album
+            .clone_from(&self.nav.current.selection);
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            self.device.scroll_offset = f32::from(self.scroll.offset().y).round() as i32;
+        }
         self.device.last_view = Some(self.nav.current.id.clone());
         self.device.expanded = self.nav.expanded.iter().cloned().collect();
         self.device.expanded.sort();
@@ -308,6 +332,7 @@ impl Workspace {
         self.drawer = false;
         self.nav.current.panel = !self.nav.current.panel;
         self.nav.current.selection = None;
+        self.save();
         cx.notify();
     }
     fn toggle_edit(&mut self, cx: &mut Context<'_, Self>) {
@@ -318,7 +343,25 @@ impl Workspace {
         self.save();
         cx.notify();
     }
+    fn can_add(&self) -> bool {
+        let id = &self.nav.current.id;
+        self.catalog
+            .items
+            .get(id)
+            .is_some_and(|i| i.albums() && !id.starts_with("shared/"))
+            && (id == "unsorted"
+                || self
+                    .library
+                    .copy
+                    .record::<serde_json::Value>("container", id)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|v| v["kind"] == "list"))
+    }
     fn open(&mut self, dialog: Dialog, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if dialog == Dialog::Add && !self.can_add() {
+            return;
+        }
         if self.dialog == Some(dialog) {
             self.close(w, cx);
             return;
@@ -326,9 +369,16 @@ impl Workspace {
         if self.dialog.is_none() {
             self.previous = w.focused(cx);
         }
+        self.dialog_scroll = ScrollHandle::new();
+        self.path_cursor = self
+            .catalog
+            .path(&self.nav.current.id)
+            .len()
+            .saturating_sub(1);
         self.dialog = Some(dialog);
         self.dialog_focus.focus(w, cx);
         if dialog == Dialog::Add {
+            self.form.destination = Some(self.nav.current.id.clone());
             self.form.focus(w, cx);
         }
         if dialog == Dialog::Search {
@@ -337,6 +387,9 @@ impl Workspace {
         cx.notify();
     }
     fn close(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog == Some(Dialog::Add) {
+            self.form = dialogs::Form::new(w, cx);
+        }
         if self.dialog.take().is_some() {
             self.previous
                 .take()
@@ -356,12 +409,40 @@ impl Workspace {
             cx.notify();
         }
     }
+    fn path_key(&mut self, key: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let items = self.catalog.path(&self.nav.current.id);
+        let last = items.len().saturating_sub(1);
+        match key {
+            "up" => self.path_cursor = self.path_cursor.saturating_sub(1),
+            "down" => self.path_cursor = (self.path_cursor + 1).min(last),
+            "home" => self.path_cursor = 0,
+            "end" => self.path_cursor = last,
+            "enter" => {
+                if let Some(row) = items.get(self.path_cursor) {
+                    self.go(&row.id.clone(), w, cx);
+                    return;
+                }
+            }
+            _ => return,
+        }
+        self.dialog_scroll.scroll_to_item(self.path_cursor);
+        cx.notify();
+    }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
         let key = e.keystroke.key.as_str();
         if self.dialog.is_some() {
+            if self.dialog == Some(Dialog::Path) && key != "escape" {
+                self.path_key(key, w, cx);
+                return;
+            }
             if key == "escape" {
                 self.close(w, cx);
             }
+            return;
+        }
+        if key == "l" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
+            self.open(Dialog::Path, w, cx);
+            cx.stop_propagation();
             return;
         }
         if e.keystroke.modifiers.platform
@@ -374,6 +455,7 @@ impl Workspace {
             "escape" if self.drawer => self.toggle_sidebar(w, cx),
             "escape" if self.nav.current.panel => self.toggle_panel(cx),
             "[" => self.toggle_sidebar(w, cx),
+
             "f6" => {
                 self.keyboard = true;
                 if self.sidebar.is_focused(w) {
@@ -461,9 +543,10 @@ impl Render for Workspace {
         if layout.sidebar > 0. && !layout.drawer {
             body = body.child(self.tree_view(layout.sidebar, cx));
         }
-        body = body.child(self.center(width, &layout, cx));
+        let albums = self.preview();
+        body = body.child(self.center(width, &layout, &albums, cx));
         if layout.panel > 0. {
-            body = body.child(self.panel(&layout, cx));
+            body = body.child(self.panel(&layout, &albums, cx));
         }
         if layout.drawer && layout.sidebar > 0. {
             body = body

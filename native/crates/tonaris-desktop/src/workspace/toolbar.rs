@@ -88,6 +88,15 @@ impl Workspace {
             path = path.child(
                 div()
                     .id("path")
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+                    .on_key_down(cx.listener(|v, e: &gpui_kit::KeyDownEvent, w, cx| {
+                        if e.keystroke.key == "enter" {
+                            v.open(Dialog::Path, w, cx);
+                            cx.stop_propagation();
+                        }
+                    }))
                     .truncate()
                     .font_weight(FontWeight(600.))
                     .cursor_pointer()
@@ -278,13 +287,8 @@ impl Workspace {
         self.end_tools(strip, small, cx).children(right)
     }
     fn end_tools(&self, strip: Div, small: bool, cx: &Context<'_, Self>) -> Div {
-        let add = self
-            .catalog
-            .items
-            .get(&self.nav.current.id)
-            .is_some_and(|i| i.albums() && !i.id.starts_with("shared/"));
         strip
-            .when(add && !small, |d| {
+            .when(self.can_add() && !small, |d| {
                 d.child(
                     tool("Add albums", "Plus", true)
                         .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Add, w, cx))),

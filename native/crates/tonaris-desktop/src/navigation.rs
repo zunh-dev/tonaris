@@ -25,6 +25,7 @@ pub struct Inbox {
 pub struct Item {
     pub id: String,
     pub name: String,
+    pub owner: Option<String>,
     pub icon: String,
     pub color: u32,
     pub count: Option<usize>,
@@ -37,6 +38,7 @@ impl Item {
         Self {
             id: id.into(),
             name: name.into(),
+            owner: None,
             icon: icon.into(),
             color: style::FG_SECONDARY,
             count,
@@ -184,27 +186,56 @@ impl Catalog {
                 *counts.entry(entry.list_id.clone()).or_default() += 1;
             }
             result.add(&shared.containers, Some(&shared.root_id), &arrange, &counts);
+            result.owner(&shared.root_id, shared.owner.display_name.as_ref());
         }
         if let Some(index) = &inbox.shared {
-            for entry in index.entries.iter().filter(|e| e.available) {
-                let rows = entry
-                    .containers
-                    .iter()
-                    .map(|c| Container {
-                        id: c.id.clone(),
-                        kind: c.kind.clone(),
-                        name: c.name.clone(),
-                        parent_id: c.parent_id.clone(),
-                        description: None,
-                        icon: None,
-                        color: None,
-                        extra: std::collections::BTreeMap::new(),
-                    })
-                    .collect::<Vec<_>>();
-                result.add(&rows, Some(&entry.container_id), &arrange, &HashMap::new());
-            }
+            let references = copy.all("reference")?;
+            let active = references
+                .iter()
+                .filter_map(|row| row["containerId"].as_str())
+                .collect::<HashSet<_>>();
+            result.add_shared(index, &active, &arrange);
         }
         Ok(result)
+    }
+    fn owner(&mut self, root: &str, owner: Option<&String>) {
+        if let Some(item) = self.items.get_mut(&format!("shared/{root}/{root}")) {
+            item.owner = owner.cloned();
+        }
+    }
+    fn add_shared(&mut self, index: &Shared, active: &HashSet<&str>, arrange: &Arrangement) {
+        for entry in index
+            .entries
+            .iter()
+            .filter(|e| e.available && active.contains(e.container_id.as_str()))
+        {
+            let (Some(kind), Some(name)) = (&entry.kind, &entry.name) else {
+                continue;
+            };
+            // The index puts the root beside its descendants. A shared list has no descendants.
+            let mut rows = vec![Container {
+                id: entry.container_id.clone(),
+                name: name.clone(),
+                kind: kind.clone(),
+                parent_id: None,
+                icon: entry.icon.clone(),
+                color: entry.color.clone(),
+                description: None,
+                extra: std::collections::BTreeMap::new(),
+            }];
+            rows.extend(entry.containers.iter().map(|c| Container {
+                id: c.id.clone(),
+                kind: c.kind.clone(),
+                name: c.name.clone(),
+                parent_id: c.parent_id.clone(),
+                description: None,
+                icon: c.icon.clone(),
+                color: c.color.clone(),
+                extra: std::collections::BTreeMap::new(),
+            }));
+            self.add(&rows, Some(&entry.container_id), arrange, &HashMap::new());
+            self.owner(&entry.container_id, entry.owner.display_name.as_ref());
+        }
     }
 
     fn add(
@@ -356,6 +387,14 @@ impl Navigation {
             back: vec![],
             forward: vec![],
         };
+        if Some(&nav.current.id) == device.last_view.as_ref() {
+            nav.current.selection.clone_from(&device.selected_album);
+            nav.current.panel = nav.current.selection.is_some();
+            #[allow(clippy::cast_precision_loss)]
+            {
+                nav.current.scroll = device.scroll_offset.min(0) as f32;
+            }
+        }
         nav.reveal(catalog);
         nav
     }

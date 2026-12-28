@@ -71,19 +71,28 @@ fn exercise_tree(cx: &mut TestAppContext) -> anyhow::Result<()> {
         w.press("escape", cx);
         w.render_frame(cx);
         assert!(shell.read(cx).dialog.is_none());
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-l"
+            } else {
+                "ctrl-l"
+            },
+            cx,
+        );
+        assert!(shell.read(cx).dialog == Some(Dialog::Path));
+        w.press("up", cx);
+        w.press("enter", cx);
+        assert_eq!(shell.read(cx).nav.current.id, parent);
         w.click("location-unsorted", cx);
         w.render_frame(cx);
         assert_eq!(shell.read(cx).nav.current.id, "unsorted");
         w.click("Back", cx);
         w.render_frame(cx);
-        assert_eq!(shell.read(cx).nav.current.id, id);
+        assert_eq!(shell.read(cx).nav.current.id, parent);
         w.click("Forward", cx);
         w.render_frame(cx);
         assert_eq!(shell.read(cx).nav.current.id, "unsorted");
-        w.click("account", cx);
-        w.render_frame(cx);
-        assert_eq!(w.find_all("Privacy").len(), 1);
-        w.click("Terms", cx);
+        check_destinations(&shell, &id, w, cx);
         Ok(())
     })??;
     let mut actions_sent = Vec::new();
@@ -91,6 +100,7 @@ fn exercise_tree(cx: &mut TestAppContext) -> anyhow::Result<()> {
         actions_sent.push(a);
     }
     assert!(actions_sent.iter().any(|a| matches!(a, Action::Terms)));
+    assert!(!actions_sent.iter().any(|a| matches!(a, Action::Edit(_))));
     assert!(
         actions_sent
             .iter()
@@ -112,15 +122,16 @@ fn location_restores_scroll_and_selection_and_discards_lost_access() -> anyhow::
         .clone();
     let mut nav = Navigation::restore(
         &Device {
+            selected_album: Some("album".into()),
+            scroll_offset: -320,
             last_view: Some(shared.clone()),
             ..Device::default()
         },
         &catalog,
     );
     assert_eq!(nav.current.id, shared);
-    nav.current.selection = Some("album".into());
-    nav.current.panel = true;
-    nav.current.scroll = -320.;
+    assert_eq!(nav.current.selection.as_deref(), Some("album"));
+    assert!((nav.current.scroll + 320.).abs() < f32::EPSILON);
     nav.open("trash".into());
     nav.step(false);
     assert!(nav.current.panel);
@@ -217,4 +228,134 @@ fn check_routes(data: Library) -> anyhow::Result<Device> {
     drop(cx);
     scheduler.end_test();
     Ok(device)
+}
+
+fn local_store() -> anyhow::Result<(tempfile::TempDir, tonaris_sync::Store)> {
+    let temp = tempfile::tempdir()?;
+    let paths = tonaris_sync::Paths::at(
+        temp.path(),
+        temp.path(),
+        "https://a.test",
+        crate::sleeves::OWNER,
+    )?;
+    let mut store = tonaris_sync::Store::open(paths, None)?;
+    store.bootstrap(include_bytes!("../../assets/owned.json").as_slice())?;
+    Ok((temp, store))
+}
+
+#[test]
+fn shared_root_has_owner_symbols_and_requires_current_reference() -> anyhow::Result<()> {
+    use serde_json::json;
+    let (_temp, mut store) = local_store()?;
+    let id = store.snapshot().all("reference")?[0]["containerId"]
+        .as_str()
+        .context("reference")?
+        .to_owned();
+    let mut entry = json!({"containerId":id,"kind":"list","available":true,"name":"Summer","role":"view","owner":{"id":"a","displayName":"Mira","avatarHue":null},"via":{"invitation":true,"link":false},"containers":[]});
+    let read =
+        |store: &tonaris_sync::Store, entry: &serde_json::Value| -> anyhow::Result<Catalog> {
+            let inbox = Inbox {
+                shared: Some(serde_json::from_value(json!({"entries":[entry]}))?),
+                ..Inbox::default()
+            };
+            Catalog::read(&store.snapshot(), &inbox, None, false)
+        };
+    let direct = read(&store, &entry)?;
+    let key = direct.items["shared"]
+        .children
+        .first()
+        .context("shared list")?
+        .clone();
+    assert_eq!(direct.items[&key].owner.as_deref(), Some("Mira"));
+    assert!(direct.items[&key].albums());
+    entry["kind"] = "folder".into();
+    entry["color"] = "blue".into();
+    entry["containers"] =
+        json!([{"id":"child","kind":"list","parentId":id,"name":"Child","icon":"guitar"}]);
+    let folder = read(&store, &entry)?;
+    let child = &folder.items[&key].children[0];
+    assert_eq!(folder.items[child].icon, "guitar");
+    assert_eq!(folder.items[child].color, folder.items[&key].color);
+    assert_eq!(folder.path(child).len(), 3);
+    let mut nav = Navigation::restore(
+        &Device {
+            last_view: Some(child.clone()),
+            ..Device::default()
+        },
+        &folder,
+    );
+    store.apply(&[serde_json::from_value(
+        json!({"entity":"reference","op":"delete","seq":1,"id":id,"data":null,"mutationId":null}),
+    )?])?;
+    let lost = read(&store, &entry)?;
+    assert_eq!(lost.items["shared"].children, Vec::<String>::new());
+    nav.reconcile(&lost);
+    assert_eq!(nav.current.id, "root");
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn reset_closes_workspace(cx: &mut TestAppContext) {
+    let result = exercise_reset(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn exercise_reset(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    use crate::{
+        startup::{Screen, WindowState},
+        welcome::Desktop,
+    };
+    let (_temp, mut store) = local_store()?;
+    let screen = |copy| {
+        Screen::Library(Library {
+            copy,
+            name: "Robin".into(),
+            creator: false,
+            inbox: None,
+            demo: None,
+            offline: false,
+        })
+    };
+    cx.update(crate::init)?;
+    let (actions, _) = mpsc::unbounded_channel();
+    let (tx, screens) = tokio::sync::watch::channel(screen(store.snapshot()));
+    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
+        let shell = cx.new(|cx| Desktop::new(WindowState { actions, screens }, w, cx));
+        gpui_kit::base::Root::new(shell, w, cx)
+    });
+    let count = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, w, cx| {
+            w.render_frame(cx);
+            w.find_all("location-root").len()
+        })
+    };
+    assert_eq!(count(cx)?, 1);
+    store.reset(false)?;
+    tx.send_replace(screen(store.snapshot()));
+    assert_eq!(count(cx)?, 0);
+    store.bootstrap(include_bytes!("../../assets/owned.json").as_slice())?;
+    tx.send_replace(screen(store.snapshot()));
+    assert_eq!(count(cx)?, 1);
+    Ok(())
+}
+
+fn check_destinations(shell: &Entity<Workspace>, id: &str, w: &mut Window, cx: &mut gpui_kit::App) {
+    w.click("account", cx);
+    w.render_frame(cx);
+    assert_eq!(w.find_all("Privacy").len(), 1);
+    w.click("Terms", cx);
+    let shared = shell.read(cx).catalog.items["shared"].children[0].clone();
+    shell.update(cx, |v, cx| v.go(&shared, w, cx));
+    w.press("c", cx);
+    assert!(shell.read(cx).dialog.is_none());
+    shell.update(cx, |v, cx| v.go(id, w, cx));
+    w.press("c", cx);
+    assert!(shell.read(cx).dialog == Some(Dialog::Add));
+    shell.update(cx, |v, cx| {
+        v.form.fill(w, cx);
+        v.catalog.items.remove(id);
+        v.nav.reconcile(&v.catalog);
+        v.add(w, cx);
+    });
 }

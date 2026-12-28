@@ -21,6 +21,7 @@ use tonaris_sync::core::{
 pub(super) struct Form {
     fields: [Entity<InputState>; 3],
     error: bool,
+    pub(super) destination: Option<String>,
 }
 impl Form {
     pub(super) fn new(w: &mut Window, cx: &mut App) -> Self {
@@ -28,10 +29,17 @@ impl Form {
             fields: ["Title", "Artist", "Original year"]
                 .map(|label| cx.new(|cx| InputState::new(w, cx).placeholder(label))),
             error: false,
+            destination: None,
         }
     }
     pub(super) fn focus(&self, w: &mut Window, cx: &mut App) {
         self.fields[0].update(cx, |field, cx| field.focus(w, cx));
+    }
+    #[cfg(test)]
+    pub(super) fn fill(&self, w: &mut Window, cx: &mut App) {
+        for (field, text) in self.fields.iter().zip(["Example", "Artist", "2000"]) {
+            field.update(cx, |f, cx| f.set_value(text, w, cx));
+        }
     }
     fn create(&self, list: Option<&str>, cx: &App) -> Option<Mutation> {
         let [title, artist_credit, year] = self
@@ -58,13 +66,14 @@ impl Form {
     }
 }
 impl Workspace {
-    fn add(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
-        let item = &self.catalog.items[&self.nav.current.id];
-        let list = (item.albums() && item.id != "unsorted" && !item.id.starts_with("shared/"))
-            .then_some(item.id.as_str());
+    pub(super) fn add(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.can_add() || self.form.destination.as_ref() != Some(&self.nav.current.id) {
+            self.close(w, cx);
+            return;
+        }
+        let list = (self.nav.current.id != "unsorted").then_some(self.nav.current.id.as_str());
         if let Some(edit) = self.form.create(list, cx) {
             self.send(Action::Edit(vec![edit]));
-            self.form = Form::new(w, cx);
             self.close(w, cx);
         } else {
             self.form.error = true;
@@ -149,13 +158,16 @@ impl Workspace {
         )
     }
 
-    fn more(mut body: Div, cx: &Context<'_, Self>) -> Div {
+    fn more(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         for (name, target) in [
             ("Search", Dialog::Search),
             ("Path", Dialog::Path),
             ("Add albums", Dialog::Add),
             ("Account", Dialog::Account),
         ] {
+            if target == Dialog::Add && !self.can_add() {
+                continue;
+            }
             body = body.child(
                 button(name)
                     .child(name)
@@ -217,6 +229,7 @@ impl Workspace {
             .child(
                 div()
                     .id("dialog-body")
+                    .track_scroll(&self.dialog_scroll)
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(body),
@@ -248,13 +261,21 @@ impl Workspace {
             Dialog::Search => body.child(self.browse.clone()),
             Dialog::Account => self.account(body, cx),
             Dialog::Display => self.display(body, cx),
-            Dialog::More => Self::more(body, cx),
+            Dialog::More => self.more(body, cx),
             Dialog::Path => {
-                for item in self.catalog.path(&self.nav.current.id) {
+                for (i, item) in self
+                    .catalog
+                    .path(&self.nav.current.id)
+                    .into_iter()
+                    .enumerate()
+                {
                     let id = item.id.clone();
                     body = body.child(
                         div()
                             .id(format!("path-{id}"))
+                            .when(self.path_cursor == i, |d| {
+                                d.rounded_md().bg(rgb(style::BG_SELECTED))
+                            })
                             .flex()
                             .items_center()
                             .p(px(6.))
@@ -283,6 +304,7 @@ impl Workspace {
                     })
                     .child(
                         button("Add album")
+                            .h(px(32.))
                             .child("Add album")
                             .bg(rgb(style::BG_SELECTED))
                             .on_click(cx.listener(|v, _, w, cx| v.add(w, cx))),

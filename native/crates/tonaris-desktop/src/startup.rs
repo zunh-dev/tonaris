@@ -390,10 +390,18 @@ impl Controller {
         let mut inbox = None;
         let mut fetching = None;
         let mut reload = true;
+        let mut references = None;
         loop {
             let copy = copies.borrow_and_update().clone();
             if copy.status == Status::SignedOut {
                 return Err(Fault::Expired);
+            }
+            let current = copy.all("reference").ok();
+            if references != current {
+                references = current;
+                fetching = None;
+                inbox = None;
+                reload = true;
             }
             if copy.status != Status::Live {
                 inbox = None;

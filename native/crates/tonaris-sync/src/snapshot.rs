@@ -23,6 +23,8 @@ use tonaris_core::{
 #[serde(default, rename_all = "camelCase")]
 pub struct Device {
     pub last_view: Option<String>,
+    pub selected_album: Option<String>,
+    pub scroll_offset: i32,
     pub show_lists: Option<bool>,
     pub sidebar_width: Option<u16>,
     pub panel_width: Option<u16>,
