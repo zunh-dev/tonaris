@@ -25,3 +25,7 @@ tooling/fixtures/**/cache/
 
 # The revocation ledger's local default (TS-113).
 .ledger/
+
+# Local Cargo outputs
+/native/target/
+/native/crates/tonaris-desktop/target/
