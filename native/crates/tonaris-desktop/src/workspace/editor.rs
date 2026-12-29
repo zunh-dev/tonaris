@@ -275,6 +275,15 @@ impl Editor {
             field.update(cx, |v, cx| v.set_value(s, w, cx));
         }
     }
+    pub(super) fn include_link(&mut self, url: &str, w: &mut Window, cx: &mut App) {
+        let service = match parse_link(url) {
+            Ok(link) => link.service,
+            Err(LinkError::Short(_)) => Service::Spotify,
+            Err(LinkError::Unsupported) => return,
+        };
+        self.show_all = true;
+        self.set(service.as_str(), url.to_owned(), w, cx);
+    }
     pub fn focused(&self, w: &Window, cx: &App) -> bool {
         self.fields
             .values()

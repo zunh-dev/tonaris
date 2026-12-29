@@ -10,24 +10,7 @@ fn decimal(text: &str) -> bool {
     )
 }
 fn date(text: &str) -> bool {
-    let mut parts = text.split('-');
-    let mut read = |length: usize| {
-        parts
-            .next()
-            .filter(|s| s.len() == length && s.bytes().all(|c| c.is_ascii_digit()))
-            .and_then(|s| s.parse::<u32>().ok())
-    };
-    let (Some(year), Some(month), Some(day)) = (read(4), read(2), read(2)) else {
-        return false;
-    };
-    let days = match month {
-        4 | 6 | 9 | 11 => 30,
-        2 if year % 400 == 0 || year % 4 == 0 && year % 100 != 0 => 29,
-        2 => 28,
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        _ => 0,
-    };
-    year >= 100 && parts.next().is_none() && (1..=days).contains(&day)
+    text.len() == 10 && crate::import::year(text).is_some()
 }
 /// # Errors
 /// Returns the field's refusal for an invalid value.

@@ -15,6 +15,9 @@ pub(super) struct Entry {
     choice: Value,
 }
 impl Entry {
+    pub const fn applied(&self) -> bool {
+        self.applied
+    }
     pub fn new(field: Field, w: &mut Window, cx: &mut Context<'_, Workspace>) -> Self {
         Self {
             field,
@@ -76,6 +79,9 @@ impl Entry {
         let mut row = div().flex().flex_col().gap(px(5.)).child(
             div()
                 .id(format!("apply-{}", self.field.id))
+                .focusable()
+                .tab_stop(true)
+                .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
                 .flex()
                 .gap(px(9.))
                 .cursor_pointer()
@@ -115,6 +121,9 @@ impl Entry {
             group = group.child(
                 div()
                     .id(format!("option-{index}-{i}"))
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
                     .px(px(6.))
                     .py(px(2.))
                     .rounded_md()

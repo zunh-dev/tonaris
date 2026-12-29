@@ -42,6 +42,12 @@ pub(super) struct Form {
     manual: Option<Editor>,
     pub fields: Vec<Entry>,
     details: Option<(String, Editor)>,
+    paused: std::collections::HashMap<String, Editor>,
+    manual_destination: Option<String>,
+    import_destination: Option<String>,
+    link_destination: Option<String>,
+    replacing: Option<String>,
+    dismissing: Option<String>,
     pub results: Vec<ResultRow>,
     error: Option<String>,
     submitted: Option<String>,
@@ -65,6 +71,12 @@ impl Form {
             discard: false,
             manual: None,
             details: None,
+            paused: std::collections::HashMap::new(),
+            manual_destination: None,
+            link_destination: None,
+            import_destination: None,
+            replacing: None,
+            dismissing: None,
             fields: vec![],
             results: vec![],
             error: None,
@@ -82,12 +94,15 @@ impl Form {
     }
     pub fn open(&mut self, route: &str, w: &mut Window, cx: &mut App) {
         if !self.has_drafts(cx) {
+            self.manual_destination = None;
+            self.import_destination = None;
+            self.link_destination = None;
             self.tab = Tab::Links;
             route.clone_into(&mut self.destination);
             if self
                 .results
                 .iter()
-                .any(|r| r.stage == Stage::NeedsInput || r.pending())
+                .any(|r| r.stage != Stage::Confirmed || r.has_kept())
             {
                 self.tab = Tab::Results;
             }
@@ -99,7 +114,9 @@ impl Form {
         }
     }
     pub fn has_drafts(&self, cx: &App) -> bool {
-        self.details.is_some()
+        !self.paused.is_empty()
+            || self.details.is_some()
+            || self.fields.iter().any(Entry::applied)
             || self.manual.as_ref().is_some_and(|e| e.started(cx))
             || !self.links.read(cx).value().trim().is_empty()
             || !self.source.read(cx).value().trim().is_empty()
@@ -148,7 +165,25 @@ impl Workspace {
     fn select_tab(&mut self, tab: Tab, w: &mut Window, cx: &mut Context<'_, Self>) {
         self.form.picking = false;
         self.form.discard = false;
+        self.form.dismissing = None;
         self.form.error = None;
+        let form = &mut self.form;
+        if tab != form.tab {
+            match form.tab {
+                Tab::Manual => form.manual_destination = Some(form.destination.clone()),
+                Tab::Links => form.link_destination = Some(form.destination.clone()),
+                Tab::Import => form.import_destination = Some(form.destination.clone()),
+                _ => (),
+            }
+            let saved = match tab {
+                Tab::Manual => &form.manual_destination,
+                Tab::Import => &form.import_destination,
+                _ => &form.link_destination,
+            };
+            if let Some(dest) = saved {
+                form.destination.clone_from(dest);
+            }
+        }
         self.form.tab = tab;
         self.dialog_scroll = ScrollHandle::new();
         if tab == Tab::Manual
@@ -182,13 +217,15 @@ impl Workspace {
         if self.dialog.is_none() {
             self.open(Dialog::Add, w, cx);
         }
-        self.select_tab(if doc { Tab::Import } else { Tab::Links }, w, cx);
+        let incoming = if doc { Tab::Import } else { Tab::Links };
+        self.select_tab(incoming, w, cx);
         let area = self.form.area().clone();
         if !area.read(cx).value().trim().is_empty() {
             self.form.error =
                 Some("The earlier paste is still here. Select its text to replace it.".into());
             return;
         }
+        self.form.destination.clone_from(&self.nav.current.id);
         if doc {
             self.form.options.clear();
         }
@@ -244,6 +281,28 @@ impl Workspace {
         }
         cx.notify();
     }
+    pub(super) fn submit_add(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.form.discard || self.form.picking {
+            return;
+        }
+        match self.form.tab {
+            Tab::Import if self.form.options.is_empty() => self.check_list(cx),
+            Tab::Manual | Tab::Links | Tab::Import => self.add(w, cx),
+            Tab::Details => self.save_details(w, cx),
+            Tab::Results => (),
+        }
+    }
+    fn save_details(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some((key, editor)) = &self.form.details {
+            match editor.metadata(cx) {
+                Ok(values) => self.decide(&key.clone(), Some(values), w, cx),
+                Err((_, message)) => {
+                    self.form.error = Some(message.to_owned());
+                    cx.notify();
+                }
+            }
+        }
+    }
     fn add(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.can_add()
             || !self
@@ -280,7 +339,13 @@ impl Workspace {
         }
         self.form.rejected = rejected.iter().map(|(_, msg)| msg.clone()).collect();
         self.form.submitted = items.first().map(|item| item.mutation_id.clone());
-        self.send(Action::Edit(items));
+        if self.form.tab == Tab::Manual
+            && let Some(prior) = self.form.replacing.take()
+        {
+            self.send(Action::ReplaceAttempt(prior, Some(items)));
+        } else {
+            self.send(Action::Edit(items));
+        }
         match self.form.tab {
             Tab::Manual => {
                 self.form.manual = None;
@@ -317,6 +382,14 @@ impl Workspace {
         let Some(row) = self.form.results.iter().find(|r| r.id == id) else {
             return;
         };
+        if let Some((key, existing)) = self.form.details.take() {
+            self.form.paused.insert(key, existing);
+        }
+        if let Some(draft) = self.form.paused.remove(id) {
+            self.form.details = Some((id.to_owned(), draft));
+            self.select_tab(Tab::Details, w, cx);
+            return;
+        }
         let Some(mut editor) = self
             .page
             .as_ref()
@@ -342,7 +415,10 @@ impl Workspace {
             Ok(next) => {
                 self.form.submitted = Some(next.mutation_id.clone());
                 self.send(Action::CaptureAnswer(id.to_owned(), Box::new(next)));
-                self.form.details = None;
+                self.form.paused.remove(id);
+                if self.form.details.as_ref().is_some_and(|(key, _)| key == id) {
+                    self.form.details = None;
+                }
                 self.select_tab(Tab::Results, w, cx);
             }
             Err(message) => {
@@ -382,6 +458,9 @@ impl Workspace {
             body = body.child(
                 div()
                     .id(format!("to-{id}"))
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
                     .cursor_pointer()
                     .rounded_md()
                     .p(px(6.))
@@ -557,7 +636,7 @@ impl Workspace {
                     .child(
                         button("Discard draft")
                             .child("Discard")
-                            .text_color(rgb(style::DANGER))
+                            .text_color(rgb(style::FG_PRIMARY))
                             .on_click(cx.listener(|v, _, w, cx| {
                                 match v.form.tab {
                                     Tab::Links => v.form.links = area(w, cx),
@@ -566,6 +645,7 @@ impl Workspace {
                                         v.form.options.clear();
                                     }
                                     Tab::Manual => {
+                                        v.form.replacing = None;
                                         v.form.manual = None;
                                         v.form.fields.clear();
                                     }
@@ -601,7 +681,13 @@ impl Workspace {
     }
     fn add_error(&self, body: Div) -> Div {
         body.when_some(self.form.error.clone(), |d, message| {
-            d.child(note(message).text_color(rgb(style::DANGER)))
+            d.child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .child(style::icon("CircleAlert", style::DANGER))
+                    .child(note(message).flex_1().min_w_0()),
+            )
         })
     }
     fn checks(&self, cx: &Context<'_, Self>) -> Div {
@@ -616,6 +702,9 @@ impl Workspace {
             choices = choices.child(
                 div()
                     .id(format!("import-{i}"))
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
                     .flex()
                     .cursor_pointer()
                     .gap(px(9.))
@@ -675,14 +764,16 @@ impl Workspace {
         if !form.rejected.is_empty() {
             body = body.child(note("These lines are still in Links."));
             for reason in &form.rejected {
-                body = body.child(note(reason.clone()).text_color(rgb(style::WARNING)));
+                body = body.child(note(reason.clone()));
             }
         }
         let mut rows = form
             .results
             .iter()
             .filter(|r| {
-                current.is_some_and(|c| c.report == r.report) || r.stage != Stage::Confirmed
+                current.is_some_and(|c| c.report == r.report)
+                    || r.stage != Stage::Confirmed
+                    || r.has_kept()
             })
             .collect::<Vec<_>>();
         rows.sort_by_key(|r| current.is_none_or(|c| c.report != r.report));
@@ -713,6 +804,9 @@ impl Workspace {
                         let selected = group.to_owned();
                         let mut candidate = div()
                             .id(format!("match-{group}-{key}"))
+                            .focusable()
+                            .tab_stop(true)
+                            .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
                             .flex()
                             .items_center()
                             .gap(px(8.))
@@ -762,15 +856,129 @@ impl Workspace {
                     .on_click(cx.listener(move |v, _, w, cx| v.details_for(&key, w, cx)))
                     .test_support(),
             );
-        } else if row.capture && row.stage == Stage::Failed {
-            item = item.child(
+        }
+        if matches!(row.stage, Stage::Failed | Stage::NeedsInput) || row.has_kept() {
+            item = self.result_actions(item, row, cx);
+        }
+        div().child(div().id(format!("result-{}", row.id)).child(item))
+    }
+
+    fn manual_fallback(&mut self, id: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.form.replacing.as_deref() == Some(id) {
+            self.select_tab(Tab::Manual, w, cx);
+            return;
+        }
+        if self.form.manual.as_ref().is_some_and(|e| e.started(cx))
+            || self.form.fields.iter().any(Entry::applied)
+        {
+            self.form.error = Some("Finish or clear your draft in Manual first.".into());
+            cx.notify();
+            return;
+        }
+        let Some(row) = self.form.results.iter().find(|r| r.id == id) else {
+            return;
+        };
+        let link = row.title.clone();
+        let destination = row.args["listId"].as_str().unwrap_or("unsorted").to_owned();
+        self.select_tab(Tab::Manual, w, cx);
+        self.form.destination = destination;
+        if let Some(editor) = &mut self.form.manual {
+            editor.include_link(&link, w, cx);
+            self.form.replacing = Some(id.to_owned());
+        }
+    }
+
+    fn result_actions(&self, mut item: Div, row: &ResultRow, cx: &Context<'_, Self>) -> Div {
+        let mut actions = div().flex().gap(px(8.));
+        let key = row.id.clone();
+        if self.form.replacing.as_ref() == Some(&key) {
+            return item.child(
+                button("Resume manual")
+                    .child("Continue in Manual")
+                    .on_click(cx.listener(|v, _, w, cx| v.select_tab(Tab::Manual, w, cx))),
+            );
+        }
+        if row.stage == Stage::Failed {
+            let failed = key.clone();
+            let capture = row.capture;
+            actions = actions.child(
                 button("Retry")
                     .child("Retry")
-                    .on_click(cx.listener(move |v, _, w, cx| v.decide(&key, None, w, cx)))
+                    .on_click(cx.listener(move |v, _, w, cx| {
+                        if capture {
+                            v.decide(&failed, None, w, cx);
+                        } else {
+                            v.send(Action::ReplaceAttempt(failed.clone(), None));
+                        }
+                    }))
+                    .test_support(),
+            );
+            if row.capture {
+                let failed = key.clone();
+                actions = actions.child(
+                    button("Enter manually")
+                        .child("Enter manually")
+                        .on_click(cx.listener(move |v, _, w, cx| v.manual_fallback(&failed, w, cx)))
+                        .test_support(),
+                );
+            }
+        }
+        if let Some(next) = row.kept() {
+            let kept = &row.outcome["result"]["keptLink"];
+            for (name, k) in [("Kept", "kept"), ("Pasted", "pasted")] {
+                if let Some(url) = kept[k].as_str() {
+                    item = item.child(note(format!("{name}  {url}")));
+                }
+            }
+            let old = key.clone();
+            actions = actions.child(
+                button("Replace link")
+                    .child("Use pasted link")
+                    .on_click(cx.listener(move |v, _, _, _| {
+                        v.send(Action::ReplaceAttempt(
+                            old.clone(),
+                            Some(vec![next.clone()]),
+                        ));
+                    }))
                     .test_support(),
             );
         }
-        div().child(div().id(format!("result-{}", row.id)).child(item))
+        let confirm = self.form.dismissing.as_ref() == Some(&key);
+        let kept = row.has_kept();
+        let label = if kept {
+            "Keep saved link"
+        } else if confirm {
+            "Confirm dismissal"
+        } else {
+            "Dismiss"
+        };
+        actions = actions.child(
+            button("Dismiss")
+                .child(label)
+                .on_click(cx.listener(move |v, _, _, cx| {
+                    if !confirm && !kept {
+                        v.form.dismissing = Some(key.clone());
+                    } else {
+                        v.form.dismissing = None;
+                        v.form.paused.remove(&key);
+                        if v.form.details.as_ref().is_some_and(|(k, _)| *k == key) {
+                            v.form.details = None;
+                        }
+                        v.send(Action::ReplaceAttempt(key.clone(), Some(vec![])));
+                    }
+                    cx.notify();
+                }))
+                .test_support(),
+        );
+        if confirm {
+            actions = actions.child(button("Cancel dismissal").child("Cancel").on_click(
+                cx.listener(|v, _, _, cx| {
+                    v.form.dismissing = None;
+                    cx.notify();
+                }),
+            ));
+        }
+        item.child(actions)
     }
 
     fn enter_details(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
@@ -780,7 +988,7 @@ impl Workspace {
         let Some(row) = self.form.results.iter().find(|r| r.id == *id) else {
             return body.child(note("This request is no longer waiting."));
         };
-        let original = id.clone();
+
         let hints = &row.outcome["candidates"][0];
         body = body
             .child(note(
@@ -799,17 +1007,7 @@ impl Workspace {
                 button("Save details")
                     .child("Save details")
                     .bg(rgb(style::BG_SELECTED))
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        if let Some((_, editor)) = &v.form.details {
-                            match editor.metadata(cx) {
-                                Ok(values) => v.decide(&original, Some(values), w, cx),
-                                Err((_, message)) => {
-                                    v.form.error = Some(message.to_owned());
-                                    cx.notify();
-                                }
-                            }
-                        }
-                    }))
+                    .on_click(cx.listener(|v, _, w, cx| v.save_details(w, cx)))
                     .test_support(),
             )
             .child(
@@ -849,6 +1047,19 @@ mod tests {
             w.render_frame(cx);
             w.press("c", cx);
             w.render_frame(cx);
+            w.press(
+                if cx.platform_info().is_mac() {
+                    "cmd-enter"
+                } else {
+                    "ctrl-enter"
+                },
+                cx,
+            );
+            w.render_frame(cx);
+            assert_eq!(
+                shell.read(cx).form.error.as_deref(),
+                Some("Paste an album or track link.")
+            );
             w.click("Destination", cx);
             w.render_frame(cx);
             w.click("to-unsorted", cx);
@@ -933,7 +1144,69 @@ mod tests {
                 w.render_frame(cx);
                 let (_, e) = shell.read(cx).form.details.as_ref().context("offer")?;
                 assert_eq!(e.value("title", cx), "Offered");
+                shell.update(cx, |v, cx| -> anyhow::Result<()> {
+                    let mut other = ResultRow {
+                        id: "other".into(),
+                        report: "report".into(),
+                        stage: Stage::NeedsInput,
+                        title: "Elsewhere".into(),
+                        args: json!({}),
+                        outcome: v.form.results[0].outcome.clone(),
+                        capture: true,
+                    };
+                    other.outcome["candidates"][0]["prefill"]["values"]["title"] = json!("Another");
+                    v.form.results.push(other);
+                    v.details_for("other", w, cx);
+                    v.form
+                        .details
+                        .as_ref()
+                        .context("other")?
+                        .1
+                        .set("title", "Draft".into(), w, cx);
+                    v.details_for("original", w, cx);
+                    assert_eq!(
+                        v.form
+                            .details
+                            .as_ref()
+                            .context("original")?
+                            .1
+                            .value("title", cx),
+                        "Offered"
+                    );
+                    Ok(())
+                })?;
+                w.render_frame(cx);
                 w.click("Save details", cx);
+                shell.update(cx, |v, cx| -> anyhow::Result<()> {
+                    v.details_for("other", w, cx);
+                    assert_eq!(
+                        v.form
+                            .details
+                            .as_ref()
+                            .context("other")?
+                            .1
+                            .value("title", cx),
+                        "Draft"
+                    );
+                    v.select_tab(Tab::Manual, w, cx);
+                    v.form.destination = "unsorted".into();
+                    v.form
+                        .manual
+                        .as_ref()
+                        .context("manual")?
+                        .set("title", "Keep me".into(), w, cx);
+                    v.form.links = area(w, cx);
+                    v.close(w, cx);
+                    v.pasted("https://tidal.com/album/1", w, cx);
+                    assert_eq!(v.form.destination, v.nav.current.id);
+                    v.select_tab(Tab::Manual, w, cx);
+                    assert_eq!(v.form.destination, "unsorted");
+                    assert_eq!(
+                        v.form.manual.as_ref().context("manual")?.value("title", cx),
+                        "Keep me"
+                    );
+                    Ok(())
+                })?;
             }
         }
         Ok(())

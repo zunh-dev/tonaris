@@ -213,13 +213,7 @@ impl Workspace {
             .update(cx, |v, cx| v.update_copy(library.copy.clone(), cx));
         let build = cx.background_spawn(async move {
             let empty = crate::navigation::Inbox::default();
-            let results = library
-                .copy
-                .saves()
-                .unwrap_or_default()
-                .iter()
-                .filter_map(capture::ResultRow::read)
-                .collect::<Vec<_>>();
+            let results = capture::ResultRow::rows(&library.copy.saves().unwrap_or_default());
             Catalog::read(
                 &library.copy,
                 library.inbox.as_deref().unwrap_or(&empty),
@@ -635,9 +629,41 @@ impl Workspace {
         self.dialog_scroll.scroll_to_item(self.path_cursor);
         cx.notify();
     }
+    // A focused GPUI text field binds the platform submit chord before key-down.
+    fn submit_input(
+        &mut self,
+        action: &gpui_kit::base::input::Enter,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !action.secondary {
+            return;
+        }
+        if self.dialog == Some(Dialog::Add) {
+            self.submit_add(w, cx);
+            cx.stop_propagation();
+        } else if self.dialog.is_none()
+            && self
+                .inspector
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.focused(w, cx))
+        {
+            self.save_editor(w, cx);
+            cx.stop_propagation();
+        }
+    }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
         let key = e.keystroke.key.as_str();
         if self.dialog.is_some() {
+            if self.dialog == Some(Dialog::Add)
+                && key == "enter"
+                && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control)
+            {
+                self.submit_add(w, cx);
+                cx.stop_propagation();
+                return;
+            }
             if self.dialog == Some(Dialog::Path) && key != "escape" {
                 self.path_key(key, w, cx);
                 return;
@@ -733,6 +759,7 @@ impl Render for Workspace {
             .bg(rgb(style::BG_PANEL))
             .track_focus(&self.focus)
             .key_context("Workspace")
+            .capture_action(cx.listener(Self::submit_input))
             .on_key_down(cx.listener(Self::key))
             .on_drop(cx.listener(Self::dropped))
             .on_action(cx.listener(|v, _: &menu::Search, w, cx| v.open(Dialog::Search, w, cx)))

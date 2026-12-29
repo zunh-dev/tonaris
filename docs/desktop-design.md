@@ -114,7 +114,7 @@ Use one 560 px dialog with a destination picker and Links, Album list and Manual
 - **Album list.** Accept pasted or dropped Tonaris JSON. Check the whole document and identify the first invalid album. Show a checklist with all selected, mark existing memberships and show the selected count on the action.
 - **Manual.** Use the Album form (DS-136). Links are optional. Keep entered values when a lookup or save fails. Ask before discarding a draft.
 
-As built in #729, Results groups additions by batch and keeps outstanding decisions available after restart. New matches use the title the server supplies. A match already in the collection can also show the local artwork, artist and year. Closing the dialog retains entered text in the window. Clear asks before discarding it. Demo mode allows manual additions. Capture and import need an account.
+As built in #729, Results groups additions by batch and keeps outstanding decisions available after restart. New matches use the title the server supplies. A match already in the collection can also show the local artwork, artist and year. Closing the dialog retains each draft and destination in the window. Clear asks before discarding it. Results shows failed artwork, links or fields even when the album saved. Retry keeps the submitted values. A failed lookup can open Manual with the original link. When a saved link differs, keep it or use the pasted link. Demo mode allows manual additions. Capture and import need an account.
 
 ## DS-139. Folders, lists and Trash
 

@@ -153,6 +153,45 @@ pub(super) struct ResultRow {
     pub capture: bool,
 }
 impl ResultRow {
+    pub fn rows(saves: &[Save]) -> Vec<Self> {
+        let additions = saves
+            .iter()
+            .filter(|s| {
+                matches!(
+                    s.mutation.command,
+                    Command::AlbumCreate(_) | Command::AlbumCapture(_) | Command::AlbumImport(_)
+                )
+            })
+            .map(|s| s.batch.as_str())
+            .collect::<HashSet<_>>();
+        saves
+            .iter()
+            .filter_map(|s| {
+                Self::read(s).or_else(|| {
+                    if s.stage == Stage::Confirmed || !additions.contains(s.batch.as_str()) {
+                        return None;
+                    }
+                    let command = json!(s.mutation);
+                    Some(Self {
+                        id: s.mutation.mutation_id.clone(),
+                        report: s.batch.clone(),
+                        stage: s.stage,
+                        title: match command["name"].as_str()? {
+                            "album.setArtwork" => "Artwork",
+                            "album.describe" => "Description",
+                            "link.set" => "Streaming link",
+                            "fieldValue.set" | "fieldValue.apply" => "Custom field",
+                            _ => "Additional details",
+                        }
+                        .into(),
+                        args: command["args"].clone(),
+                        outcome: json!(s.outcome),
+                        capture: false,
+                    })
+                })
+            })
+            .collect()
+    }
     pub fn read(save: &Save) -> Option<Self> {
         let (title, args, capture) = match &save.mutation.command {
             Command::AlbumCapture(c) => (c.args.link.clone(), json!(c.args), true),
@@ -193,9 +232,9 @@ impl ResultRow {
                     Some("rate_limited" | "capture_rate_limited") => {
                         "Up to 100 captures per hour. Try again later."
                     }
-                    Some("capacity_exceeded") => {
-                        "Collection full. Up to 50,000 albums including Trash."
-                    }
+                    Some("capacity_exceeded") => problem["detail"]
+                        .as_str()
+                        .unwrap_or("Free space by permanently deleting albums from Trash."),
                     _ => problem["detail"]
                         .as_str()
                         .or_else(|| self.outcome["detail"].as_str())
@@ -209,6 +248,21 @@ impl ResultRow {
             Stage::Confirmed if result["match"] == "reused" => "Reused saved album",
             Stage::Confirmed => "Added",
         }
+    }
+    pub fn has_kept(&self) -> bool {
+        self.stage == Stage::Confirmed && self.outcome["result"]["keptLink"].is_object()
+    }
+    pub fn kept(&self) -> Option<Mutation> {
+        let result = &self.outcome["result"];
+        let kept = &result["keptLink"];
+        if !self.has_kept() {
+            return None;
+        }
+        super::page::edit(
+            "link.set",
+            json!({"service":kept["service"],"albumId":result["albumId"],"url":kept["pasted"]}),
+            json!({"url":kept["kept"]}),
+        )
     }
     pub fn answer(&self, choice: Option<Value>) -> Result<Mutation, String> {
         let mut args = self.args.clone();
@@ -317,6 +371,41 @@ pub(super) async fn live(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn report_failed_details_and_preserve_saved_links() -> anyhow::Result<()> {
+        let create = serde_json::from_value(
+            json!({"name":"album.create","mutationId":"new","args":{"id":"a","listId":null,"artistCredit":"Manual","title":"Studio","originalYear":1990,"recordingYearStart":null,"recordingYearEnd":null,"releaseType":"album","isLive":false}}),
+        )?;
+        let link = serde_json::from_value(
+            json!({"name":"link.set","mutationId":"link","args":{"albumId":"a","service":"spotify","url":"https://spotify.link/example"},"base":{"url":null}}),
+        )?;
+        let failure = serde_json::from_value(
+            json!({"status":"failed","code":"provider_unavailable","problem":{"status":503,"title":"Failed","detail":"Spotify is down","code":"provider_unavailable","type":"about:blank"}}),
+        )?;
+        let mut rows = ResultRow::rows(&[
+            Save {
+                mutation: create,
+                batch: "manual".into(),
+                stage: Stage::Confirmed,
+                outcome: None,
+            },
+            Save {
+                mutation: link,
+                batch: "manual".into(),
+                stage: Stage::Failed,
+                outcome: Some(failure),
+            },
+        ]);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].title, "Streaming link");
+        assert_eq!(rows[1].status(), "Spotify is down");
+        rows[0].outcome = json!({"result":{"albumId":"a","keptLink":{"service":"tidal","kept":"https://tidal.com/album/1","pasted":"https://tidal.com/album/2"}}});
+        let edit = json!(rows[0].kept());
+        assert_eq!(edit["base"]["url"], "https://tidal.com/album/1");
+        assert_eq!(edit["args"]["url"], "https://tidal.com/album/2");
+        Ok(())
+    }
+
     #[test]
     fn supported_capture_kinds_and_limits() {
         assert!(

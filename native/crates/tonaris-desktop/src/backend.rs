@@ -85,6 +85,21 @@ impl DesktopBackend for DemoBackend {
 }
 
 impl LiveBackend {
+    pub async fn replace_attempt(
+        &mut self,
+        original: String,
+        items: Option<Vec<Mutation>>,
+    ) -> anyhow::Result<()> {
+        match self {
+            Self::Connected(session) => {
+                session
+                    .local(move |s| s.replace_attempt(&original, items.as_deref()))
+                    .await?
+            }
+            Self::Offline(store) => store.replace_attempt(&original, items.as_deref())?,
+        };
+        Ok(())
+    }
     pub async fn capture_answer(
         &mut self,
         original: String,

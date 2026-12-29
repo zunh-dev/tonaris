@@ -7,4 +7,4 @@
 ## 2. Verification
 
 - [x] 2.1 Test the workflow in the native client.
-- [ ] 2.2 Verify the changes, run checks, review and archive.
+- [x] 2.2 Verify the changes, run checks, review and archive.
