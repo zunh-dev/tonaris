@@ -16,7 +16,7 @@ try {
   const file = join(dir, "workload.json");
   const database = await createTestDatabase();
   try {
-    const workload = generateWorkload(scaledWorkload(50_000));
+    const workload = generateWorkload(scaledWorkload(50_000, 10_000));
     await seedWorkload(database.db, workload);
     await Bun.write(file, JSON.stringify(await bootstrapSnapshot(database.db, workload.owner.id)));
   } finally {

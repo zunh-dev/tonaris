@@ -1,266 +1,332 @@
-//! Local album search stays available without the network. The demo also
-//! exposes its shared list and lets the person edit a title for this session.
-use crate::{backend::DemoBackend, startup::Action, style};
-use gpui_cn::{Button, Input, InputEvent, InputState};
-use gpui_kit::Entity;
-use gpui_kit::{Div, Image, ImageFormat, Window, div, img, prelude::*, px, rgb};
-use std::sync::Arc;
-use tokio::sync::mpsc;
+//! The local index returns IDs. Only visible results need titles, artwork and paths.
+use crate::{backend, navigation::Catalog};
+use serde::Deserialize;
+use std::collections::HashSet;
 use tonaris_sync::{
-    CollectionSnapshot,
+    Client, CollectionSnapshot,
     core::{
-        ids::Ids,
-        normalize::{SearchText, latin_key},
-        wire::{Album, SharedSnapshot},
+        normalize::{matches, search_key},
+        search::sort_paths,
+        wire::SharedSnapshot,
     },
 };
 
-pub struct Browse {
-    actions: mpsc::UnboundedSender<Action>,
-    search: Entity<InputState>,
-    title: Entity<InputState>,
-    editing: Option<Album>,
-    copy: Arc<CollectionSnapshot>,
-    demo: Option<Arc<SharedSnapshot>>,
-    results: Vec<(Album, bool)>,
-    query: String,
-    generation: u64,
+pub const PREVIEW: usize = 8;
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum Group {
+    Recent,
+    Folders,
+    Lists,
+    Albums,
+    Shared,
+    Commands,
 }
-
-impl Browse {
-    pub fn new(
-        copy: Arc<CollectionSnapshot>,
-        demo: Option<Arc<SharedSnapshot>>,
-        actions: mpsc::UnboundedSender<Action>,
-        w: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> Self {
-        let search = cx.new(|cx| InputState::new(w, cx).placeholder("Search albums or artists"));
-        let title = cx.new(|cx| InputState::new(w, cx).placeholder("Title"));
-        cx.subscribe(&search, |view, field, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                field.read(cx).value().trim().clone_into(&mut view.query);
-                view.refresh(cx);
-            }
-        })
-        .detach();
-        let mut view = Self {
-            actions,
-            search,
-            title,
-            editing: None,
-            copy,
-            demo,
-            results: Vec::new(),
-            query: String::new(),
-            generation: 0,
-        };
-        view.refresh(cx);
-        view
-    }
-
-    pub fn focus(&self, w: &mut Window, cx: &mut Context<'_, Self>) {
-        let field = if self.editing.is_some() {
-            &self.title
-        } else {
-            &self.search
-        };
-        field.update(cx, |s, cx| s.focus(w, cx));
-    }
-
-    pub fn update_copy(&mut self, copy: Arc<CollectionSnapshot>, cx: &Context<'_, Self>) {
-        let changed = !Arc::ptr_eq(&copy, &self.copy);
-        self.copy = copy;
-        if changed {
-            self.refresh(cx);
+impl Group {
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Recent => "Recent",
+            Self::Folders => "Folders",
+            Self::Lists => "Lists",
+            Self::Albums => "Albums",
+            Self::Shared => "Shared with me",
+            Self::Commands => "Commands",
         }
     }
-    fn refresh(&mut self, cx: &Context<'_, Self>) {
-        self.generation = self.generation.wrapping_add(1);
-        let generation = self.generation;
-        let copy = self.copy.clone();
-        let query = self.query.clone();
-        let demo = self.demo.clone();
-        let results =
-            cx.background_spawn(
-                async move { find(&copy, demo.as_deref(), &query).unwrap_or_default() },
-            );
-        cx.spawn(async move |view, cx| {
-            let rows = results.await;
-            let _ = view.update(cx, |v, cx| {
-                if v.generation == generation {
-                    v.results = rows;
-                    cx.notify();
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Target {
+    Item(String),
+    Album(String),
+    Shared(Box<SharedResult>),
+    Command(Command),
+    Expand(Group, usize),
+}
+#[derive(Default)]
+pub struct Results {
+    pub items: Vec<(Group, Target)>,
+}
+impl Results {
+    pub fn group(
+        &mut self,
+        group: Group,
+        items: impl Iterator<Item = Target>,
+        total: usize,
+        expanded: &HashSet<Group>,
+    ) {
+        let n = if expanded.contains(&group) {
+            total
+        } else {
+            PREVIEW
+        };
+        self.items.extend(items.take(n).map(|row| (group, row)));
+        if n < total {
+            self.items.push((group, Target::Expand(group, total)));
+        }
+    }
+    pub fn owned(
+        copy: &CollectionSnapshot,
+        query: &str,
+        expanded: &HashSet<Group>,
+    ) -> anyhow::Result<Self> {
+        let mut results = Self::default();
+        for (group, kind) in [
+            (Group::Folders, "folder"),
+            (Group::Lists, "list"),
+            (Group::Albums, "album"),
+        ] {
+            let limit = if expanded.contains(&group) {
+                usize::MAX
+            } else {
+                PREVIEW
+            };
+            let (total, ids) = copy.search(kind, query, limit)?;
+            let targets = ids.into_iter().map(|id| {
+                if group == Group::Albums {
+                    Target::Album(id)
+                } else {
+                    Target::Item(id)
                 }
             });
-        })
-        .detach();
-    }
-
-    fn save(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(album) = &self.editing else {
-            return;
-        };
-        let title = self.title.read(cx).value().trim().to_owned();
-        if title.is_empty() {
-            return;
+            results.group(group, targets, total, expanded);
         }
-        if let Ok(id) = Ids::default().generate()
-            && let Ok(edit) = serde_json::from_value(
-                serde_json::json!({"mutationId":id.to_string(),"name":"album.update","args":{"id":album.id,"title":title},"base":{"title":album.title}}),
-            )
-        {
-            let _ = self.actions.send(Action::Edit(vec![edit]));
-            self.editing = None;
-            cx.notify();
-        }
-    }
-
-    fn row(&self, album: &Album, shared: bool, cx: &Context<'_, Self>) -> Div {
-        let cover = album.artwork_url.as_deref().and_then(DemoBackend::cover);
-        let mut row = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .min_h(px(48.))
-            .w_full()
-            .when_some(cover, |d, bytes| {
-                d.child(
-                    img(Arc::new(Image::from_bytes(
-                        ImageFormat::Webp,
-                        bytes.to_vec(),
-                    )))
-                    .size(px(38.))
-                    .rounded_sm(),
-                )
-            })
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .child(div().truncate().child(album.title.clone()))
-                    .child(
-                        div()
-                            .truncate()
-                            .text_color(rgb(style::FG_TERTIARY))
-                            .text_size(px(12.))
-                            .child(album.artist_credit.clone()),
-                    ),
-            );
-        if shared {
-            row = row.child(div().text_color(rgb(style::FG_SECONDARY)).child("Shared"));
-        } else if self.demo.is_some() {
-            let album = album.clone();
-            row = row.child(
-                Button::new(format!("edit-{}", album.id))
-                    .label("Edit")
-                    .ghost()
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        v.editing = Some(album.clone());
-                        v.title.update(cx, |field, cx| {
-                            field.set_value(album.title.clone(), w, cx);
-                            field.focus(w, cx);
-                        });
-                        cx.notify();
-                    })),
-            );
-        }
-        row
+        Ok(results)
     }
 }
-fn find(
-    copy: &CollectionSnapshot,
-    demo: Option<&SharedSnapshot>,
-    query: &str,
-) -> anyhow::Result<Vec<(Album, bool)>> {
-    let mut albums = Vec::new();
-    if query.is_empty() {
-        if demo.is_some() {
-            for row in copy.all("album")?.iter() {
-                albums.push((serde_json::from_value(row.clone())?, false));
-            }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Command {
+    Go(&'static str),
+    Toggle,
+    Add,
+    Shortcuts,
+    Display,
+    Layout(&'static str),
+    Sort(&'static str),
+}
+impl Command {
+    pub const ALL: &'static [Self] = &[
+        Self::Add,
+        Self::Toggle,
+        Self::Display,
+        Self::Go("unsorted"),
+        Self::Go("trash"),
+        Self::Go("history"),
+        Self::Go("map"),
+        Self::Go("settings"),
+        Self::Shortcuts,
+        Self::Layout("grid"),
+        Self::Layout("rows"),
+        Self::Layout("gatefold"),
+        Self::Sort("year"),
+        Self::Sort("created"),
+        Self::Sort("name"),
+        Self::Sort("manual"),
+        Self::Go("root"),
+        Self::Go("shared"),
+        Self::Go("activity"),
+        Self::Go("people"),
+        Self::Go("invitations"),
+        Self::Go("approvals"),
+    ];
+    pub fn label(self, catalog: &Catalog) -> String {
+        match self {
+            Self::Go(id) => format!(
+                "Go to {}",
+                catalog.items.get(id).map_or(id, |i| i.name.as_str())
+            ),
+            Self::Layout(name) => format!("Switch to {name}"),
+            Self::Sort("manual") => "Sort manually".into(),
+            Self::Sort("created") => "Sort by creation date".into(),
+            Self::Sort(name) => format!("Sort by {name}"),
+            Self::Toggle => "Toggle View and Edit".into(),
+            Self::Display => "Display options".into(),
+            Self::Shortcuts => "Keyboard shortcuts".into(),
+            Self::Add => "Add albums".into(),
         }
+    }
+    pub const fn shortcut(self) -> &'static str {
+        match self {
+            Self::Add => "C",
+            Self::Toggle => "E",
+            Self::Display => "V",
+            Self::Shortcuts => "?",
+            _ => "",
+        }
+    }
+}
+pub fn path(catalog: &Catalog, id: &str) -> String {
+    let value = catalog
+        .path(id)
+        .into_iter()
+        .skip(1)
+        .map(|i| i.name.as_str())
+        .collect::<Vec<_>>()
+        .join(" › ");
+    if value.is_empty() {
+        "Collection".into()
     } else {
-        for id in copy.search("album", query, 12)?.1 {
-            if let Some(item) = copy.record::<Album>("album", &id)? {
-                albums.push((item, false));
-            }
-        }
+        value
     }
-    if let Some(demo) = demo {
-        let key = latin_key(query);
-        for album in &demo.albums {
-            if key.is_empty()
-                || SearchText::new(&album.title).tier(&key).is_some()
-                || SearchText::new(&album.artist_credit).tier(&key).is_some()
-            {
-                albums.push((album.clone(), true));
-            }
-        }
-    }
-    Ok(albums)
 }
-
-impl Render for Browse {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let column = div()
-            .key_context("Input")
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(px(8.));
-        if self.editing.is_some() {
-            return column
-                .child("Album title")
-                .child(
-                    Input::new(&self.title)
-                        .id("album-title")
-                        .accessibility_label("Album title"),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap(px(8.))
-                        .child(
-                            Button::new("cancel")
-                                .label("Cancel")
-                                .ghost()
-                                .on_click(cx.listener(|v, _, _, cx| {
-                                    v.editing = None;
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            Button::new("save")
-                                .label("Save")
-                                .primary()
-                                .on_click(cx.listener(|v, _, _, cx| v.save(cx))),
-                        ),
-                );
-        }
-        column
-            .child(
-                Input::new(&self.search)
-                    .id("find")
-                    .accessibility_label("Search albums or artists")
-                    .cleanable(true),
+pub fn album_place(
+    copy: &CollectionSnapshot,
+    catalog: &Catalog,
+    id: &str,
+) -> Option<(String, String)> {
+    let rows = copy.memberships(id).ok()?;
+    let mut places = rows
+        .iter()
+        .filter_map(|row| {
+            let id = row["listId"].as_str()?;
+            catalog.items.get(id)?;
+            let name = path(catalog, id);
+            Some((search_key(&name), id, name))
+        })
+        .collect::<Vec<_>>();
+    sort_paths(&mut places);
+    let Some((_, first, label)) = places.first() else {
+        return Some(("unsorted".into(), "Unsorted".into()));
+    };
+    let others = places.len() - 1;
+    Some((
+        (*first).to_owned(),
+        if others > 0 {
+            format!("{label} +{others} more")
+        } else {
+            label.clone()
+        },
+    ))
+}
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SharedResult {
+    pub route: String,
+    pub album: Option<String>,
+    pub title: String,
+    pub sub: String,
+    pub place: String,
+}
+#[derive(Deserialize)]
+struct Response {
+    shared: Shared,
+}
+#[derive(Deserialize)]
+struct Shared {
+    folders: Hits,
+    lists: Hits,
+    albums: Hits,
+}
+#[derive(Deserialize)]
+struct Hits {
+    items: Vec<Hit>,
+}
+#[derive(Deserialize)]
+struct Owner {
+    #[serde(rename = "displayName")]
+    display_name: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Hit {
+    id: String,
+    owner: Owner,
+    name: Option<String>,
+    root_id: Option<String>,
+    location: Option<Vec<String>>,
+    title: Option<String>,
+    artist_credit: Option<String>,
+    lists: Option<Vec<Place>>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Place {
+    id: String,
+    root_id: String,
+    location: Vec<String>,
+}
+impl Hit {
+    fn result(self) -> Option<SharedResult> {
+        let owner = self
+            .owner
+            .display_name
+            .unwrap_or_else(|| "a collector".into());
+        let (place, title, album) = if let Some(title) = self.title {
+            (self.lists?.into_iter().next()?, title, Some(self.id))
+        } else {
+            (
+                Place {
+                    id: self.id,
+                    root_id: self.root_id?,
+                    location: self.location?,
+                },
+                self.name?,
+                None,
             )
-            .when(!self.query.is_empty() || self.demo.is_some(), |d| {
-                d.child(
-                    div()
-                        .id("results")
-                        .h(px(154.))
-                        .overflow_y_scroll()
-                        .when(self.results.is_empty(), |r| r.child("No albums found."))
-                        .children(
-                            self.results
-                                .iter()
-                                .map(|(item, shared)| self.row(item, *shared, cx)),
-                        ),
-                )
-            })
+        };
+        let mut by = format!("Shared by {owner}");
+        if !place.location.is_empty() {
+            by.push_str(" · ");
+            by.push_str(&place.location.join(" › "));
+        }
+        Some(SharedResult {
+            route: format!("shared/{}/{}", place.root_id, place.id),
+            album,
+            title,
+            sub: self.artist_credit.unwrap_or_default(),
+            place: by,
+        })
     }
+}
+pub async fn shared(api: &Client, query: &str) -> anyhow::Result<Vec<SharedResult>> {
+    let params = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("scope", "shared")
+        .append_pair("limit", "100")
+        .append_pair("q", query)
+        .finish();
+    let data = backend::read::<Response>(api, &format!("/v1/search?{params}"))
+        .await?
+        .shared;
+    Ok(data
+        .folders
+        .items
+        .into_iter()
+        .chain(data.lists.items)
+        .chain(data.albums.items)
+        .filter_map(Hit::result)
+        .collect())
+}
+pub fn demo(data: &SharedSnapshot, q: &str) -> Vec<SharedResult> {
+    let owner = data.owner.display_name.as_deref().unwrap_or("a collector");
+    let place = format!("Shared by {owner}");
+    let root = &data.root_id;
+    let mut hits = data
+        .containers
+        .iter()
+        .filter(|c| matches(q, &c.name))
+        .map(|c| SharedResult {
+            route: format!("shared/{root}/{}", c.id),
+            album: None,
+            title: c.name.clone(),
+            sub: String::new(),
+            place: place.clone(),
+        })
+        .collect::<Vec<_>>();
+    hits.extend(
+        data.albums
+            .iter()
+            .filter(|a| matches(q, &a.title) || matches(q, &a.artist_credit))
+            .filter_map(|a| {
+                let list = &data
+                    .memberships
+                    .iter()
+                    .find(|m| m.album_id == a.id)?
+                    .list_id;
+                Some(SharedResult {
+                    route: format!("shared/{root}/{list}"),
+                    album: Some(a.id.clone()),
+                    title: a.title.clone(),
+                    sub: a.artist_credit.clone(),
+                    place: place.clone(),
+                })
+            }),
+    );
+    hits
 }

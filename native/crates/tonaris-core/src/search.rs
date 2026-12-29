@@ -72,6 +72,11 @@ pub fn rank<'id, 'text>(
     }
 }
 
+/// Order a display path by its search key, then by list ID (DS-75).
+pub fn sort_paths<T>(paths: &mut [(String, impl Ord, T)]) {
+    paths.sort_unstable_by(|a, b| compare(&a.0, &b.0).then_with(|| a.1.cmp(&b.1)));
+}
+
 fn page<'a>(entries: &[Entry<'a>], key: &str, limit: usize) -> Page<'a> {
     rank(
         entries
@@ -148,7 +153,7 @@ impl<'a> Index<'a> {
             .filter(|(p, _)| !p.is_empty())
             .map(|(p, id)| (search_key(&p.join(" › ")), id, p))
             .collect();
-        paths.sort_unstable_by(|a, b| compare(&a.0, &b.0).then_with(|| a.1.cmp(b.1)));
+        sort_paths(&mut paths);
         paths.into_iter().map(|(_, _, p)| p).collect()
     }
 }

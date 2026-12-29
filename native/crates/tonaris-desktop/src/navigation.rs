@@ -353,8 +353,34 @@ pub struct Row {
     pub level: usize,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Camera {
+    pub x: f32,
+    pub y: f32,
+    pub zoom: f32,
+}
+impl Camera {
+    pub const HOME: Self = Self {
+        x: 0.,
+        y: 0.,
+        zoom: 1.,
+    };
+    pub fn pan(&mut self, dx: f32, dy: f32) {
+        self.x = (self.x - dx / self.zoom).clamp(-1., 1.);
+        self.y = (self.y - dy / self.zoom).clamp(-1., 1.);
+    }
+    pub fn scale(&mut self, factor: f32, x: f32, y: f32) {
+        let zoom = (self.zoom * factor).clamp(1., 8192.);
+        let delta = 1. / self.zoom - 1. / zoom;
+        self.x = x.mul_add(delta, self.x).clamp(-1., 1.);
+        self.y = y.mul_add(delta, self.y).clamp(-1., 1.);
+        self.zoom = zoom;
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Place {
+    pub folder: Option<String>,
+    pub camera: Camera,
     pub id: String,
     pub selection: Option<String>,
     pub panel: bool,
@@ -365,6 +391,8 @@ impl Place {
         Self {
             id,
             selection: None,
+            folder: None,
+            camera: Camera::HOME,
             panel: false,
             scroll: 0.,
         }
@@ -406,6 +434,20 @@ impl Navigation {
         nav
     }
     pub fn reconcile(&mut self, catalog: &Catalog) {
+        for p in self
+            .back
+            .iter_mut()
+            .chain(&mut self.forward)
+            .chain(std::iter::once(&mut self.current))
+        {
+            if p.folder
+                .as_ref()
+                .is_some_and(|id| !catalog.items.get(id).is_some_and(Item::folder))
+            {
+                p.folder = None;
+                p.camera = Camera::HOME;
+            }
+        }
         self.back.retain(|p| catalog.items.contains_key(&p.id));
         self.forward.retain(|p| catalog.items.contains_key(&p.id));
         if !catalog.items.contains_key(&self.current.id) {
@@ -419,7 +461,19 @@ impl Navigation {
             }
         }
     }
+    pub fn map(&mut self, folder: Option<String>) {
+        if self.current.id != "map" || self.current.folder != folder {
+            let mut next = Place::new("map".into());
+            next.folder = folder;
+            self.back.push(std::mem::replace(&mut self.current, next));
+            self.forward.clear();
+        }
+    }
     pub fn open(&mut self, id: String) {
+        if id == "map" {
+            self.map(None);
+            return;
+        }
         if id != self.current.id {
             self.back
                 .push(std::mem::replace(&mut self.current, Place::new(id)));

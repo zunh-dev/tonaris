@@ -164,6 +164,8 @@ fn collection_frames() -> Result<()> {
             cx.run_until_parked();
         }
     }
+    search_times(&data)?;
+    map_frames(&mut cx, window.into(), &shell)?;
     drop(shell);
     cx.run_until_parked();
     cx.update(|app| {
@@ -178,4 +180,53 @@ fn collection_frames() -> Result<()> {
     report("List switch through idle", switches, false)?;
     report("Sort/group/layout through idle", sorts, false)?;
     report("GPUI frame", frames, true)
+}
+
+fn search_times(data: &Library) -> Result<()> {
+    data.copy.prepare_search()?;
+    let expanded = std::collections::HashSet::new();
+    let mut samples = vec![];
+    for _ in 0..10 {
+        for q in ["a", "ar", "art", "artist", "o", "e", "s", "00", "20", "zzz"] {
+            let start = Instant::now();
+            let hits = crate::browse::Results::owned(&data.copy, q, &expanded)?;
+            std::hint::black_box(hits);
+            samples.push(start.elapsed());
+        }
+    }
+    report("Owned palette", samples, false)
+}
+fn map_frames(
+    cx: &mut TestAppContext,
+    window: gpui_kit::AnyWindowHandle,
+    shell: &gpui_kit::Entity<Workspace>,
+) -> Result<()> {
+    cx.update_window(window, |_, w, cx| {
+        cx.set_reduce_motion(true);
+        shell.update(cx, |v, cx| {
+            v.device.show_lists = Some(true);
+            v.go("map", w, cx);
+        });
+    })?;
+    cx.run_until_parked();
+    ensure!(cx.update(|a| shell.read(a).catalog.owned.len()) == 10_000);
+    let mut frames = vec![];
+    for step in 0..120 {
+        cx.update_window(window, |_, w, cx| {
+            let start = Instant::now();
+            shell.update(cx, |v, cx| {
+                let camera = &mut v.nav.current.camera;
+                if step % 2 == 0 {
+                    camera.scale(if step < 60 { 1.08 } else { 1. / 1.08 }, 0.3, 0.2);
+                } else {
+                    camera.pan(if step < 60 { 0.02 } else { -0.02 }, 0.);
+                }
+                cx.notify();
+            });
+            w.render_frame(cx);
+            frames.push(start.elapsed());
+        })?;
+        cx.run_until_parked();
+    }
+    report("Map frame (pan and zoom)", frames, false)
 }

@@ -86,7 +86,8 @@ impl Workspace {
             Dialog::Artwork => ("Find artwork", 510.),
             Dialog::Groups => ("Release type", 280.),
             Dialog::Description => ("Description", 500.),
-            Dialog::Search => ("Search", 460.),
+            Dialog::Shortcuts => ("Keyboard shortcuts", 400.),
+            Dialog::Search => ("Search", 600.),
             Dialog::Path => ("Path", 380.),
             Dialog::Account => ("Account", 300.),
             Dialog::Add => ("Add albums", 560.),
@@ -138,7 +139,10 @@ impl Workspace {
             .absolute()
             .inset_0()
             .when(
-                matches!(kind, Dialog::Manage | Dialog::Add | Dialog::Field),
+                matches!(
+                    kind,
+                    Dialog::Manage | Dialog::Add | Dialog::Field | Dialog::Search
+                ),
                 |d| d.bg(gpui_kit::rgba((style::BG_APP << 8) | 0x99)),
             )
             .occlude()
@@ -193,7 +197,8 @@ impl Workspace {
                 "expanded",
                 &self.inspector.description,
             )),
-            Dialog::Search => body.child(self.browse.clone()),
+            Dialog::Shortcuts => Self::shortcuts(body),
+            Dialog::Search => self.palette_body(cx),
             Dialog::Account => self.account(body, cx),
             Dialog::Display => self.display(body, cx),
             Dialog::More => self.more(body, cx),

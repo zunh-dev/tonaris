@@ -11,10 +11,12 @@ mod field_form;
 mod fields;
 mod fold;
 mod inspector;
+mod map;
 mod markdown;
 mod moves;
 mod organize;
 mod page;
+mod palette;
 mod picker;
 mod service;
 mod sidebar;
@@ -22,7 +24,6 @@ mod toolbar;
 mod trash;
 
 use crate::{
-    browse::Browse,
     menu,
     navigation::{Catalog, Navigation, Row},
     startup::{Action, Library},
@@ -38,6 +39,7 @@ use tonaris_sync::Device;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dialog {
+    Shortcuts,
     Field,
     Search,
     Account,
@@ -87,7 +89,8 @@ pub struct Workspace {
     scroll_save: Option<Task<()>>,
     drawer: bool,
     drag: Option<Edge>,
-    browse: Entity<Browse>,
+    palette: palette::Palette,
+    map: map::Map,
     load: Option<Task<()>>,
     pending_share: Option<String>,
     watching: Option<String>,
@@ -119,15 +122,7 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let browse = cx.new(|cx| {
-            Browse::new(
-                library.copy.clone(),
-                library.demo.clone(),
-                actions.clone(),
-                w,
-                cx,
-            )
-        });
+        let palette = palette::Palette::new(w, cx);
         let focus = cx.focus_handle();
         focus.focus(w, cx);
         cx.observe_window_activation(w, |v, w, _| {
@@ -162,7 +157,8 @@ impl Workspace {
             scroll_save: None,
             drawer: false,
             drag: None,
-            browse,
+            palette,
+            map: map::Map::new(w, cx),
             load: None,
             pending_share: None,
             watching: None,
@@ -246,8 +242,7 @@ impl Workspace {
             self.rebuild(false);
         }
         self.library = library.clone();
-        self.browse
-            .update(cx, |v, cx| v.update_copy(library.copy.clone(), cx));
+        self.palette.clear();
         let build = cx.background_spawn(async move {
             let empty = crate::navigation::Inbox::default();
             let saves = library.copy.saves().unwrap_or_default();
@@ -271,6 +266,7 @@ impl Workspace {
                     v.install(catalog);
                     v.observe_trash(operations);
                     v.refresh_page(cx);
+                    v.query(cx);
                 }
                 cx.notify();
             });
@@ -280,6 +276,7 @@ impl Workspace {
     fn install(&mut self, catalog: Catalog) {
         let initial = self.catalog.items.is_empty();
         self.catalog = catalog;
+        self.map.invalidate();
         self.drafts
             .retain(|route, _| self.catalog.items.contains_key(route));
         if initial {
@@ -316,6 +313,7 @@ impl Workspace {
     }
     fn refresh_page(&mut self, cx: &Context<'_, Self>) {
         self.check_fields(cx);
+        self.map_update(self.page.as_ref().is_none_or(|p| p.route != "map"), cx);
         let root = crate::active_share::root(&self.nav.current.id);
         if self.library.demo.is_none() && self.watching.as_deref() != root {
             self.watching = root.map(str::to_owned);
@@ -379,6 +377,9 @@ impl Workspace {
                         .selection
                         .as_ref()
                         .is_some_and(|id| !page.albums.contains_key(id))
+                        && !(page.route.starts_with("shared/")
+                            && v.library.demo.is_none()
+                            && v.library.shared(&page.route).is_none())
                     {
                         v.nav.current.selection = None;
                         if let Some(editor) = &mut v.inspector.editor {
@@ -390,7 +391,10 @@ impl Workspace {
                         }
                         v.message = Some("The album left this view.".into());
                     }
-                    if let Some(id) = v.inspector.reveal.take()
+                    if !(page.route.starts_with("shared/")
+                        && v.library.demo.is_none()
+                        && v.library.shared(&page.route).is_none())
+                        && let Some(id) = v.inspector.reveal.take()
                         && let Some(i) = page.order.iter().position(|key| key == &id)
                     {
                         v.cursor_id = Some(id);
@@ -629,11 +633,14 @@ impl Workspace {
             });
         }
         if dialog == Dialog::Search {
-            self.browse.update(cx, |b, cx| b.focus(w, cx));
+            self.open_palette(w, cx);
         }
         cx.notify();
     }
     fn close(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog == Some(Dialog::Search) {
+            self.palette.clear();
+        }
         if self.dialog == Some(Dialog::Field) {
             self.fields.close();
         }
@@ -661,6 +668,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.map.release();
         self.scrubbing = false;
         if self.drag.take().is_some() {
             self.save();
@@ -826,6 +834,7 @@ impl Workspace {
                 cx.notify();
             }
             "e" => self.toggle_edit(w, cx),
+            "?" => self.open(Dialog::Shortcuts, w, cx),
             "v" => self.open(Dialog::Display, w, cx),
             "c" => self.open(Dialog::Add, w, cx),
             _ => return,
@@ -834,6 +843,13 @@ impl Workspace {
     }
 }
 
+impl Workspace {
+    fn history_step(&mut self, forward: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog.is_none() {
+            self.navigate(w, cx, |nav| nav.step(forward));
+        }
+    }
+}
 impl Render for Workspace {
     fn render(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let width = f32::from(w.viewport_size().width);
@@ -847,6 +863,8 @@ impl Render for Workspace {
             .track_focus(&self.focus)
             .key_context("Workspace")
             .capture_action(cx.listener(Self::submit_input))
+            .capture_key_down(cx.listener(Self::palette_key))
+            .capture_key_down(cx.listener(Self::map_key))
             .on_key_down(cx.listener(Self::key))
             .on_drop(cx.listener(Self::dropped))
             .on_action(cx.listener(|v, _: &menu::Search, w, cx| v.open(Dialog::Search, w, cx)))
@@ -855,14 +873,10 @@ impl Render for Workspace {
             .on_action(cx.listener(|v, _: &menu::Display, w, cx| v.open(Dialog::Display, w, cx)))
             .on_action(cx.listener(|v, _: &menu::AddAlbums, w, cx| v.open(Dialog::Add, w, cx)))
             .on_action(cx.listener(|v, _: &menu::GoBack, w, cx| {
-                if v.dialog.is_none() {
-                    v.navigate(w, cx, |nav| nav.step(false));
-                }
+                v.history_step(false, w, cx);
             }))
             .on_action(cx.listener(|v, _: &menu::GoForward, w, cx| {
-                if v.dialog.is_none() {
-                    v.navigate(w, cx, |nav| nav.step(true));
-                }
+                v.history_step(true, w, cx);
             }))
             .on_action(cx.listener(|v, _: &menu::Settings, w, cx| v.go("settings", w, cx)))
             .on_action(|_: &menu::Minimize, w, _| w.minimize_window())

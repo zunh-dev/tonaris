@@ -169,6 +169,7 @@ pub async fn live(
         watch.wait_for(|copy| copy.status == Status::Live),
     )
     .await??;
+    crate::browse::shared(api, "Anchor").await?;
     let inbox = crate::backend::inbox(api).await;
     anyhow::ensure!(inbox.shared.is_some(), "missing shared outline");
     let data = Library {
@@ -1021,4 +1022,28 @@ pub(super) async fn commit(
         }
     })
     .await?
+}
+
+pub(super) fn demo_window(
+    cx: &mut TestAppContext,
+    offline: bool,
+) -> anyhow::Result<(
+    Entity<Workspace>,
+    gpui_kit::AnyWindowHandle,
+    mpsc::UnboundedReceiver<Action>,
+)> {
+    cx.update(crate::init)?;
+    cx.update(|app| app.set_reduce_motion(true));
+    let (actions, events) = mpsc::unbounded_channel();
+    let demo = DemoBackend::open()?;
+    let mut data = Library::demo(&demo);
+    data.offline = offline;
+    let mut entity = None;
+    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
+        let shell = cx.new(|cx| Workspace::new(data, actions, w, cx));
+        entity = Some(shell.clone());
+        gpui_kit::base::Root::new(shell, w, cx)
+    });
+    cx.run_until_parked();
+    Ok((entity.context("shell")?, window.into(), events))
 }
