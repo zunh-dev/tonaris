@@ -480,40 +480,6 @@ impl Workspace {
             .w_full()
             .max_w(px(940.))
             .child(self.album_header(a, width));
-        if self.device.editing && self.field_access() {
-            body = body.child(
-                button("Edit album")
-                    .bg(rgb(style::BG_SELECTED))
-                    .child("Edit album")
-                    .on_click(cx.listener(|v, _, w, cx| v.start_editor(None, w, cx)))
-                    .test_support(),
-            );
-            let label = if self.shared_root().is_some() {
-                "Delete from share…"
-            } else {
-                "Delete album from collection…"
-            };
-            body = body.child(
-                button("Delete album from collection")
-                    .child(label)
-                    .on_click(cx.listener(|v, _, w, cx| v.ask_album(w, cx)))
-                    .test_support(),
-            );
-            if a.artwork_url.is_some() {
-                let id = a.id.clone();
-                body = body.child(
-                    button("Use as list header")
-                        .child("Use as list header")
-                        .on_click(cx.listener(move |v, _, _, _| {
-                            if let Some(p) = &v.page {
-                                v.submit(p.update(
-                                    serde_json::json!({"headerAlbumId":id,"headerQuiet":null}),
-                                ));
-                            }
-                        })),
-                );
-            }
-        }
         if let Some(text) = a.description.as_ref().and_then(Option::as_ref) {
             body = body.child(self.activity.field(
                 &a.id,
@@ -592,7 +558,7 @@ impl Workspace {
         } else {
             at
         };
-        let mut bar = div().flex().items_center().gap(px(4.));
+        let mut bar = div().flex().flex_1().items_center().gap(px(4.));
         if n == 0 {
             return bar.child(hint("All reviewed"));
         }
@@ -601,6 +567,11 @@ impl Workspace {
         } else {
             format!("{} / {n}", i + 1)
         }));
+        bar = bar.child(div().flex_1());
+        let editing = self.field_access() && self.device.editing;
+        if editing {
+            bar = bar.child(self.album_actions(a, cx));
+        }
         for (name, key, next) in [
             ("Previous album", "ChevronLeft", (i + n - 1) % n),
             ("Next album", "ChevronRight", (i + 1) % n),
@@ -612,16 +583,26 @@ impl Workspace {
             };
             bar = bar.child(
                 button(name)
-                    .w(px(25.))
+                    .w(px(26.))
+                    .when(n < 2, |d| {
+                        d.opacity(0.35)
+                            .tab_stop(false)
+                            .cursor_default()
+                            .a11y_synthetic_children(|b| b.parent_node().set_disabled())
+                    })
+                    .tooltip(move |_, cx| gpui_cn::Tooltip::build(name, cx))
                     .child(icon(key, style::FG_SECONDARY))
                     .on_click(cx.listener(move |v, _, w, cx| {
-                        if v.finish_editor(w, cx) {
+                        if n > 1 && v.finish_editor(w, cx) {
                             v.open_at(target, w, cx);
                             v.inspector.review = review;
                         }
                     }))
                     .test_support(),
             );
+        }
+        if editing {
+            bar = bar.child(self.album_delete(cx));
         }
         bar
     }
@@ -665,7 +646,7 @@ impl Workspace {
             } else {
                 "Details"
             })
-            .child(div().flex_1());
+            .when(selected.is_none(), |bar| bar.child(div().flex_1()));
         if let Some(a) = selected {
             bar = bar.child(self.stepping(p, a, cx));
         } else if self.is_list() {
@@ -687,7 +668,15 @@ impl Workspace {
                     |a| self.album_details(a, p, layout.panel, cx),
                 )
             },
-            |e| self.edit_form(e, cx).p(px(16.)),
+            |e| {
+                if e.panel() {
+                    self.album_edit_form(e, p, cx)
+                } else {
+                    e.body(cx)
+                        .p(px(16.))
+                        .children(e.error.map(|(_, m)| note(m).text_color(rgb(style::DANGER))))
+                }
+            },
         );
         panel = panel.child(bar).child(
             div()
@@ -698,7 +687,7 @@ impl Workspace {
                 .min_h_0()
                 .child(body),
         );
-        if let Some(e) = editor {
+        if let Some(e) = editor.filter(|e| !e.album) {
             panel = panel.child(Self::editor_actions(e, cx));
         }
         panel

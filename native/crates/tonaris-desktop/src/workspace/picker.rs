@@ -185,6 +185,7 @@ impl Workspace {
                             e.set("artworkUrl", url.clone(), w, cx);
                         }
                         v.close(w, cx);
+                        v.save_editor(w, cx);
                     }))
                     .test_support(),
             )

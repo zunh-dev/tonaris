@@ -1,3 +1,10 @@
+mod album;
+mod destinations;
+#[cfg(test)]
+mod interactions;
+mod panel;
+mod paste;
+mod relations;
 use super::{
     Workspace,
     content::{note, release},
@@ -16,7 +23,6 @@ use tonaris_sync::core::{
     ids::Ids,
     import::{Reason, validate_album},
     links::{LinkError, parse_link, services_in_order},
-    normalize::{SearchText, latin_key},
     tables::{MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH},
     wire::{CommandAlbumImportArgsDetails as Details, Mutation, Service},
 };
@@ -33,6 +39,7 @@ struct Stream {
     service: Service,
     old: Option<String>,
     hidden: bool,
+    observed: Option<String>,
 }
 impl Stream {
     fn key(&self) -> &str {
@@ -70,8 +77,11 @@ impl Stream {
 pub(super) struct Editor {
     pub id: String,
     pub route: String,
-    pub detached: bool,
     pub album: bool,
+    pub reload: bool,
+    observed: Value,
+    editing_link: Option<String>,
+    observed_lists: BTreeSet<String>,
     pub inline: Option<&'static str>,
     base: Value,
     fields: BTreeMap<String, Entity<InputState>>,
@@ -80,8 +90,7 @@ pub(super) struct Editor {
     live: Value,
     streams: Vec<Stream>,
     show_all: bool,
-    shown: usize,
-    paths: Vec<(String, SearchText, String)>,
+    picker: Option<destinations::Lists>,
     lists: BTreeSet<String>,
     initial: BTreeSet<String>,
     pub error: Option<(&'static str, &'static str)>,
@@ -95,7 +104,7 @@ fn text(v: &Value) -> String {
 impl Workspace {
     // The text control scrolls its own caret. Bring the surrounding field and label
     // into the visible part of a long form once, when focus moves there.
-    fn reveal_field(&self, bounds: gpui_kit::Bounds<gpui_kit::Pixels>) {
+    pub(super) fn reveal_field(&self, bounds: gpui_kit::Bounds<gpui_kit::Pixels>) {
         let scroll = if self.dialog.is_some() {
             &self.dialog_scroll
         } else if self.nav.current.id == "settings" {
@@ -140,15 +149,10 @@ pub(super) fn input(
         if matches!(event, InputEvent::Change) {
             cx.notify();
         }
-        if matches!(event, InputEvent::PressEnter { .. })
-            && view.dialog.is_none()
-            && view
-                .inspector
-                .editor
-                .as_ref()
-                .is_some_and(|e| e.inline.is_some())
+        if let Some(editor) = &view.inspector.editor
+            && let Some((key, _)) = editor.fields.iter().find(|(_, state)| **state == *field)
         {
-            view.finish_editor(w, cx);
+            view.editor_event(&key.clone(), event, w, cx);
         }
     })
     .detach();
@@ -166,6 +170,9 @@ fn year(s: &str, key: &'static str) -> Check<Option<u64>> {
 }
 
 impl Editor {
+    pub(in crate::workspace) fn panel(&self) -> bool {
+        self.album && self.inline.is_none() && self.base.get("id").is_some()
+    }
     pub(super) fn manual(
         view: &Workspace,
         p: &Page,
@@ -194,12 +201,18 @@ impl Editor {
         let mut fields = BTreeMap::new();
         let mut streams = vec![];
         let mut lists = BTreeSet::new();
+        let panel = album.is_some() && inline.is_none();
         if creating || album.is_some() {
             for key in ["title", "artistCredit", "artworkUrl"]
                 .into_iter()
                 .chain(YEARS)
             {
-                fields.insert(key.into(), input(text(&base[key]), w, cx));
+                let value = if panel {
+                    album::display(&base, key)
+                } else {
+                    text(&base[key])
+                };
+                fields.insert(key.into(), input(value, w, cx));
             }
             let services: Vec<Service> =
                 serde_json::from_value(p.defaults["serviceOrder"].clone()).unwrap_or_default();
@@ -217,7 +230,8 @@ impl Editor {
                 );
                 streams.push(Stream {
                     service: service.clone(),
-                    hidden: old.is_none() && hidden.contains(service),
+                    hidden: hidden.contains(service),
+                    observed: old.clone(),
                     old,
                 });
             }
@@ -230,23 +244,7 @@ impl Editor {
         } else {
             fields.insert("name".into(), input(text(&base["name"]), w, cx));
         }
-        let description = cx.new(|cx| {
-            TextareaState::new(w, cx)
-                .rows(4)
-                .default_value(text(&base["description"]))
-        });
-        cx.subscribe(&description, |view, field, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Focus) {
-                view.reveal_field(field.read(cx).input_bounds());
-            }
-            cx.notify();
-        })
-        .detach();
-        let paths = if album.is_some() && inline.is_none() {
-            Self::list_paths(view, &lists)
-        } else {
-            Vec::new()
-        };
+        let description = Self::description(&base, w, cx);
         Some(Self {
             id: if creating {
                 Ids::default().generate().ok()?.to_string()
@@ -254,8 +252,11 @@ impl Editor {
                 id.to_owned()
             },
             route: p.route.clone(),
-            detached: false,
-            paths,
+            picker: None,
+            reload: false,
+            observed: base.clone(),
+            editing_link: None,
+            observed_lists: lists.clone(),
             album: creating || album.is_some(),
             kind: base["releaseType"].clone(),
             live: base["isLive"].clone(),
@@ -264,38 +265,39 @@ impl Editor {
             description,
             streams,
             show_all: false,
-            shown: 50,
             initial: lists.clone(),
             lists,
             inline,
             error: None,
         })
     }
-    fn list_paths(view: &Workspace, lists: &BTreeSet<String>) -> Vec<(String, SearchText, String)> {
-        let mut paths = Vec::new();
-        for i in view
-            .scope()
-            .items
-            .values()
-            .filter(|i| i.kind.is_some() && i.albums() && !i.id.starts_with("shared/"))
-        {
-            let path = view
-                .scope()
-                .path(&i.id)
-                .into_iter()
-                .skip(usize::from(view.shared_root().is_none()))
-                .map(|p| p.name.as_str())
-                .collect::<Vec<_>>()
-                .join(" / ");
-            paths.push((i.id.clone(), SearchText::new(&path), path));
-        }
-        paths.sort_by(|(a, ka, _), (b, kb, _)| {
-            lists
-                .contains(b)
-                .cmp(&lists.contains(a))
-                .then(ka.key.cmp(&kb.key))
+    fn description(
+        base: &Value,
+        w: &mut Window,
+        cx: &mut Context<'_, Workspace>,
+    ) -> Entity<TextareaState> {
+        let description = cx.new(|cx| {
+            TextareaState::new(w, cx)
+                .rows(4)
+                .placeholder("Add a description")
+                .default_value(text(&base["description"]))
         });
-        paths
+        cx.subscribe_in(&description, w, |view, field, event: &InputEvent, w, cx| {
+            if matches!(event, InputEvent::Focus) {
+                view.reveal_field(field.read(cx).input_bounds());
+            }
+            if view
+                .inspector
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.description == *field)
+            {
+                view.editor_event("description", event, w, cx);
+            }
+            cx.notify();
+        })
+        .detach();
+        description
     }
     // Never keep a remote base, other memberships or unchanged owner values.
     pub(super) fn take_input(&self, cx: &App, lines: &mut Vec<String>) {
@@ -306,7 +308,7 @@ impl Editor {
                 .iter()
                 .find(|s| s.key() == key)
                 .and_then(|s| s.old.clone())
-                .unwrap_or_else(|| text(&self.base[key]));
+                .unwrap_or_else(|| self.original(key));
             if key != "filter" && !raw.is_empty() && raw.as_ref() != original {
                 lines.push(format!("{key} · {raw}"));
             }
@@ -387,12 +389,20 @@ impl Editor {
         Ok(edits)
     }
     pub(super) fn metadata(&self, cx: &App) -> Check<Value> {
+        let (start, end) = if self.panel() {
+            self.recording(cx)?
+        } else {
+            (
+                year(&self.value(YEARS[1], cx), YEARS[1])?,
+                year(&self.value(YEARS[2], cx), YEARS[2])?,
+            )
+        };
         let details = Details {
             title: self.value("title", cx),
             artist_credit: self.value("artistCredit", cx),
             original_year: year(&self.value(YEARS[0], cx), YEARS[0])?,
-            recording_year_start: year(&self.value(YEARS[1], cx), YEARS[1])?,
-            recording_year_end: year(&self.value(YEARS[2], cx), YEARS[2])?,
+            recording_year_start: start,
+            recording_year_end: end,
             is_live: self.live.as_bool(),
             release_type: serde_json::from_value(self.kind.clone()).map_err(|_| ERROR)?,
         };
@@ -401,9 +411,23 @@ impl Editor {
             match reason {
                 Reason::MissingTitle => ("title", "Enter a title."),
                 Reason::MissingArtist => ("artistCredit", "Enter an artist."),
+                Reason::MissingYear if self.panel() && self.base[YEARS[0]].is_null() => (
+                    YEARS[1],
+                    "Give the album its recording year or its release year.",
+                ),
                 Reason::MissingYear => (YEARS[0], "Enter an original or recording year."),
-                Reason::Date => (YEARS[2], "The end year can’t precede the start year."),
+                Reason::Date => (
+                    if self.panel() { YEARS[1] } else { YEARS[2] },
+                    "The end year can’t precede the start year.",
+                ),
                 Reason::Artwork => ("artworkUrl", "Use an HTTPS image address."),
+                Reason::TooLong
+                    if self.panel()
+                        && details.artist_credit.chars().count()
+                            > tonaris_sync::core::tables::MAX_ALBUM_TEXT_LENGTH =>
+                {
+                    ("artistCredit", "Artist can have up to 1,000 characters.")
+                }
                 Reason::TooLong => (
                     "title",
                     "Title and artist can have up to 1,000 characters each.",
@@ -429,8 +453,15 @@ impl Editor {
     }
     fn edits(&self, cx: &App) -> Check<Vec<Mutation>> {
         let mut edits = vec![];
+        if self.panel() && !self.changed(cx) {
+            return Ok(edits);
+        }
         if self.album {
-            self.change(&mut edits, "album.update", &self.metadata(cx)?)?;
+            let mut metadata = self.metadata(cx)?;
+            if self.panel() {
+                metadata["releaseType"] = self.kind.clone();
+            }
+            self.change(&mut edits, "album.update", &metadata)?;
             let url = self.value("artworkUrl", cx);
             self.change(
                 &mut edits,
@@ -610,7 +641,7 @@ impl Editor {
     fn link_fields(&self, cx: &Context<'_, Workspace>) -> Div {
         let mut group = div().flex().flex_col().gap(px(8.));
         for s in &self.streams {
-            if s.hidden && !self.show_all {
+            if s.hidden && s.old.is_none() && !self.show_all {
                 continue;
             }
             let value = self.value(s.key(), cx);
@@ -635,31 +666,25 @@ impl Editor {
         }
         group
     }
-    fn body(&self, cx: &Context<'_, Workspace>) -> Div {
-        let mut form = div().w_full().flex().flex_col().gap(px(12.));
+    pub(super) fn body(&self, cx: &Context<'_, Workspace>) -> Div {
+        let form = div().w_full().flex().flex_col().gap(px(12.));
         if !self.album {
             return form
                 .child(self.field("name", "Name"))
                 .child(self.description_field(cx));
         }
-        if let Some(key) = self.inline
-            && !self.detached
-        {
+        if let Some(key) = self.inline {
             let name = inline_name(key);
             return form
                 .child(caption(format!("Editing {name}")))
                 .child(note(self.value(key, cx)));
         }
-        form = form.child(caption(
-            "Changes appear in every list containing this album.",
-        ));
-        self.full_form(form, cx, false, false)
+        form.child(note("This album left the view."))
     }
     pub(super) fn full_form(
         &self,
         mut form: Div,
         cx: &Context<'_, Workspace>,
-        new: bool,
         details: bool,
     ) -> Div {
         form = form
@@ -680,15 +705,6 @@ impl Editor {
         form = form
             .child(self.description_field(cx))
             .child(self.field("artworkUrl", "Artwork URL"));
-        if !new {
-            form = form.child(
-                button("Find artwork")
-                    .bg(rgb(style::BG_SELECTED))
-                    .child("Find artwork")
-                    .on_click(cx.listener(|v, _, w, cx| v.find_art(w, cx)))
-                    .test_support(),
-            );
-        }
         form.child(self.link_fields(cx))
     }
 }
@@ -708,7 +724,14 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) {
         let route = &self.nav.current.id;
-        if self.inspector.editor.is_some() || !self.device.editing || !self.field_access() {
+        if !self.device.editing
+            || !self.field_access()
+            || self
+                .inspector
+                .editor
+                .as_ref()
+                .is_some_and(|e| !e.panel() || e.changed(cx))
+        {
             return;
         }
         let Some(p) = &self.page else { return };
@@ -716,11 +739,12 @@ impl Workspace {
         if !p.albums.contains_key(id) && self.catalog.items[route].kind.is_none() {
             return;
         }
+        let requested = inline;
         let inline = inline.filter(|_| !p.gatefold && w.viewport_size().width >= px(1100.));
         self.inspector.editor = Editor::new(self, p, super::page::raw(id), inline, w, cx);
         if let Some(edit) = &self.inspector.editor {
             self.nav.current.panel = true;
-            if let Some(key) = inline {
+            if let Some(key) = requested {
                 edit.focus(key, w, cx);
             }
         }
@@ -729,17 +753,6 @@ impl Workspace {
     }
     pub(super) fn finish_editor(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
         if !self.finish_list(w, cx) {
-            return false;
-        }
-        if let Some(e) = &mut self.inspector.editor
-            && e.streams.iter().any(|s| {
-                s.old
-                    .as_ref()
-                    .is_some_and(|old| *old != e.value(s.key(), cx))
-            })
-        {
-            e.error = Some(("", "Save or discard the changes to your links first."));
-            cx.notify();
             return false;
         }
         self.save_editor(w, cx)
@@ -783,34 +796,23 @@ impl Workspace {
                 .iter()
                 .find(|s| s.key() == key)
                 .and_then(|s| s.old.clone())
-                .unwrap_or_else(|| text(&e.base[key]));
+                .unwrap_or_else(|| e.original(key));
             e.set(key, original, w, cx);
         }
         e.error = None;
+        e.editing_link = None;
+        e.reload = e.panel();
         self.focus.focus(w, cx);
         cx.notify();
     }
     pub(super) fn save_editor(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
         let share = self.shared_root().is_some();
-        let copy = self.content_copy().clone();
         if share && self.inspector.editor.is_some() && !self.field_access() {
             return false;
         }
         let Some(editor) = &mut self.inspector.editor else {
             return true;
         };
-        if editor.detached
-            && !copy
-                .record::<Value>("album", &editor.id)
-                .is_ok_and(|a| a.is_some())
-        {
-            editor.error = Some((
-                "",
-                "The album is unavailable. Copy your changes before discarding.",
-            ));
-            cx.notify();
-            return false;
-        }
         if !editor.album
             && let Err(problem) = super::organize::rename_check(
                 self.catalog.scope(&self.nav.current.id),
@@ -822,6 +824,9 @@ impl Workspace {
             editor.focus("name", w, cx);
             cx.notify();
             return false;
+        }
+        if editor.panel() {
+            return self.commit_album(w, cx);
         }
         match editor.edits(cx) {
             Ok(edits) => {
@@ -856,9 +861,7 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(6.));
-        if e.detached {
-            row = row.child(note("The album left this list. Your draft is still here."));
-        }
+
         if let Some((_, message)) = e.error {
             row = row.child(note(message).text_color(rgb(style::DANGER)));
         }
@@ -886,65 +889,6 @@ impl Workspace {
                 ),
         )
     }
-    pub(super) fn edit_form(&self, e: &Editor, cx: &Context<'_, Self>) -> Div {
-        let mut form = e.body(cx);
-        if !e.album || e.inline.is_some() {
-            return form;
-        }
-        let query = latin_key(&e.value("filter", cx));
-        form = form.child(e.field("filter", "Filter lists"));
-        let mut lists = e.paths.iter().filter(|(id, key, _)| {
-            self.scope().items.contains_key(id)
-                && query
-                    .split_whitespace()
-                    .all(|word| key.tier(word).is_some())
-        });
-        for (key, _, path) in lists.by_ref().take(e.shown) {
-            let id = key.clone();
-            let selected = e.lists.contains(&id);
-            form = form.child(
-                div()
-                    .id(format!("membership-{id}"))
-                    .flex()
-                    .gap(px(8.))
-                    .cursor_pointer()
-                    .role(gpui_kit::Role::CheckBox)
-                    .aria_label(path.clone())
-                    .aria_toggled(selected.into())
-                    .focusable()
-                    .tab_stop(true)
-                    .items_center()
-                    .min_h(px(28.))
-                    .rounded_md()
-                    .hover(|d| d.bg(rgb(style::BG_HOVER)))
-                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
-                    .child(super::controls::checkmark(selected))
-                    .child(div().min_w_0().flex_1().child(path.clone()))
-                    .on_click(cx.listener(move |v, _, _, cx| {
-                        if let Some(e) = &mut v.inspector.editor
-                            && !e.lists.remove(&id)
-                        {
-                            e.lists.insert(id.clone());
-                        }
-                        cx.notify();
-                    }))
-                    .test_support(),
-            );
-        }
-        if lists.next().is_some() {
-            form = form.child(
-                button("More lists")
-                    .child("Show more lists")
-                    .on_click(cx.listener(|v, _, _, cx| {
-                        if let Some(e) = &mut v.inspector.editor {
-                            e.shown += 50;
-                            cx.notify();
-                        }
-                    })),
-            );
-        }
-        form
-    }
 }
 
 #[cfg(test)]
@@ -962,6 +906,7 @@ mod tests {
             service: Service::Spotify,
             old: None,
             hidden: false,
+            observed: None,
         };
         assert!(stream.validate("https://open.spotify.com/track/42xxsfm4FFyeL8ncoCEXQk"));
         assert!(stream.validate("https://spotify.link/example"));

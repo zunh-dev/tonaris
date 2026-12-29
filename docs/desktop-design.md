@@ -99,7 +99,11 @@ View starts clean. Edit shows checkboxes, manual handles and editable cells. Mar
 
 *As built in #758.* In the List panel, edit Name and Description directly. Expand Description for longer text. Leaving a field saves it. Enter saves the name and Esc restores the focused field. The title bar holds Share and the list actions. When the list has artwork, choose a cover from the strip, drag Crop to preview the header and release to save. Color only keeps the cover choice. Auto resets the cover, crop and color preference. Below the fields, select the three summary values to show or hide Albums by decade. Select a vertical bar to reveal the first album in that decade. Switching to View during Review returns to the list summary. If a list disappears while you type, Activity keeps your unsaved text.
 
-As built in #728, the inspector keeps its width as the person moves between a list and its albums. Enter edits the focused title in Edit. Double-click a title, artist or year to edit just that value. On narrow windows and in Gatefold the inspector opens the full form. Save or leave Edit to commit valid changes. Discard drops the draft. The artwork picker searches with the current title and artist. A cover choice stays in the draft until save. Replacing or removing a saved link requires Save. Esc restores the focused field to its starting value.
+As built in #728 and corrected in #764, the inspector keeps its width as the person moves between a list and its albums. Enter edits the focused title in Edit. Double-click a title, artist or year to edit just that value. On narrow windows and in Gatefold the inspector opens the full form.
+
+In Edit, selecting an album or switching modes with an album open shows the fields immediately (DS-46). Place the small cover beside Artwork URL and Find, above Title and Artist. Separate Chronology, Description, Links, Custom fields and Lists. Give Live its own switch. Accept a recording year or range in one field. Show the year used for sorting. Keep saved links compact with Replace and Remove. Show memberships as removable chips. Open the list picker on Add to list.
+
+Save a text field on blur or Enter. Description accepts line breaks and saves on blur or the platform submit shortcut. Esc restores the focused field. Keep invalid text with its error and block navigation until corrected or canceled. Apply release type, Live, chosen covers and membership changes immediately. Keep header and deletion actions beside album navigation. No extra edit step or form footer.
 
 ## DS-137. Search and Map
 

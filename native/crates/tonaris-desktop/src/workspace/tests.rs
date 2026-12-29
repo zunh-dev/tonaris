@@ -756,6 +756,7 @@ fn inspect(cx: &mut TestAppContext) -> anyhow::Result<()> {
         gpui_kit::base::Root::new(shell, w, cx)
     });
     let shell = view.context("shell")?;
+    cx.update_window(window.into(), |_, w, _| w.activate_window())?;
     cx.run_until_parked();
     let id = cx.update_window(window.into(), |_, w, cx| -> anyhow::Result<_> {
         w.render_frame(cx);
@@ -806,8 +807,10 @@ fn inspect(cx: &mut TestAppContext) -> anyhow::Result<()> {
                     .map(|edit| edit.set("title", "New name".into(), w, cx))
             })
             .context("editor")?;
-        w.click("Save edit", cx);
-        assert!(shell.read(cx).inspector.editor.is_none());
+        assert!(w.find_all("Save edit").is_empty());
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert!(!w.find_all("edit-title").is_empty());
         Ok(first)
     })??;
     let updates = take_edits(&mut rx)?;
@@ -819,8 +822,14 @@ fn inspect(cx: &mut TestAppContext) -> anyhow::Result<()> {
     runtime.block_on(demo.edit(updates))?;
     cx.update(|cx| shell.update(cx, |v, cx| v.receive(Library::demo(&demo), cx)));
     cx.run_until_parked();
-    cx.update_window(window.into(), |_, w, cx| form_changes(&shell, w, cx))??;
-    let commands = take_edits(&mut rx)?;
+    cx.update_window(window.into(), |_, w, cx| w.render_frame(cx))?;
+    cx.run_until_parked();
+    form_changes(&shell, window.into(), cx)?;
+    let mut commands = Vec::new();
+    while let Ok(batch) = take_edits(&mut rx) {
+        commands.extend(batch);
+    }
+    assert_eq!(commands.len(), 4);
     verify_form(&mut demo, &runtime, &id, commands)
 }
 fn verify_form(
@@ -842,8 +851,9 @@ fn verify_form(
     };
     assert_eq!(
         command("album.update")?["base"],
-        json!({"recordingYearStart":null,"recordingYearEnd":null,"isLive":false})
+        json!({"recordingYearStart":null,"recordingYearEnd":null})
     );
+    assert_eq!(records[1]["base"], json!({"isLive":false}));
     assert_eq!(
         command("album.setArtwork")?["base"],
         json!({"artworkUrl":"https://covers.tonaris.test/bluehour.png"})
@@ -881,84 +891,100 @@ pub(super) fn take_edits(
 }
 fn form_changes(
     shell: &Entity<Workspace>,
-    w: &mut Window,
-    cx: &mut gpui_kit::App,
+    window: gpui_kit::AnyWindowHandle,
+    cx: &mut TestAppContext,
 ) -> anyhow::Result<()> {
-    w.render_frame(cx);
-    w.click("Edit album", cx);
-    w.render_frame(cx);
-    for (key, value) in [
-        ("originalYear", ""),
-        ("recordingYearStart", "1964"),
-        ("recordingYearEnd", "1962"),
-        ("spotify", "https://example.org/"),
+    let select_all = if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    };
+    for (key, bad, good) in [
+        ("originalYear", "", ""),
+        ("recordingYearStart", "1964–1962", "1964–1965"),
+        (
+            "spotify",
+            "https://example.org/",
+            "spotify:playlist:42xxsfm4FFyeL8ncoCEXQk",
+        ),
     ] {
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            assert!(w.find_all("Edit album").is_empty());
+            assert!(w.find_all("Save edit").is_empty());
+            assert_eq!(w.find_all("edit-title")[0].value(), Some("New name"));
+            if key == "spotify" {
+                w.click("Live", cx);
+                shell
+                    .read(cx)
+                    .inspector
+                    .scroll
+                    .set_offset(gpui_kit::point(px(0.), px(-600.)));
+                w.render_frame(cx);
+                w.click("replace-spotify", cx);
+                w.render_frame(cx);
+            }
+            w.click(format!("edit-{key}"), cx);
+            w.press(select_all, cx);
+            w.press("backspace", cx);
+            if !bad.is_empty() {
+                w.input(bad, cx);
+            }
+            w.render_frame(cx);
+            w.press("enter", cx);
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+            w.render_frame(cx);
+            let edit = shell
+                .read(cx)
+                .inspector
+                .editor
+                .as_ref()
+                .context("validation")?;
+            assert_eq!(
+                edit.error.map(|e| e.0),
+                Some(key),
+                "value {:?} focus {}",
+                edit.value(key, cx),
+                edit.focused(w, cx)
+            );
+            w.click("Next album", cx);
+            w.render_frame(cx);
+            assert_eq!(w.find_all("edit-title")[0].value(), Some("New name"));
+            if good.is_empty() {
+                w.press("escape", cx);
+                w.render_frame(cx);
+                assert_eq!(w.find_all("edit-originalYear")[0].value(), Some("1961"));
+            } else {
+                w.press(select_all, cx);
+                w.input(good, cx);
+                w.press("enter", cx);
+                w.render_frame(cx);
+            }
+            Ok(())
+        })??;
+        cx.run_until_parked();
+    }
+    cx.update_window(window, |_, w, cx| {
         shell
-            .update(cx, |v, cx| {
-                v.inspector
-                    .editor
-                    .as_ref()
-                    .map(|edit| edit.set(key, value.into(), w, cx))
-            })
-            .context("editor")?;
-        if key == "recordingYearStart" {
-            continue;
-        }
-        shell.update(cx, |v, cx| assert!(!v.finish_editor(w, cx)));
-        let edit = shell
             .read(cx)
             .inspector
-            .editor
-            .as_ref()
-            .context("validation")?;
-        assert_eq!(edit.error.map(|e| e.0), Some(key));
-        if key == "originalYear" {
-            shell
-                .update(cx, |v, cx| {
-                    v.inspector
-                        .editor
-                        .as_ref()
-                        .map(|edit| edit.set(key, "1961".into(), w, cx))
-                })
-                .context("editor")?;
-        }
-        if key == "recordingYearEnd" {
-            shell
-                .update(cx, |v, cx| {
-                    v.inspector
-                        .editor
-                        .as_ref()
-                        .map(|edit| edit.set(key, "1965".into(), w, cx))
-                })
-                .context("editor")?;
-        }
-    }
-
-    shell
-        .update(cx, |v, cx| {
-            v.inspector.editor.as_ref().map(|edit| {
-                edit.set(
-                    "spotify",
-                    "spotify:playlist:42xxsfm4FFyeL8ncoCEXQk".into(),
-                    w,
-                    cx,
-                );
-            })
-        })
-        .context("editor")?;
-    w.render_frame(cx);
-    w.click("Live", cx);
-    w.click("Find artwork", cx);
-    w.render_frame(cx);
-    assert!(shell.read(cx).dialog == Some(Dialog::Artwork));
-    w.click("candidate-3", cx);
-    w.render_frame(cx);
-    w.click("Use cover", cx);
-    w.render_frame(cx);
-    assert!(shell.read(cx).dialog.is_none());
-    shell.update(cx, |v, cx| v.toggle_edit(w, cx));
-    assert!(!shell.read(cx).device.editing);
-    Ok(())
+            .scroll
+            .set_offset(gpui_kit::point(px(0.), px(0.)));
+        w.render_frame(cx);
+        w.click("Find artwork", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog == Some(Dialog::Artwork));
+        w.click("candidate-3", cx);
+        w.render_frame(cx);
+        w.click("Use cover", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog.is_none());
+        shell.update(cx, |v, cx| v.toggle_edit(w, cx));
+        assert!(!shell.read(cx).device.editing);
+        Ok(())
+    })?
 }
 
 #[gpui_kit::test]
@@ -1013,7 +1039,10 @@ fn preserve_draft(cx: &mut TestAppContext) -> anyhow::Result<()> {
         );
         w.press("escape", cx);
         w.render_frame(cx);
-        assert!(shell.read(cx).inspector.editor.is_none());
+        assert_eq!(
+            w.find_all("edit-title")[0].value(),
+            Some("Blue Hour Sessions")
+        );
     })?;
 
     cx.update_window(window.into(), |_, w, cx| {
@@ -1035,13 +1064,19 @@ fn preserve_draft(cx: &mut TestAppContext) -> anyhow::Result<()> {
                 cx,
             );
             v.toggle_panel(w, cx);
-            assert!(v.inspector.editor.is_some());
+            assert!(v.nav.current.selection.is_none());
             Ok(())
         })
     })??;
     let edits = take_edits(&mut events)?;
     assert_eq!(edits.len(), 1);
     assert_eq!(serde_json::to_value(&edits[0])?["name"], "album.setArtwork");
+    let link = serde_json::to_value(take_edits(&mut events)?)?;
+    assert_eq!(link[0]["name"], "link.set");
+    assert_eq!(
+        link[0]["args"]["url"],
+        "https://open.qobuz.com/album/5rbab720xe8ei"
+    );
     assert!(take_edits(&mut events).is_err());
     Ok(())
 }

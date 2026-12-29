@@ -213,6 +213,7 @@ impl Workspace {
             Dialog::Services => ("Open in", 320.),
             Dialog::Browser => ("Couldn’t open app", 340.),
             Dialog::Artwork => ("Find artwork", 510.),
+            Dialog::Destinations => ("Add to list", 480.),
             Dialog::Groups => ("Release type", 280.),
             Dialog::Description => ("Description", 500.),
             Dialog::Shortcuts => ("Keyboard shortcuts", 400.),
@@ -298,7 +299,7 @@ impl Workspace {
         let body = match kind {
             Dialog::Path => body.gap_0(),
             // The results own the scroll area. Keep the query and shortcuts in view.
-            Dialog::Search => body,
+            Dialog::Search | Dialog::Destinations => body,
             _ => div()
                 .flex()
                 .flex_col()
@@ -386,6 +387,7 @@ impl Workspace {
             Dialog::Browser => Self::browser(body, cx),
             Dialog::Services => self.chooser(body, cx),
             Dialog::Artwork => self.art_picker(body, cx),
+            Dialog::Destinations => self.destination_picker(body, cx),
             Dialog::Groups => {
                 if let Some(p) = &self.page {
                     for (name, _) in &p.sections {

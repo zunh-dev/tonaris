@@ -67,7 +67,11 @@ impl Workspace {
         self.cursor_id = Some(id.clone());
         if p.albums.contains_key(id)
             && self.nav.current.selection.is_some()
-            && self.inspector.editor.is_none()
+            && self
+                .inspector
+                .editor
+                .as_ref()
+                .is_none_or(|e| e.panel() && !e.changed(cx))
         {
             self.inspector.last.insert(p.route.clone(), id.clone());
             self.inspector.scroll = gpui_kit::ScrollHandle::new();

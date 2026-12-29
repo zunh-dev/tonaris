@@ -376,7 +376,7 @@ impl Workspace {
         }
         if mods.control || mods.platform {
             if key == "backspace" && !sidebar && self.can_add() {
-                self.ask_album(w, cx);
+                self.ask_album(true, w, cx);
                 return true;
             }
             return false;
@@ -1098,7 +1098,7 @@ impl Workspace {
     }
 }
 
-fn inverse(item: &Mutation) -> Option<Mutation> {
+pub(super) fn inverse(item: &Mutation) -> Option<Mutation> {
     let mut value = json!(item);
     let verb = if value["name"] == "membership.add" {
         "membership.remove"
@@ -1162,7 +1162,7 @@ impl Workspace {
         self.inspector.checked.clear();
         cx.notify();
     }
-    fn expire_removal(&mut self, cx: &Context<'_, Self>) {
+    pub(super) fn expire_removal(&mut self, cx: &Context<'_, Self>) {
         let timer = cx
             .background_executor()
             .timer(std::time::Duration::from_secs(8));

@@ -103,6 +103,7 @@ pub(super) enum Choices {
     Layout(bool),
     Links,
     YesNo,
+    Release,
 }
 impl Choices {
     pub(super) const fn options(self) -> (&'static str, &'static [(&'static str, &'static str)]) {
@@ -126,6 +127,16 @@ impl Choices {
                 &[("Rows", "rows"), ("Grid", "grid"), ("Gatefold", "gatefold")],
             ),
             Self::Layout(false) => ("Layout", &[("Rows", "rows"), ("Grid", "grid")]),
+            Self::Release => (
+                "Release type",
+                &[
+                    ("Album", "album"),
+                    ("EP", "ep"),
+                    ("Single", "single"),
+                    ("Compilation", "compilation"),
+                    ("Unknown", "unclassified"),
+                ],
+            ),
             Self::YesNo => ("Value", &[("Yes", "yes"), ("No", "no"), ("Clear", "clear")]),
             Self::Links => ("Open links in", &[("Web page", "web"), ("App", "app")]),
         }
@@ -179,6 +190,12 @@ impl Choices {
             };
             group = group.child(
                 segment(id, name, key, key == selected)
+                    .when(matches!(self, Self::Release), |item| {
+                        item.flex_none()
+                            .flex_grow(1.)
+                            .flex_shrink_0()
+                            .text_size(px(11.))
+                    })
                     .role(gpui_kit::Role::RadioButton)
                     .aria_toggled((key == selected).into())
                     .tab_stop(false)
