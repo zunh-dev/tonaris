@@ -78,6 +78,12 @@ impl Workspace {
     }
 
     fn tree_path(&self, id: &str) -> String {
+        if id == "activity"
+            && self.activity.indicator(self.status()).0 == "Live"
+            && self.recovered.is_empty()
+        {
+            return "Activity · Up to date".to_owned();
+        }
         self.catalog
             .path(id)
             .iter()
@@ -219,76 +225,71 @@ impl Workspace {
     }
 
     fn brand(&self, cx: &Context<'_, Self>) -> Div {
-        let demo = self.library.demo.is_some();
         let name = self.settings.name(&self.library.name).to_owned();
+        let demo = self.library.demo.is_some();
+        let open = self.dialog == Some(Dialog::Account);
+        let logo = div()
+            .id("home")
+            .role(gpui_kit::Role::Button)
+            .aria_label("Open Collection")
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .h(px(44.))
+            .gap(px(6.))
+            .px(px(8.))
+            .font_weight(FontWeight(650.))
+            .text_size(px(16.))
+            .child(
+                svg()
+                    .data(include_bytes!("../../assets/chorus.svg"))
+                    .w(px(21.))
+                    .h(px(17.))
+                    .text_color(rgb(style::FG_PRIMARY)),
+            )
+            .child("Tonaris")
+            .on_click(cx.listener(|v, _, w, cx| v.go("root", w, cx)));
+        let account = div()
+            .id("account")
+            .role(gpui_kit::Role::Button)
+            .aria_label(format!("Account, {name}"))
+            .aria_expanded(open)
+            .focusable()
+            .tab_stop(true)
+            .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+            .flex()
+            .min_w_0()
+            .h(px(30.))
+            .px(px(8.))
+            .gap(px(7.))
+            .items_center()
+            .rounded(px(6.))
+            .when(open, |d| d.bg(rgb(style::BG_SELECTED)))
+            .when(!open, |d| d.hover(|h| h.bg(rgb(style::BG_HOVER))))
+            .text_color(rgb(style::FG_SECONDARY))
+            .cursor_pointer()
+            .child(
+                super::controls::avatar(&name, self.settings.avatar_hue())
+                    .size(px(22.))
+                    .text_size(px(11.)),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(name.clone()))
+            .when(demo, |d| d.child(hint("Demo")))
+            .child(icon("ChevronsUpDown", style::FG_SECONDARY).size(px(14.)))
+            .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Account, w, cx)))
+            .test_support();
         div()
             .flex()
-            .w_full()
-            .h(px(56.))
+            .flex_col()
             .flex_shrink_0()
-            .items_center()
-            .px(px(16.))
-            .gap(px(8.))
-            .child(
-                div()
-                    .id("home")
-                    .role(gpui_kit::Role::Button)
-                    .aria_label("Open Collection")
-                    .cursor_pointer()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .font_weight(FontWeight(650.))
-                    .text_size(px(16.))
-                    .child(
-                        div()
-                            .size(px(26.))
-                            .rounded_md()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(rgb(style::BG_RAISED))
-                            .child(
-                                svg()
-                                    .data(include_bytes!("../../assets/chorus.svg"))
-                                    .w(px(21.))
-                                    .h(px(17.))
-                                    .text_color(rgb(style::FOCUS)),
-                            ),
-                    )
-                    .child("Tonaris")
-                    .on_click(cx.listener(|v, _, w, cx| v.go("root", w, cx))),
-            )
-            .child(div().flex_1())
-            .when(demo, |d| d.child(hint("Demo")))
-            .child(
-                div()
-                    .id("account")
-                    .role(gpui_kit::Role::Button)
-                    .aria_label("Account")
-                    .focusable()
-                    .tab_stop(true)
-                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
-                    .flex()
-                    .size(px(26.))
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(rgb(style::BG_SELECTED))
-                    .text_color(rgb(style::FOCUS))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .child(
-                        name.chars()
-                            .next()
-                            .unwrap_or('?')
-                            .to_uppercase()
-                            .to_string(),
-                    )
-                    .tooltip(move |_, cx| Tooltip::build(name.clone(), cx))
-                    .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Account, w, cx)))
-                    .test_support(),
-            )
+            .w_full()
+            .px(px(8.))
+            .pb(px(10.))
+            .child(logo)
+            .child(super::anchored_control(
+                &self.account_anchor,
+                account.w_full(),
+            ))
     }
     fn disclosure(
         item: &crate::navigation::Item,

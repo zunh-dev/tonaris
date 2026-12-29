@@ -4,6 +4,8 @@ mod art;
 #[cfg(test)]
 mod benchmark;
 mod capture;
+#[cfg(test)]
+mod chrome_tests;
 mod content;
 mod controls;
 mod dialogs;
@@ -53,6 +55,7 @@ enum Dialog {
     Field,
     Search,
     Account,
+    Sections,
     Path,
     Display,
     Add,
@@ -80,6 +83,27 @@ struct Layout {
     overlay: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opener {
+    Default,
+    Sort,
+    More,
+}
+type Anchor = std::rc::Rc<std::cell::Cell<gpui_kit::Bounds<gpui_kit::Pixels>>>;
+
+fn anchored_control(anchor: &Anchor, child: impl IntoElement) -> gpui_kit::Div {
+    let bounds = anchor.clone();
+    div()
+        .flex_shrink_0()
+        .child(child)
+        .on_children_prepainted(move |children, w, _| {
+            if let Some(&next) = children.first()
+                && bounds.replace(next) != next
+            {
+                w.on_next_frame(|w, _| w.refresh());
+            }
+        })
+}
 pub struct Workspace {
     actions: mpsc::UnboundedSender<Action>,
     library: Library,
@@ -96,6 +120,12 @@ pub struct Workspace {
     previous: Option<FocusHandle>,
     dialog: Option<Dialog>,
     path_cursor: usize,
+    path_bounds: Anchor,
+    account_anchor: Anchor,
+    display_anchor: Anchor,
+    sort_anchor: Anchor,
+    sections_anchor: Anchor,
+    opener: Opener,
     dialog_scroll: ScrollHandle,
     scroll_save: Option<Task<()>>,
     drawer: bool,
@@ -172,6 +202,12 @@ impl Workspace {
             previous: None,
             dialog: None,
             path_cursor: 0,
+            path_bounds: Anchor::default(),
+            account_anchor: Anchor::default(),
+            sort_anchor: Anchor::default(),
+            sections_anchor: Anchor::default(),
+            display_anchor: Anchor::default(),
+            opener: Opener::Default,
             dialog_scroll: ScrollHandle::new(),
             scroll_save: None,
             drawer: false,
@@ -863,7 +899,9 @@ impl Workspace {
                     .is_some_and(|v| v["kind"] == "list"))
     }
     fn open(&mut self, dialog: Dialog, w: &mut Window, cx: &mut Context<'_, Self>) {
-        if dialog == Dialog::Add && !self.can_add() {
+        if (dialog == Dialog::Add && !self.can_add())
+            || (dialog == Dialog::Display && !self.can_display())
+        {
             return;
         }
         if self.dialog == Some(dialog) {
@@ -879,6 +917,14 @@ impl Workspace {
             .path(&self.nav.current.id)
             .len()
             .saturating_sub(1);
+        if dialog == Dialog::Path {
+            self.dialog_scroll.scroll_to_item(self.path_cursor);
+        }
+        self.opener = if self.dialog == Some(Dialog::More) {
+            Opener::More
+        } else {
+            Opener::Default
+        };
         self.dialog = Some(dialog);
         self.dialog_focus.focus(w, cx);
         if dialog == Dialog::Add {
@@ -1041,7 +1087,9 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
-        if self.dialog == Some(Dialog::ListActions) && matches!(key, "up" | "down") {
+        if self.dialog.is_some_and(|d| d.menu() && d != Dialog::Path)
+            && matches!(key, "up" | "down")
+        {
             if key == "up" {
                 w.focus_prev(cx);
             } else {
@@ -1271,7 +1319,7 @@ impl Render for Workspace {
             .children(self.undo_notice(cx))
             .child(self.announcements());
         if let Some(dialog) = self.dialog {
-            frame = frame.child(self.popup(dialog, cx));
+            frame = frame.child(self.popup(dialog, &layout, w.viewport_size(), cx));
         }
         self.schedule_art(cx);
         frame

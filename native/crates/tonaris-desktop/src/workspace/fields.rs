@@ -1235,17 +1235,17 @@ impl Workspace {
                         .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
                 )
                 .child(
-                    button("Save field")
-                        .px(px(14.))
-                        .when(!destructive, |d| d.bg(rgb(style::ACCENT_FILL)))
-                        .text_color(rgb(if destructive {
-                            style::FG_PRIMARY
-                        } else {
-                            style::ON_ACCENT
-                        }))
-                        .child(save)
-                        .on_click(cx.listener(|v, _, w, cx| v.save_field(true, w, cx)))
-                        .test_support(),
+                    (if destructive {
+                        button("Save field")
+                            .aria_label(save)
+                            .px(px(14.))
+                            .h(px(32.))
+                            .child(save)
+                    } else {
+                        super::toolbar::primary("Save field", save)
+                    })
+                    .on_click(cx.listener(|v, _, w, cx| v.save_field(true, w, cx)))
+                    .test_support(),
                 ),
         )
     }

@@ -420,6 +420,7 @@ impl Workspace {
         let mut body = div().flex().flex_col().gap(px(8.)).child(
             Input::new(&p.input)
                 .id("find")
+                .prefix(style::icon("Search", style::FG_TERTIARY))
                 .accessibility_label("Search"),
         );
         if p.rows.is_empty() && p.local.is_none() && p.remote.is_none() {
@@ -443,13 +444,24 @@ impl Workspace {
                     .child(list),
             );
         }
-        let info = if p.offline {
-            "Only your collection · Shared search unavailable"
-        } else if p.remote.is_some() {
-            "Searching Shared with me…"
+        let mut info = super::controls::line()
+            .px(px(5.))
+            .pt(px(8.))
+            .border_t_1()
+            .border_color(rgb(style::BORDER_SUBTLE));
+        if p.offline || p.remote.is_some() {
+            info = info.child(super::controls::muted(if p.offline {
+                "Only your collection · Shared search unavailable"
+            } else {
+                "Searching Shared with me…"
+            }));
         } else {
-            "↑ ↓   Choose      Enter   Open      Esc   Close"
-        };
+            for (key, action) in [("↑ ↓", "Choose"), ("Enter", "Open"), ("Esc", "Close")] {
+                info = info
+                    .child(keycap(key))
+                    .child(super::controls::muted(action).mr(px(6.)));
+            }
+        }
         let selected = p.target(p.cursor).map_or_else(
             || {
                 if p.local.is_none() && p.remote.is_none() {
@@ -460,8 +472,29 @@ impl Workspace {
             },
             |t| self.label(t),
         );
-        body.child(note(info).text_size(px(12.)))
+        body.child(info)
             .child(super::controls::announcement("search-selection", selected))
+    }
+    fn command_icon(&self, cmd: &Command) -> &str {
+        match cmd {
+            Command::Go(id) => self
+                .catalog
+                .items
+                .get(*id)
+                .map_or("Library", |item| item.icon.as_str()),
+            Command::Toggle | Command::Rename => "Pencil",
+            Command::Display => "SlidersHorizontal",
+            Command::Add => "Plus",
+            Command::Shortcuts => "Keyboard",
+            Command::Sidebar => "PanelLeft",
+            Command::Create(true) => "Folder",
+            Command::Create(false) => "ListMusic",
+            Command::Move => "FolderOpen",
+            Command::Layout("grid") => "LayoutGrid",
+            Command::Layout("rows") => "Rows3",
+            Command::Layout(_) => "GalleryHorizontal",
+            Command::Sort(_) => "ArrowUpNarrowWide",
+        }
     }
     fn result(&self, index: usize, cx: &Context<'_, Self>) -> Div {
         let row = div().w_full().h(px(42.)).flex().items_center();
@@ -499,10 +532,8 @@ impl Workspace {
             .on_click(cx.listener(move |v, _, w, cx| v.pick(index, false, w, cx)))
             .test_support();
         let icon = |name: &str, tint| {
-            div()
+            super::controls::line()
                 .size(px(24.))
-                .flex()
-                .items_center()
                 .justify_center()
                 .child(style::icon(name, tint))
         };
@@ -543,7 +574,7 @@ impl Workspace {
                 r.place.clone(),
             ),
             Target::Command(cmd) => (
-                icon("Command", style::FG_SECONDARY),
+                icon(self.command_icon(cmd), style::FG_SECONDARY),
                 cmd.label(&self.catalog),
                 String::new(),
                 cmd.shortcut().to_owned(),
@@ -557,7 +588,13 @@ impl Workspace {
             option
                 .child(glyph)
                 .child(title)
-                .child(note(place).max_w(px(220.)).truncate().text_size(px(12.))),
+                .when(!place.is_empty(), |d| {
+                    if matches!(target, Target::Command(_)) {
+                        d.child(keycap(&place))
+                    } else {
+                        d.child(note(place).max_w(px(220.)).truncate().text_size(px(12.)))
+                    }
+                }),
         )
     }
     fn label(&self, target: &Target) -> String {
@@ -606,13 +643,24 @@ impl Workspace {
         body
     }
 }
+fn keycap(key: &str) -> Div {
+    note(key)
+        .text_size(px(11.))
+        .font_family(style::MONO)
+        .px(px(5.))
+        .line_height(px(17.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(style::BORDER_SUBTLE))
+        .bg(rgb(style::BG_FIELD))
+}
 fn shortcut(label: &'static str, key: &str) -> Div {
     div()
         .flex()
         .items_center()
         .justify_between()
         .child(label)
-        .child(note(key).font_family(style::MONO))
+        .child(keycap(key))
 }
 
 fn lines(title: String, sub: String, key: &str) -> Div {

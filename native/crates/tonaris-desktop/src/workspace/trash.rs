@@ -562,11 +562,8 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .justify_center()
-                .size(px(19.))
-                .rounded_sm()
-                .border_1()
-                .border_color(rgb(style::BORDER_STRONG))
-                .child(if checked { "✓" } else { "" })
+                .size(px(22.))
+                .child(super::controls::checkmark(checked))
                 .on_click(cx.listener(move |v, _, _, cx| {
                     if !v.organize.selected.remove(&key) {
                         v.organize.selected.insert(key.clone());

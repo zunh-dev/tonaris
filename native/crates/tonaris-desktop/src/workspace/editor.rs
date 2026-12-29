@@ -865,7 +865,17 @@ impl Workspace {
                     .flex()
                     .gap(px(8.))
                     .cursor_pointer()
-                    .child(if selected { "✓" } else { "○" })
+                    .role(gpui_kit::Role::CheckBox)
+                    .aria_label(path.clone())
+                    .aria_toggled(selected.into())
+                    .focusable()
+                    .tab_stop(true)
+                    .items_center()
+                    .min_h(px(28.))
+                    .rounded_md()
+                    .hover(|d| d.bg(rgb(style::BG_HOVER)))
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+                    .child(super::controls::checkmark(selected))
                     .child(div().min_w_0().flex_1().child(path.clone()))
                     .on_click(cx.listener(move |v, _, _, cx| {
                         if let Some(e) = &mut v.inspector.editor

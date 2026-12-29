@@ -199,7 +199,12 @@ impl Entry {
                 .flex()
                 .gap(px(9.))
                 .cursor_pointer()
-                .child(if self.applied { "✓" } else { "○" })
+                .role(gpui_kit::Role::CheckBox)
+                .aria_toggled(self.applied.into())
+                .aria_label(name.clone())
+                .items_center()
+                .h(px(28.))
+                .child(super::controls::checkmark(self.applied))
                 .child(name)
                 .on_click(cx.listener(move |v, _, w, cx| {
                     if let Some(entry) = v.form.fields.get_mut(index) {
@@ -280,11 +285,15 @@ impl Entry {
                     .cursor_pointer()
                     .when(self.includes(&value), |d| d.bg(rgb(style::BG_SELECTED)))
                     .aria_label(label.clone())
-                    .child(note(if self.includes(&value) {
-                        format!("✓ {label}")
-                    } else {
-                        label
-                    }))
+                    .role(gpui_kit::Role::CheckBox)
+                    .aria_toggled(self.includes(&value).into())
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(28.))
+                    .hover(|d| d.bg(rgb(style::BG_HOVER)))
+                    .child(super::controls::checkmark(self.includes(&value)))
+                    .child(note(label))
                     .on_click(cx.listener(move |v, _, _, cx| {
                         if let Some(entry) = v.active_field(index) {
                             entry.toggle(&value);

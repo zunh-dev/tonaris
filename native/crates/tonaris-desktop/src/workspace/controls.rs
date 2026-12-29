@@ -93,3 +93,149 @@ pub(super) fn announcement(id: &'static str, text: impl Into<String>) -> impl In
         .size(px(1.))
         .test_support()
 }
+
+// Display and Preferences use the same order, iconography and hit targets.
+#[derive(Clone, Copy)]
+pub(super) enum Choices {
+    Sort(bool),
+    Direction,
+    Grouping,
+    Layout(bool),
+    Links,
+}
+impl Choices {
+    const fn options(self) -> (&'static str, &'static [(&'static str, &'static str)]) {
+        match self {
+            Self::Sort(true) => (
+                "Sort",
+                &[("Year", "year"), ("Name", "name"), ("Manual", "manual")],
+            ),
+            Self::Sort(false) => (
+                "Sort",
+                &[
+                    ("Name", "name"),
+                    ("Created", "created"),
+                    ("Manual", "manual"),
+                ],
+            ),
+            Self::Direction => ("Direction", &[("Ascending", "asc"), ("Descending", "desc")]),
+            Self::Grouping => ("Grouping", &[("None", "false"), ("Release type", "true")]),
+            Self::Layout(true) => (
+                "Layout",
+                &[("Rows", "rows"), ("Grid", "grid"), ("Gatefold", "gatefold")],
+            ),
+            Self::Layout(false) => ("Layout", &[("Rows", "rows"), ("Grid", "grid")]),
+            Self::Links => ("Open links in", &[("Web page", "web"), ("App", "app")]),
+        }
+    }
+    pub(super) fn group(
+        self,
+        prefix: &str,
+        selected: &str,
+        cx: &gpui_kit::Context<'_, super::Workspace>,
+        choose: impl Fn(
+            &mut super::Workspace,
+            &'static str,
+            &mut gpui_kit::Window,
+            &mut gpui_kit::Context<'_, super::Workspace>,
+        ) + Copy
+        + 'static,
+    ) -> Div {
+        use gpui_kit::TestSupportExt as _;
+        let (heading, options) = self.options();
+        let mut group = segmented().w_full();
+        for &(name, key) in options {
+            let id = if prefix.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{prefix}-{name}")
+            };
+            group = group.child(
+                segment(id, name, key, key == selected)
+                    .on_click(cx.listener(move |v, _, w, cx| choose(v, key, w, cx)))
+                    .test_support(),
+            );
+        }
+        column()
+            .w_full()
+            .flex_shrink_0()
+            .gap(px(5.))
+            .child(muted(heading))
+            .child(group)
+    }
+}
+pub(super) fn segmented() -> Div {
+    line()
+        .gap(px(2.))
+        .p(px(2.))
+        .rounded(px(7.))
+        .border_1()
+        .border_color(rgb(style::BORDER_SUBTLE))
+}
+pub(super) fn segment(id: String, name: &'static str, key: &str, selected: bool) -> Stateful<Div> {
+    let glyph = match key {
+        "rows" => Some("Rows3"),
+        "grid" => Some("LayoutGrid"),
+        "gatefold" => Some("GalleryHorizontal"),
+        "asc" => Some("ArrowUpNarrowWide"),
+        "desc" => Some("ArrowDownWideNarrow"),
+        _ => None,
+    };
+    let color = if selected {
+        style::FG_PRIMARY
+    } else {
+        style::FG_SECONDARY
+    };
+    div()
+        .id(id)
+        .role(gpui_kit::Role::Button)
+        .aria_label(name)
+        .aria_selected(selected)
+        .flex()
+        .min_w_0()
+        .flex_1()
+        .items_center()
+        .justify_center()
+        .h(px(24.))
+        .rounded(px(4.))
+        .gap(px(5.))
+        .text_size(px(12.))
+        .font_weight(FontWeight(500.))
+        .text_color(rgb(color))
+        .cursor_pointer()
+        .focusable()
+        .tab_stop(true)
+        .when(selected, |d| d.bg(rgb(style::BG_SELECTED)))
+        .when(!selected, |d| {
+            d.hover(|h| {
+                h.bg(rgb(style::BG_HOVER))
+                    .text_color(rgb(style::FG_PRIMARY))
+            })
+        })
+        .active(|d| d.bg(rgb(style::BG_SELECTED)))
+        .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+        .when_some(glyph, |d, g| d.child(style::icon(g, color).size(px(14.))))
+        .child(div().min_w_0().truncate().child(name))
+}
+
+pub(super) fn checkmark(on: bool) -> Div {
+    line()
+        .size(px(16.))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgb(if on {
+            style::ACCENT_FILL
+        } else {
+            style::BORDER_STRONG
+        }))
+        .bg(rgb(if on {
+            style::ACCENT_FILL
+        } else {
+            style::BG_PANEL
+        }))
+        .when(on, |d| {
+            d.child(style::icon("Check", style::ON_ACCENT).size(px(13.)))
+        })
+}

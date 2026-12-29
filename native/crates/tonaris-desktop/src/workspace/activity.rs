@@ -625,16 +625,34 @@ impl Workspace {
         }
         body.child(buttons)
     }
+    fn empty_activity(&self, body: Div, status: &str) -> Div {
+        if status == "Live" && self.recovered.is_empty() {
+            return body.child(
+                line()
+                    .gap(px(12.))
+                    .py(px(8.))
+                    .child(style::icon("CloudCheck", style::FG_SECONDARY).size(px(22.)))
+                    .child(
+                        super::controls::column()
+                            .gap(px(3.))
+                            .child(super::controls::title("Up to date"))
+                            .child(muted("Changes that need your attention will appear here.")),
+                    ),
+            );
+        }
+        body.child(muted("No changes waiting."))
+    }
     pub(super) fn activity_page(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let a = &self.activity;
-        body = body
-            .max_w(px(840.))
-            .child(muted(self.status().0))
-            .children(self.export_status());
+        body = body.max_w(px(720.)).children(self.export_status());
+        let (status, _) = self.status();
+        if status != "Live" && status != "Demo" {
+            body = body.child(muted(status.clone()));
+        }
         if !self.recovered.is_empty() {
             body = body.child(
                 super::controls::line()
-                    .child(super::controls::title("Unsaved text from shared edits"))
+                    .child(super::controls::title("Unsaved text"))
                     .child(super::controls::press(
                         "copy-input",
                         "Copy",
@@ -674,7 +692,7 @@ impl Workspace {
             body = body.child(muted(message));
         }
         if a.queue.groups.is_empty() {
-            return body.child(muted("No changes waiting."));
+            return self.empty_activity(body, &status);
         }
         for (batch, rows) in a.queue.groups.iter().rev() {
             if rows.len() > 1 {

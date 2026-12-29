@@ -184,15 +184,27 @@ impl Workspace {
             .items_center()
             .px(px(20.))
             .gap(px(8.))
-            .child(
+            .child(super::anchored_control(
+                &self.sort_anchor,
                 button("Sort")
                     .px(px(6.))
                     .gap(px(6.))
-                    .child(icon("ArrowDownWideNarrow", style::FG_SECONDARY))
+                    .child(icon(
+                        if p.dir.as_str() == "asc" {
+                            "ArrowUpNarrowWide"
+                        } else {
+                            "ArrowDownWideNarrow"
+                        },
+                        style::FG_SECONDARY,
+                    ))
                     .child(label)
                     .child(icon("ChevronDown", style::FG_TERTIARY).size(px(11.)))
-                    .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Display, w, cx))),
-            );
+                    .on_click(cx.listener(|v, _, w, cx| {
+                        v.open(Dialog::Display, w, cx);
+                        v.opener = super::Opener::Sort;
+                    }))
+                    .test_support(),
+            ));
         if self.device.editing && p.route != "root" && !self.is_list() {
             row = row.child(
                 button("Edit header")
@@ -213,7 +225,7 @@ impl Workspace {
         if let Some(msg) = &self.message {
             row = row.child(note(msg.clone()).text_size(px(11.)).min_w_0().truncate());
         }
-        row.child(div().flex_1()).child(self.layouts(p, false, cx))
+        row.child(div().flex_1()).child(self.layouts(p, cx))
     }
     pub(super) fn group_heading(
         &self,
@@ -766,17 +778,9 @@ impl Workspace {
                         .role(gpui_kit::Role::Button)
                         .aria_label(format!("Select {}", a.title))
                         .aria_selected(checked)
-                        .size(px(17.))
-                        .flex_shrink_0()
-                        .rounded_sm()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .border_1()
-                        .border_color(rgb(style::BORDER_STRONG))
-                        .bg(rgb(style::BG_PANEL))
+                        .cursor_pointer()
                         .when(grid, |d| d.absolute().top(px(8.)).left(px(8.)).occlude())
-                        .child(if checked { "✓" } else { "" })
+                        .child(super::controls::checkmark(checked))
                         .on_click(cx.listener(move |v, _, _, cx| {
                             cx.stop_propagation();
                             if !v.inspector.checked.remove(&key) {
