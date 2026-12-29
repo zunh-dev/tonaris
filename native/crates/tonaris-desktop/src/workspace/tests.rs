@@ -524,6 +524,7 @@ async fn sync_positions(
     use tokio::time::{Duration, timeout};
     use tonaris_sync::{Session, Status, Store, core::ids::Ids};
     let limit = Duration::from_secs(10);
+    let art = tonaris_sync::Artwork::new(api.clone(), &paths, 1024 * 1024)?;
     let reader = Session::start(api.clone(), Store::open(paths, None)?)?;
     let mut snapshots = reader.subscribe();
     timeout(limit, snapshots.wait_for(|s| s.status == Status::Live)).await??;
@@ -584,6 +585,29 @@ async fn sync_positions(
     let after = read()?;
     assert_eq!(after.order[0], before.order[1]);
     assert_eq!(before.albums, after.albums);
+    let id = &after.order[0];
+    let cover = picker::signed(api, &art, &after.albums[id]).await?;
+    let commands=[
+        page::edit("album.setArtwork",json!({"id":id,"artworkUrl":cover}),json!({"artworkUrl":null})).context("artwork")?,
+        page::edit("album.update",json!({"id":id,"recordingYearStart":2001,"isLive":true}),json!({"recordingYearStart":null,"isLive":null})).context("metadata")?,
+        page::edit("link.set",json!({"albumId":id,"service":"spotify","url":"https://open.spotify.com/playlist/42xxsfm4FFyeL8ncoCEXQk"}),json!({"url":null})).context("playlist")?,
+        page::edit("album.describe",json!({"id":id,"description":"**Notes**"}),json!({"description":null})).context("description")?,
+    ];
+    session.local(move |s| s.enqueue(&commands)).await?;
+    timeout(
+        limit,
+        snapshots.wait_for(|s| {
+            s.record::<serde_json::Value>("album", id)
+                .ok()
+                .flatten()
+                .is_some_and(|a| a["description"] == "**Notes**")
+        }),
+    )
+    .await??;
+    let updated = read()?;
+    assert_eq!(updated.albums[id].artwork_url.as_ref(), Some(&cover));
+    assert_eq!(updated.albums[id].recording_year_start, Some(2001));
+    assert_eq!(updated.links[id].len(), 1);
     reader.stop().await;
     Ok(())
 }
@@ -637,5 +661,225 @@ fn hidden_group_is_absent_from_navigation_but_keeps_manual_positions() -> anyhow
             .iter()
             .all(|id| tonaris_sync::core::order::group(&p.albums[id]) != "album")
     );
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn album_inspector(cx: &mut TestAppContext) {
+    let result = inspect(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn inspect(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    use crate::backend::DesktopBackend as _;
+    use serde_json::json;
+    cx.update(crate::init)?;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut demo = DemoBackend::open()?;
+    let mut view = None;
+    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
+        let shell = cx.new(|cx| Workspace::new(Library::demo(&demo), tx, w, cx));
+        view = Some(shell.clone());
+        gpui_kit::base::Root::new(shell, w, cx)
+    });
+    let shell = view.context("shell")?;
+    cx.run_until_parked();
+    let id = cx.update_window(window.into(), |_, w, cx| -> anyhow::Result<_> {
+        w.render_frame(cx);
+        let page = shell.read(cx).page.clone().context("page")?;
+        let first = page.order[0].clone();
+        assert_eq!(shell.read(cx).layout(1280.).panel, 380.);
+        w.click("decade-1980", cx);
+        assert_eq!(shell.read(cx).cursor_id.as_ref(), page.order.get(1));
+        w.press("home", cx);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).nav.current.selection.as_ref(), Some(&first));
+        assert!(w.find_all("Edit album").is_empty());
+        w.press("o", cx);
+        assert!(shell.read(cx).dialog == Some(Dialog::Services));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        w.click("Close panel", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).nav.current.selection.is_none());
+        assert_eq!(shell.read(cx).layout(1280.).panel, 380.);
+        w.press("e", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).device.editing);
+        w.click(format!("check-{first}"), cx);
+        assert!(shell.read(cx).inspector.checked.contains(&first));
+        w.press("enter", cx);
+        w.render_frame(cx);
+        let edit = shell.read(cx).inspector.editor.as_ref().context("inline")?;
+        assert_eq!(edit.inline, Some("title"));
+        shell
+            .update(cx, |v, cx| {
+                v.inspector
+                    .editor
+                    .as_ref()
+                    .map(|edit| edit.set("title", String::new(), w, cx))
+            })
+            .context("editor")?;
+        shell.update(cx, |v, cx| v.toggle_edit(w, cx));
+        assert!(shell.read(cx).device.editing);
+        let edit = shell.read(cx).inspector.editor.as_ref().context("draft")?;
+        assert_eq!(edit.error.map(|e| e.0), Some("title"));
+        shell
+            .update(cx, |v, cx| {
+                v.inspector
+                    .editor
+                    .as_ref()
+                    .map(|edit| edit.set("title", "New name".into(), w, cx))
+            })
+            .context("editor")?;
+        w.click("Save edit", cx);
+        assert!(shell.read(cx).inspector.editor.is_none());
+        Ok(first)
+    })??;
+    let updates = take_edits(&mut rx)?;
+    let saved = serde_json::to_value(&updates[0])?;
+    assert_eq!(updates.len(), 1);
+    assert_eq!(saved["base"], json!({"title":"Blue Hour Sessions"}));
+    assert_eq!(saved["args"], json!({"id":id,"title":"New name"}));
+    let runtime = tokio::runtime::Builder::new_current_thread().build()?;
+    runtime.block_on(demo.edit(updates))?;
+    cx.update(|cx| shell.update(cx, |v, cx| v.receive(Library::demo(&demo), cx)));
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, w, cx| form_changes(&shell, w, cx))??;
+    let commands = take_edits(&mut rx)?;
+    verify_form(&mut demo, &runtime, &id, commands)
+}
+fn verify_form(
+    demo: &mut DemoBackend,
+    runtime: &tokio::runtime::Runtime,
+    id: &str,
+    commands: Vec<tonaris_sync::core::wire::Mutation>,
+) -> anyhow::Result<()> {
+    use crate::backend::DesktopBackend as _;
+    use serde_json::json;
+    let records = serde_json::to_value(&commands)?;
+    let command = |name: &str| -> anyhow::Result<_> {
+        records
+            .as_array()
+            .context("commands")?
+            .iter()
+            .find(|row| row["name"] == name)
+            .context("command missing")
+    };
+    assert_eq!(
+        command("album.update")?["base"],
+        json!({"recordingYearStart":null,"recordingYearEnd":null,"isLive":false})
+    );
+    assert_eq!(
+        command("album.setArtwork")?["base"],
+        json!({"artworkUrl":"https://covers.tonaris.test/bluehour.png"})
+    );
+    assert_eq!(command("link.set")?["base"], json!({"url":null}));
+    runtime.block_on(demo.edit(commands))?;
+    let copy = Library::demo(demo).copy;
+    let album = copy
+        .record::<serde_json::Value>("album", id)?
+        .context("saved album")?;
+    assert_eq!(album["recordingYearEnd"], 1965);
+    assert_eq!(album["title"], "New name");
+    assert_eq!(
+        album["artworkUrl"],
+        command("album.setArtwork")?["args"]["artworkUrl"]
+    );
+    Ok(())
+}
+fn take_edits(
+    rx: &mut mpsc::UnboundedReceiver<Action>,
+) -> anyhow::Result<Vec<tonaris_sync::core::wire::Mutation>> {
+    std::iter::from_fn(|| rx.try_recv().ok())
+        .find_map(|e| {
+            if let Action::Edit(items) = e {
+                Some(items)
+            } else {
+                None
+            }
+        })
+        .context("edit")
+}
+fn form_changes(
+    shell: &Entity<Workspace>,
+    w: &mut Window,
+    cx: &mut gpui_kit::App,
+) -> anyhow::Result<()> {
+    w.render_frame(cx);
+    w.click("Edit album", cx);
+    w.render_frame(cx);
+    for (key, value) in [
+        ("originalYear", ""),
+        ("recordingYearStart", "1964"),
+        ("recordingYearEnd", "1962"),
+        ("spotify", "https://example.org/"),
+    ] {
+        shell
+            .update(cx, |v, cx| {
+                v.inspector
+                    .editor
+                    .as_ref()
+                    .map(|edit| edit.set(key, value.into(), w, cx))
+            })
+            .context("editor")?;
+        if key == "recordingYearStart" {
+            continue;
+        }
+        shell.update(cx, |v, cx| assert!(!v.finish_editor(w, cx)));
+        let edit = shell
+            .read(cx)
+            .inspector
+            .editor
+            .as_ref()
+            .context("validation")?;
+        assert_eq!(edit.error.map(|e| e.0), Some(key));
+        if key == "originalYear" {
+            shell
+                .update(cx, |v, cx| {
+                    v.inspector
+                        .editor
+                        .as_ref()
+                        .map(|edit| edit.set(key, "1961".into(), w, cx))
+                })
+                .context("editor")?;
+        }
+        if key == "recordingYearEnd" {
+            shell
+                .update(cx, |v, cx| {
+                    v.inspector
+                        .editor
+                        .as_ref()
+                        .map(|edit| edit.set(key, "1965".into(), w, cx))
+                })
+                .context("editor")?;
+        }
+    }
+
+    shell
+        .update(cx, |v, cx| {
+            v.inspector.editor.as_ref().map(|edit| {
+                edit.set(
+                    "spotify",
+                    "https://open.spotify.com/playlist/42xxsfm4FFyeL8ncoCEXQk".into(),
+                    w,
+                    cx,
+                );
+            })
+        })
+        .context("editor")?;
+    w.render_frame(cx);
+    w.click("Live", cx);
+    w.click("Find artwork", cx);
+    w.render_frame(cx);
+    assert!(shell.read(cx).dialog == Some(Dialog::Artwork));
+    w.click("candidate-3", cx);
+    w.render_frame(cx);
+    w.click("Use cover", cx);
+    w.render_frame(cx);
+    assert!(shell.read(cx).dialog.is_none());
+    shell.update(cx, |v, cx| v.toggle_edit(w, cx));
+    assert!(!shell.read(cx).device.editing);
     Ok(())
 }

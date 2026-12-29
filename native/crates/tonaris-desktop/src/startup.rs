@@ -81,9 +81,15 @@ pub enum Screen {
 }
 
 #[derive(Clone)]
+pub struct Remote {
+    pub api: tonaris_sync::Client,
+    pub images: Arc<tonaris_sync::Artwork>,
+    pub runtime: tokio::runtime::Handle,
+}
+#[derive(Clone)]
 pub struct Library {
     pub name: String,
-    pub artwork: Option<(Arc<tonaris_sync::Artwork>, tokio::runtime::Handle)>,
+    pub artwork: Option<Remote>,
     pub copy: Arc<CollectionSnapshot>,
     pub demo: Option<Arc<tonaris_sync::core::wire::SharedSnapshot>>,
     pub offline: bool,
@@ -119,7 +125,6 @@ pub enum Action {
     Edit(Vec<Mutation>),
     Remember(tonaris_sync::Device),
     ReloadInbox,
-    Service(String),
 }
 
 pub struct WindowState {
@@ -162,23 +167,24 @@ impl WindowState {
         Ok((Self { actions, screens }, task))
     }
 }
-async fn open(url: String) -> Result<()> {
+pub fn launch(url: &str) -> bool {
     let program = if cfg!(target_os = "macos") {
         "open"
     } else {
         "xdg-open"
     };
-    let status = task::spawn_blocking(move || {
-        Command::new(program)
-            .arg(url)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-    })
-    .await
-    .map_err(|_| Fault::Browser)?
-    .map_err(|_| Fault::Browser)?;
-    if !status.success() {
+    Command::new(program)
+        .arg(url)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
+}
+async fn open(url: String) -> Result<()> {
+    if !task::spawn_blocking(move || launch(&url))
+        .await
+        .map_err(|_| Fault::Browser)?
+    {
         return Err(Fault::Browser);
     }
     Ok(())
@@ -204,12 +210,6 @@ impl Controller {
     async fn next(&mut self) -> Option<Action> {
         loop {
             let url = match self.actions.recv().await? {
-                Action::Service(url) => {
-                    if let Ok(link) = tonaris_sync::core::links::parse_link(&url) {
-                        let _ = open(link.url).await;
-                    }
-                    continue;
-                }
                 Action::Help => format!("{}/help", self.options.web),
                 Action::Terms => format!("{}/terms", self.options.web),
                 Action::Privacy => format!("{}/privacy", self.options.web),
@@ -418,7 +418,11 @@ impl Controller {
             }
             self.show(Screen::Library(Library {
                 name: who.name.clone(),
-                artwork: Some((cache.clone(), tokio::runtime::Handle::current())),
+                artwork: Some(Remote {
+                    api: client.clone(),
+                    images: cache.clone(),
+                    runtime: tokio::runtime::Handle::current(),
+                }),
                 creator: who.creator,
                 inbox: inbox.clone(),
                 copy: copy.clone(),

@@ -9,42 +9,7 @@ use gpui_kit::{
 };
 use tonaris_sync::core::{order, wire::Album};
 
-pub(super) fn plain(source: &str) -> String {
-    use tonaris_sync::core::description::{Block, Line, Run, parse};
-    fn line(runs: &Line) -> String {
-        runs.iter()
-            .map(|run| match run {
-                Run::Text(text) => text.clone(),
-                Run::Strong(label) | Run::Emphasis(label) | Run::Link { label, .. } => line(label),
-            })
-            .collect()
-    }
-    let lines = |rows: &Vec<Line>| rows.iter().map(line).collect::<Vec<_>>().join("\n");
-    parse(source)
-        .into_iter()
-        .map(|b| match b {
-            Block::Paragraph(rows) => lines(&rows),
-            Block::List {
-                ordered,
-                start,
-                items,
-            } => items
-                .iter()
-                .enumerate()
-                .map(|(i, rows)| {
-                    let prefix = if ordered {
-                        format!("{}.", usize::from(start) + i)
-                    } else {
-                        "•".into()
-                    };
-                    format!("{prefix} {}", lines(rows))
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-        })
-        .collect::<Vec<_>>()
-        .join("\n\n")
-}
+pub(super) use super::markdown::plain;
 pub(super) fn heading(text: impl Into<String>) -> Div {
     div()
         .text_size(px(16.))
@@ -113,92 +78,6 @@ impl Workspace {
             body = body.child(note("Demo changes last until you close this window."));
         }
         body
-    }
-
-    pub(super) fn panel(&self, layout: &Layout, page: &Page, cx: &Context<'_, Self>) -> Div {
-        let mut panel = div()
-            .h_full()
-            .w(px(layout.panel))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .border_l_1()
-            .border_color(rgb(style::BORDER_SUBTLE))
-            .bg(rgb(style::BG_PANEL))
-            .when(layout.overlay, |p| {
-                p.absolute().top_0().right_0().occlude().shadow_lg()
-            });
-        let current = &self.nav.current;
-        let item = &self.catalog.items[&current.id];
-        let selected = current
-            .selection
-            .as_ref()
-            .and_then(|id| page.albums.get(id));
-        let mut header = div()
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .justify_between()
-            .px(px(16.))
-            .h(px(44.))
-            .border_b_1()
-            .border_color(rgb(style::BORDER_SUBTLE))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(if selected.is_some() {
-                "Album"
-            } else if item.albums() {
-                "List"
-            } else {
-                "Details"
-            });
-        if layout.overlay || selected.is_some() || !item.albums() {
-            header = header.child(
-                button("Close panel")
-                    .w(px(28.))
-                    .child(icon("X", style::FG_SECONDARY))
-                    .on_click(cx.listener(|v, _, _, cx| {
-                        v.nav.current.panel = false;
-                        v.nav.current.selection = None;
-                        v.save();
-                        cx.notify();
-                    })),
-            );
-        }
-        panel = panel.child(header);
-        let mut section = div().flex().flex_col().p(px(16.)).gap(px(8.)).w_full();
-        if let Some(a) = selected {
-            section = section
-                .child(self.covers.sleeve(a, layout.panel - 33.))
-                .child(heading(a.title.clone()))
-                .child(note(a.artist_credit.clone()))
-                .when_some(a.original_year, |d, y| d.child(hint(y.to_string())));
-        } else {
-            section = section.child(heading(item.name.clone()));
-            if !item.description.is_empty() {
-                section = section.child(note(plain(&item.description)));
-            }
-            if item.albums() {
-                section = section.child(
-                    div()
-                        .mt(px(12.))
-                        .border_t_1()
-                        .border_color(rgb(style::BORDER_SUBTLE))
-                        .pt(px(16.))
-                        .flex()
-                        .justify_between()
-                        .child(note("Albums"))
-                        .child(hint(item.count.unwrap_or(page.albums.len()).to_string())),
-                );
-            }
-        }
-        panel.child(
-            div()
-                .id("inspector")
-                .overflow_y_scroll()
-                .flex_1()
-                .min_h_0()
-                .child(section),
-        )
     }
 }
 
@@ -446,20 +325,26 @@ impl Workspace {
         }
         if let Some(first) = p.description.lines().next() {
             height += 34.;
-            top =
-                top.child(
-                    div()
-                        .flex()
-                        .px(px(20.))
-                        .gap(px(12.))
-                        .items_center()
-                        .pb(px(6.))
-                        .h(px(34.))
-                        .child(note(plain(first)).truncate().flex_1().min_w_0())
-                        .child(button("More description").child("More").on_click(
-                            cx.listener(|v, _, w, cx| v.open(Dialog::Description, w, cx)),
-                        )),
-                );
+            top = top.child(
+                div()
+                    .flex()
+                    .px(px(20.))
+                    .gap(px(12.))
+                    .items_center()
+                    .pb(px(6.))
+                    .h(px(34.))
+                    .child(note(plain(first)).truncate().flex_1().min_w_0())
+                    .child(
+                        button("More description")
+                            .child("More")
+                            .on_click(cx.listener(|v, _, w, cx| {
+                                if let Some(p) = &v.page {
+                                    v.inspector.description.clone_from(&p.description);
+                                }
+                                v.open(Dialog::Description, w, cx);
+                            })),
+                    ),
+            );
         }
         (top.h(px(height)), height)
     }
@@ -629,13 +514,43 @@ impl Workspace {
                             format!("{text} ↗")
                         },
                     )
-                    .on_click(cx.listener(move |v, _, _, cx| {
+                    .on_click(cx.listener(move |v, _, w, cx| {
                         cx.stop_propagation();
-                        v.send(Action::Service(url.clone()));
+                        v.service(&url, w, cx);
                     })),
             );
         }
         bar
+    }
+    fn editable_cell(&self, id: &str, key: &'static str, body: Div, cx: &Context<'_, Self>) -> Div {
+        if !self.device.editing || self.nav.current.id.starts_with("shared/") {
+            return body;
+        }
+        if let Some(editor) = &self.inspector.editor
+            && editor.id == id
+            && editor.inline == Some(key)
+        {
+            return editor.inline_field(key);
+        }
+        let target = id.to_owned();
+        div().min_w_0().child(
+            div()
+                .id(format!("cell-{key}-{id}"))
+                .min_w_0()
+                .rounded_sm()
+                .hover(|d| d.bg(rgb(style::BG_SELECTED)))
+                .child(body)
+                .on_click(cx.listener(move |v, event: &gpui_kit::ClickEvent, w, cx| {
+                    if event.click_count() > 1 {
+                        cx.stop_propagation();
+                        v.activate(&target, w, cx);
+                        if v.nav.current.selection.as_ref() == Some(&target) {
+                            v.start_editor(Some(key), w, cx);
+                        }
+                    }
+                }))
+                .test_support(),
+        )
     }
     fn album_cell(
         &self,
@@ -655,6 +570,18 @@ impl Workspace {
             .truncate()
             .text_size(px(12.))
             .min_w_0();
+        let title = self.editable_cell(&a.id, "title", title, cx);
+        let artist = self.editable_cell(&a.id, "artistCredit", artist, cx);
+        let years = self.editable_cell(
+            &a.id,
+            if a.recording_year_start.is_some() {
+                "recordingYearStart"
+            } else {
+                "originalYear"
+            },
+            hint(year(a)),
+            cx,
+        );
         let kind = release(order::group(a));
         let detail = note(kind)
             .text_size(px(11.))
@@ -681,7 +608,7 @@ impl Workspace {
                 .child(cover)
                 .child(title)
                 .child(artist)
-                .child(div().flex().gap(px(8.)).child(hint(year(a))).child(detail))
+                .child(div().flex().gap(px(8.)).child(years).child(detail))
                 .child(Self::services(p, &a.id, true, cx));
         }
         let mut row = div()
@@ -700,7 +627,7 @@ impl Workspace {
         if size > 550. {
             row = row.child(detail.w(px(74.)));
         }
-        row = row.child(hint(year(a)).w(px(76.)).text_right());
+        row = row.child(years.w(px(76.)).text_right());
         if size > 670. {
             row = row.child(Self::services(p, &a.id, true, cx).w(px(110.)));
         }
@@ -778,7 +705,41 @@ impl Workspace {
                 .hover(|d| d.bg(rgb(style::BG_HOVER)));
         }
         if let Some(a) = p.albums.get(id) {
-            cell = cell.child(self.album_cell(p, a, size, grid, selected, cx));
+            if grid {
+                cell = cell.child(self.album_cell(p, a, size, grid, selected, cx));
+            }
+            if self.device.editing && !p.route.starts_with("shared/") {
+                let checked = self.inspector.checked.contains(id);
+                let key = id.clone();
+                cell = cell.child(
+                    div()
+                        .id(format!("check-{id}"))
+                        .aria_label(format!("Select {}", a.title))
+                        .aria_selected(checked)
+                        .size(px(17.))
+                        .flex_shrink_0()
+                        .rounded_sm()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .border_1()
+                        .border_color(rgb(style::BORDER_STRONG))
+                        .bg(rgb(style::BG_PANEL))
+                        .when(grid, |d| d.absolute().top(px(8.)).left(px(8.)).occlude())
+                        .child(if checked { "✓" } else { "" })
+                        .on_click(cx.listener(move |v, _, _, cx| {
+                            cx.stop_propagation();
+                            if !v.inspector.checked.remove(&key) {
+                                v.inspector.checked.insert(key.clone());
+                            }
+                            cx.notify();
+                        }))
+                        .test_support(),
+                );
+            }
+            if !grid {
+                cell = cell.child(self.album_cell(p, a, size, grid, selected, cx));
+            }
         } else {
             cell = cell.child(self.child_cell(id, grid));
         }
