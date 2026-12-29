@@ -1,7 +1,7 @@
 use super::super::{display::Header, inspector::ScrollingRow};
 use super::{Page, Workspace, button, column, line, note, page};
 use crate::style;
-use gpui_cn::{Input, InputEvent, InputState, Slider, SliderEvent, SliderState, Switch, Tooltip};
+use gpui_cn::{InputEvent, InputState, Slider, SliderEvent, SliderState, Switch, Tooltip};
 use gpui_kit::{
     App, Div, Entity, FocusHandle, TestSupportExt as _, Window, base::Disableable as _, div, point,
     prelude::*, px, rgb,
@@ -256,7 +256,7 @@ impl Workspace {
         let filtering = !search_key(s.search.read(cx).value().trim()).is_empty();
         if p.candidates.len() > PAGE || filtering {
             body = body.child(
-                Input::new(&s.search)
+                style::input(&s.search)
                     .id("header-search")
                     .accessibility_label("Find a header cover"),
             );

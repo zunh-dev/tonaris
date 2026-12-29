@@ -182,7 +182,7 @@ impl Workspace {
                 v.sharing.limit += 30;
             }));
         }
-        body=body.child(folders).child(muted("Name of your copy")).child(Input::new(&m.name).id("copy-name").accessibility_label("Name of your copy"))
+        body=body.child(folders).child(muted("Name of your copy")).child(style::input(&m.name).id("copy-name").accessibility_label("Name of your copy"))
             .child(muted(format!("Adds {} folders, {} lists, {} new albums and {} custom fields. Reuses {} albums. This copy won’t follow future changes.",p.folders,p.lists,p.albums,p.fields,p.reused)));
         for f in &p.skipped_fields {
             body = body.child(muted(format!(

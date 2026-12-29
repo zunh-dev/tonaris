@@ -8,8 +8,8 @@ pub const FG_TERTIARY: u32 = 0x00a1_a1a6;
 pub const ACCENT_FILL: u32 = 0x00e8_e6e2;
 pub const ON_ACCENT: u32 = 0x0010_1012;
 
-use gpui_cn::{Theme, ThemeConfig, ThemeMode};
-use gpui_kit::{App, Svg, prelude::*, px, rgb, svg};
+use gpui_cn::{Input, InputState, Textarea, TextareaState, Theme, ThemeConfig, ThemeMode};
+use gpui_kit::{App, Entity, FontWeight, Svg, prelude::*, px, rgb, svg};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use tonaris_sync::core::wire::ContainerColor;
@@ -63,6 +63,24 @@ pub fn label(text: impl Into<String>) -> gpui_kit::Text {
     let i = LABEL_INDEX.get();
     LABEL_INDEX.set(i + 1);
     gpui_kit::Text::new(("tonaris-label", i).into(), text.into().into())
+}
+
+// DS-131. The GPUI controls keep their native caret, selection and focus treatment.
+fn field<T: Styled>(control: T) -> T {
+    control
+        .flex_shrink_0()
+        .bg(rgb(BG_FIELD))
+        .font_weight(FontWeight::NORMAL)
+        .text_size(px(14.))
+        .line_height(px(20.))
+}
+
+pub fn input(state: &Entity<InputState>) -> Input {
+    field(Input::new(state)).h(px(32.))
+}
+
+pub fn textarea(state: &Entity<TextareaState>) -> Textarea {
+    field(Textarea::new(state))
 }
 
 pub fn init(cx: &mut App) {

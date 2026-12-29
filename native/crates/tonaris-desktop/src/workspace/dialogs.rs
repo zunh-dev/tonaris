@@ -295,13 +295,14 @@ impl Workspace {
         let body = self.popup_body(kind, cx);
         // Path scrolls to the selected ancestor by direct child index. For forms,
         // keep the content at its intrinsic height so short windows can scroll.
-        let body = if kind == Dialog::Path {
-            body.gap_0()
-        } else {
-            div()
+        let body = match kind {
+            Dialog::Path => body.gap_0(),
+            // The results own the scroll area. Keep the query and shortcuts in view.
+            Dialog::Search => body,
+            _ => div()
                 .flex()
                 .flex_col()
-                .child(body.flex_shrink_0().when(menu, gpui_kit::Styled::gap_0))
+                .child(body.flex_shrink_0().when(menu, gpui_kit::Styled::gap_0)),
         };
         let header = !menu && !matches!(kind, Dialog::Search | Dialog::Display);
         let card = div()

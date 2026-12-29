@@ -15,7 +15,7 @@ use crate::{
     startup::Action,
     style::{self, icon},
 };
-use gpui_cn::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_cn::{InputEvent, InputState, TextareaState};
 use gpui_kit::{
     App, Div, Entity, Focusable as _, KeyDownEvent, TestSupportExt as _, Window, prelude::*, px,
     rgb,
@@ -183,13 +183,9 @@ impl ListPanel {
             .gap(px(5.))
             .child(note("Name").text_size(px(12.)))
             .child(
-                Input::new(&self.name)
+                style::input(&self.name)
                     .id("list-name")
-                    .bg(rgb(style::BG_FIELD))
-                    .text_size(px(14.))
-                    .line_height(px(20.))
-                    .accessibility_label("Name")
-                    .h(px(32.)),
+                    .accessibility_label("Name"),
             )
             .children(self.issue(Field::Name));
         let description = column()
@@ -214,11 +210,8 @@ impl ListPanel {
                     ),
             )
             .child(
-                Textarea::new(&self.description)
+                style::textarea(&self.description)
                     .id("list-description")
-                    .bg(rgb(style::BG_FIELD))
-                    .text_size(px(14.))
-                    .line_height(px(20.))
                     .accessibility_label("Description")
                     .h(px(if self.expanded { 268. } else { 58. })),
             )

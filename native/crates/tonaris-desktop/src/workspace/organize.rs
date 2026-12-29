@@ -14,7 +14,7 @@ use crate::{
     startup::Action,
     style::{self, icon},
 };
-use gpui_cn::{Input, InputState, Textarea, TextareaState, Tooltip};
+use gpui_cn::{InputState, TextareaState, Tooltip};
 use gpui_kit::{
     App, Context, Div, Entity, KeyDownEvent, ScrollHandle, Task, TestSupportExt as _, Window, div,
     prelude::*, px, rgb,
@@ -660,7 +660,7 @@ impl Workspace {
     fn destinations(&self, mut body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
         let query = f.query.read(cx).value();
         body = body.child(
-            Input::new(&f.query)
+            style::input(&f.query)
                 .id("folder-query")
                 .accessibility_label("Find a folder"),
         );
@@ -822,7 +822,7 @@ impl Workspace {
         };
         body = body
             .child(
-                Input::new(&f.query)
+                style::input(&f.query)
                     .id("symbol-query")
                     .prefix(icon("Search", style::FG_TERTIARY))
                     .accessibility_label("Find an icon"),
@@ -912,7 +912,7 @@ impl Workspace {
                 .child(
                     button("Choose icon")
                         .bg(rgb(style::BG_SELECTED))
-                        .size(px(28.))
+                        .size(px(32.))
                         .tooltip(|_, cx| gpui_cn::Tooltip::build("Choose icon", cx))
                         .child(icon(symbol, self.ink(f)).size(px(18.)))
                         .on_click(cx.listener(|v, _, w, cx| v.switch_picker(true, w, cx)))
@@ -920,7 +920,7 @@ impl Workspace {
                 )
                 .child(
                     div().flex_1().min_w_0().child(
-                        Input::new(&f.name)
+                        style::input(&f.name)
                             .id("item-name")
                             .accessibility_label("Name"),
                     ),
@@ -933,7 +933,7 @@ impl Workspace {
             .child(self.palette(f, cx))
             .child(note("Description · Markdown"))
             .child(
-                Textarea::new(&f.description)
+                style::textarea(&f.description)
                     .id("item-description")
                     .accessibility_label("Description")
                     .h(px(90.)),

@@ -321,6 +321,25 @@ fn exercise(cx: &mut TestAppContext) -> Result<()> {
             cx.notify();
         });
         w.render_frame(cx);
+        let entry = w.find_all("share-entry")[0].bounds();
+        assert_eq!(entry.size.height, px(32.));
+        assert_eq!(
+            entry.size.height,
+            w.find_all("share-invite")[0].bounds().size.height
+        );
+        w.click("share-entry", cx);
+        w.input("Françoise", cx);
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-a"
+            } else {
+                "ctrl-a"
+            },
+            cx,
+        );
+        w.input("Björk", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).sharing.value(cx), "Björk");
         w.click("Can edit", cx);
         assert!(shell.read(cx).sharing.can_edit);
         w.render_frame(cx);

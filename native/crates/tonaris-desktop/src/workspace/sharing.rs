@@ -15,7 +15,7 @@ use super::{
     editor::input,
 };
 use crate::{backend, startup::Action, style};
-use gpui_cn::{Input, InputState};
+use gpui_cn::InputState;
 use gpui_kit::{App, Div, Entity, Task, Window, div, prelude::*, px, rgb};
 use serde_json::{Value, json};
 use tonaris_sync::core::{
@@ -99,7 +99,7 @@ impl Sharing {
     }
     fn entry(&self, label: &'static str) -> Div {
         column().child(muted(label)).child(
-            Input::new(&self.query)
+            style::input(&self.query)
                 .id("share-entry")
                 .accessibility_label(label),
         )

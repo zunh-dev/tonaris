@@ -7,7 +7,7 @@ use super::{
     toolbar::button,
 };
 use crate::{startup::Action, style};
-use gpui_cn::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_cn::{InputEvent, InputState, TextareaState};
 use gpui_kit::{
     App, Div, Entity, ScrollHandle, TestSupportExt as _, Window, div, prelude::*, px, rgb,
 };
@@ -492,7 +492,7 @@ impl Workspace {
     }
     fn choose_destination(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         body = body.child(
-            Input::new(&self.form.search)
+            style::input(&self.form.search)
                 .id("dest-query")
                 .accessibility_label("Find a list"),
         );
@@ -601,7 +601,7 @@ impl Workspace {
                 body = body
                     .child(note("One album or track link per line, up to 200."))
                     .child(
-                        Textarea::new(&form.links)
+                        style::textarea(&form.links)
                             .id("links-paste")
                             .accessibility_label("Streaming links")
                             .h(px(155.)),
@@ -611,7 +611,7 @@ impl Workspace {
                 body = body
                     .child(note("Paste a Tonaris album list or drop a JSON file here."))
                     .child(
-                        Textarea::new(&form.source)
+                        style::textarea(&form.source)
                             .id("import-paste")
                             .accessibility_label("Album list JSON")
                             .h(px(155.)),
@@ -1091,6 +1091,44 @@ mod tests {
     use gpui_kit::{TestAppContext, size, test::TestWindowExt as _};
     use tokio::sync::mpsc;
 
+    #[gpui_kit::test]
+    fn tab_between_album_fields(cx: &mut TestAppContext) {
+        let run = tab_fields(cx);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    fn tab_fields(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, _events) = super::super::tests::demo_window_at(cx, false, 960., 680.)?;
+        cx.update_window(window, |_, w, cx| {
+            w.activate_window();
+            w.render_frame(cx);
+            w.press("c", cx);
+            w.render_frame(cx);
+            w.click("Manual", cx);
+            w.render_frame(cx);
+            w.click("description", cx);
+            w.input("Sleeve notes", cx);
+            w.press("tab", cx);
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            w.render_frame(cx);
+            let area = shell.read(cx).dialog_scroll.bounds();
+            let url = w.find_all("edit-artworkUrl")[0].bounds();
+            w.input("https://example.com/art", cx);
+            w.render_frame(cx);
+            assert_eq!(
+                w.find_all("edit-artworkUrl")[0].value(),
+                Some("https://example.com/art")
+            );
+            assert!(url.bottom() <= area.bottom(), "{url:?} vs {area:?}");
+            w.press("shift-tab", cx);
+            w.input("!", cx);
+            w.render_frame(cx);
+            assert_eq!(w.find_all("description")[0].value(), Some("Sleeve notes!"));
+        })?;
+        Ok(())
+    }
     #[gpui_kit::test]
     fn native_add_dialog(cx: &mut TestAppContext) {
         let run = exercise(cx);

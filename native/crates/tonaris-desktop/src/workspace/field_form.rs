@@ -1,6 +1,6 @@
 use super::{Workspace, capture::command, content::note, editor::input, page};
 use crate::style;
-use gpui_cn::{Input, InputState, Textarea, TextareaState};
+use gpui_cn::{InputState, TextareaState};
 use gpui_kit::{App, Div, Entity, TestSupportExt as _, Window, div, prelude::*, px, rgb};
 use serde_json::{Value, json};
 use tonaris_sync::core::{
@@ -221,7 +221,7 @@ impl Entry {
         if let Some(text) = &self.text {
             return row
                 .child(
-                    Textarea::new(text)
+                    style::textarea(text)
                         .id(format!("text-{}", self.field.id))
                         .accessibility_label(name)
                         .h(px(90.)),
@@ -268,7 +268,7 @@ impl Entry {
                         "Decimal number"
                     }))
                     .child(
-                        Input::new(&self.input)
+                        style::input(&self.input)
                             .id(format!("value-{}", self.field.id))
                             .accessibility_label(name),
                     );

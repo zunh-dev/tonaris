@@ -18,7 +18,7 @@ use super::{
     page, sharing,
 };
 use crate::{backend, startup::Action, style};
-use gpui_cn::{Input, InputState};
+use gpui_cn::InputState;
 use gpui_kit::{App, Div, Entity, Task, TestSupportExt as _, Window, div, prelude::*, px, rgb};
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -283,7 +283,7 @@ fn entry(field: &Entity<InputState>, label: &'static str) -> Div {
     column()
         .gap(px(5.))
         .child(muted(label))
-        .child(Input::new(field).id(label).accessibility_label(label))
+        .child(style::input(field).id(label).accessibility_label(label))
 }
 fn date(stamp: &str) -> String {
     stamp.get(..16).unwrap_or(stamp).replace('T', " ") + " UTC"
