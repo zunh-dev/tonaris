@@ -44,8 +44,8 @@ impl Workspace {
         let open = layout.panel > 0.;
         let same_page =
             self.panes.route == current.id && !self.panes.standalone && !current.standalone;
-        let duration = if same_page && self.drag.is_none() && !w.last_input_was_keyboard() {
-            motion::PANEL
+        let duration = if same_page && self.drag.is_none() {
+            motion::duration(motion::PANEL, w)
         } else {
             Duration::ZERO
         };
@@ -93,10 +93,10 @@ impl Workspace {
         } else {
             "sidebar-open"
         };
-        let duration = if self.drag.is_some() || w.last_input_was_keyboard() {
+        let duration = if self.drag.is_some() {
             Duration::ZERO
         } else {
-            motion::SIDEBAR
+            motion::duration(motion::SIDEBAR, w)
         };
         let fraction = transition(key, f32::from(open), motion::slide(duration), w, cx);
         let visible = (self.panes.sidebar * fraction).round();

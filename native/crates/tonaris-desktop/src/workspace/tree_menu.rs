@@ -77,8 +77,7 @@ const SWATCHES: f32 = 144.;
 
 impl Workspace {
     pub(super) fn row_editable(&self, id: &str) -> bool {
-        crate::active_share::root(id) == self.shared_root()
-            && self.field_access()
+        self.share_editable(crate::active_share::root(id))
             && self
                 .catalog
                 .items
@@ -87,14 +86,15 @@ impl Workspace {
     }
     pub(super) fn can_share_row(&self, id: &str) -> bool {
         self.row_editable(id)
-            && self.shared_root().is_none()
+            && crate::active_share::root(id).is_none()
             && self.library.demo.is_none()
             && !self.library.offline
     }
     fn commands(&self) -> Vec<Command> {
         use Command::{Color, Delete, Folder, Icon, List, Move, Rename, Share};
         let id = &self.row_menu.target;
-        let root = self.shared_root() == Some(page::raw(id));
+        let share = crate::active_share::root(id);
+        let root = share == Some(page::raw(id));
         let mut actions = vec![];
         if !root || self.catalog.items.get(id).is_some_and(Item::folder) {
             actions.extend([List, Folder]);
@@ -103,7 +103,7 @@ impl Workspace {
         if !root {
             actions.push(Move);
         }
-        if self.shared_root().is_none() && self.library.demo.is_none() {
+        if share.is_none() && self.library.demo.is_none() {
             actions.push(Share);
         }
         actions.extend([Color, Icon]);
@@ -252,11 +252,30 @@ impl Workspace {
                 cx.notify();
             }
         }
+        // Close the row menu if the delegated action returned early (for example,
+        // when an invalid inspector draft blocks opening a new dialog).
+        if command != Command::Color && self.dialog == Some(Dialog::Tree) {
+            self.dialog = None;
+            if self
+                .inspector
+                .editor
+                .as_ref()
+                .is_none_or(|e| e.error.is_none())
+            {
+                self.previous
+                    .take()
+                    .unwrap_or_else(|| self.focus.clone())
+                    .focus(w, cx);
+            }
+            cx.notify();
+        }
     }
     fn checked_color(&self) -> usize {
-        let id = page::raw(&self.row_menu.target);
+        let key = &self.row_menu.target;
+        let id = page::raw(key);
         let own = self
-            .scope()
+            .catalog
+            .scope(key)
             .owned
             .iter()
             .find(|row| row.id == id)
@@ -267,13 +286,14 @@ impl Workspace {
             .map_or(0, |i| i + 1)
     }
     fn set_row_color(&mut self, index: usize, w: &mut Window, cx: &mut Context<'_, Self>) {
-        let key = &self.row_menu.target;
-        if self.row_editable(key)
+        let key = self.row_menu.target.clone();
+        if self.row_editable(&key)
             && let Some(row) = self
-                .scope()
+                .catalog
+                .scope(&key)
                 .owned
                 .iter()
-                .find(|row| row.id == page::raw(key))
+                .find(|row| row.id == page::raw(&key))
         {
             let next = index
                 .checked_sub(1)
@@ -285,7 +305,7 @@ impl Workspace {
                     json!({"color":row.color}),
                 )
             {
-                self.content_action(Action::Edit(vec![edit]));
+                self.action_for(crate::active_share::root(&key), Action::Edit(vec![edit]));
             }
         }
         self.close(w, cx);
@@ -474,7 +494,7 @@ impl Workspace {
         let active = self.row_menu.command == Some(action);
         let enabled = action != Command::Share || self.can_share_row(&self.row_menu.target);
         let color = if action == Command::Delete {
-            style::DANGER
+            style::DANGER_TEXT
         } else {
             style::FG_PRIMARY
         };

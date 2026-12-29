@@ -21,6 +21,14 @@ pub(super) const REORDER: Duration = Duration::from_millis(160);
 pub(super) const SIDEBAR: Duration = Duration::from_millis(180);
 pub(super) const NOTICE: Duration = Duration::from_millis(180);
 
+pub(super) fn duration(time: Duration, w: &Window) -> Duration {
+    if w.last_input_was_keyboard() {
+        Duration::ZERO
+    } else {
+        time
+    }
+}
+
 pub(super) fn slide(time: Duration) -> Transition {
     Transition::new(time).ease(|t| t * t * 2f32.mul_add(-t, 3.))
 }
@@ -31,6 +39,9 @@ pub(super) fn enter(
     w: &mut Window,
     cx: &mut App,
 ) -> f32 {
+    if w.last_input_was_keyboard() {
+        return 1.;
+    }
     Presence::new(id, true)
         .transition(Transition::new(time))
         .sample(w, cx)
@@ -52,11 +63,7 @@ impl RenderOnce for Mark {
             Self::Check(on) => ("tick", on, STATE),
             Self::Selection(on) => ("selection", on, STATE),
         };
-        let duration = if w.last_input_was_keyboard() {
-            Duration::ZERO
-        } else {
-            time
-        };
+        let duration = duration(time, w);
         let t = transition(key, f32::from(on), slide(duration), w, cx);
         match self {
             Self::Disclosure(_) => style::icon("ChevronRight", style::FG_TERTIARY)
@@ -108,14 +115,7 @@ pub(super) fn indicator(group: Div, key: &'static str, selected: usize) -> Div {
         .on_children_prepainted(move |children, _, _| measured.set(children))
         .child(
             canvas(
-                move |_, w, cx| {
-                    let duration = if w.last_input_was_keyboard() {
-                        Duration::ZERO
-                    } else {
-                        CHOICE
-                    };
-                    transition(key, units(selected), slide(duration), w, cx)
-                },
+                move |_, w, cx| transition(key, units(selected), slide(duration(CHOICE, w)), w, cx),
                 move |_, index, w, _| {
                     let bounds = rects.take();
                     // The canvas is the first child and paints behind all labels.
@@ -286,6 +286,16 @@ mod tests {
         cx.update_window(window, |_, w, cx| {
             w.simulate_next_frame(cx);
             w.render_frame(cx);
+            assert_eq!(w.simulate_next_frame(cx), 0);
+            // Keyboard shortcuts snap View/Edit and popovers without scheduling motion frames.
+            cx.set_reduce_motion(false);
+            w.press("e", cx);
+            w.render_frame(cx);
+            assert!(shell.read(cx).device.editing);
+            assert_eq!(w.simulate_next_frame(cx), 0);
+            w.press("v", cx);
+            w.render_frame(cx);
+            assert!(shell.read(cx).dialog == Some(crate::workspace::Dialog::Display));
             assert_eq!(w.simulate_next_frame(cx), 0);
         })?;
         Ok(())

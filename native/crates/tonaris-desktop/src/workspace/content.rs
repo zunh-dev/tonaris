@@ -86,6 +86,21 @@ pub(super) fn release(k: &str) -> &'static str {
         _ => "Unclassified",
     }
 }
+fn release_badge(a: &Album) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(kind) = a.release_type.as_ref() {
+        match kind.as_str() {
+            "single" => parts.push("SINGLE"),
+            "ep" => parts.push("EP"),
+            "compilation" => parts.push("COMPILATION"),
+            _ => {}
+        }
+    }
+    if a.is_live == Some(true) {
+        parts.push("LIVE");
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
 pub(super) const fn sort_hint(recorded: bool, live: bool) -> &'static str {
     if recorded {
         "Sorts by its recording year."
@@ -454,7 +469,7 @@ impl Workspace {
                 scroll
                     .min_h_0()
                     .flex_1()
-                    .child(self.trash_body(available, cx)),
+                    .child(self.trash_body(available, height, cx)),
             );
         }
         if !item.albums() && item.kind.is_none() && item.id != "root" {
@@ -592,18 +607,21 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let date = year(a);
-        let live = a.is_live == Some(true);
+        let badge = release_badge(a);
         let links = p.links.get(&a.id).is_some_and(|links| !links.is_empty());
-        let separator = (!date.is_empty() || live) && links;
-        let chars = date.chars().count() + if live { 4 } else { 0 } + usize::from(separator);
-        let lead = units(chars).mul_add(self.service_widths.digit, if live { 5. } else { 0. })
-            + if separator { 10. } else { 0. };
+        let separator = (!date.is_empty() || badge.is_some()) && links;
+        let badge_chars = badge.as_deref().map_or(0, |s| s.chars().count());
+        let chars = date.chars().count() + badge_chars + usize::from(separator);
+        let lead = units(chars).mul_add(
+            self.service_widths.digit,
+            if badge.is_some() { 5. } else { 0. },
+        ) + if separator { 10. } else { 0. };
         div()
             .flex()
             .items_center()
             .gap(px(5.))
             .when(!date.is_empty(), |d| d.child(years))
-            .when(live, |d| d.child(hint("LIVE")))
+            .when_some(badge, |d, label| d.child(hint(label)))
             // Keep room for the +N button on narrow cards with a recording range.
             .when(separator && size - lead >= 28., |d| d.child(hint("·")))
             .when(links, |d| d.child(self.services(p, &a.id, size - lead, cx)))
@@ -883,4 +901,48 @@ fn content_pane() -> Div {
         .flex_1()
         .h_full()
         .overflow_hidden()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::release_badge;
+    use serde_json::json;
+    use tonaris_sync::core::wire::Album;
+
+    fn sample(kind: Option<&str>, live: Option<bool>) -> anyhow::Result<Album> {
+        Ok(serde_json::from_value(json!({
+            "id": "a1",
+            "title": "Sample",
+            "artistCredit": "Artist",
+            "releaseType": kind,
+            "isLive": live,
+            "originalYear": 2020,
+            "recordingYearStart": null,
+            "recordingYearEnd": null,
+            "artworkUrl": null,
+            "artworkColor": null,
+            "description": null,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        }))?)
+    }
+
+    #[test]
+    fn release_badge_matches_web_labels() -> anyhow::Result<()> {
+        assert_eq!(release_badge(&sample(Some("album"), None)?), None);
+        assert_eq!(
+            release_badge(&sample(Some("album"), Some(true))?),
+            Some("LIVE".into())
+        );
+        assert_eq!(release_badge(&sample(Some("ep"), None)?), Some("EP".into()));
+        assert_eq!(
+            release_badge(&sample(Some("single"), None)?),
+            Some("SINGLE".into())
+        );
+        assert_eq!(
+            release_badge(&sample(Some("compilation"), Some(true))?),
+            Some("COMPILATION · LIVE".into())
+        );
+        Ok(())
+    }
 }

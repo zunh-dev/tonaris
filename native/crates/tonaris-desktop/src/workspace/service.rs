@@ -38,10 +38,9 @@ impl Widths {
         };
         let captions = Service::ALL
             .iter()
-            .map(|s| {
-                let text = label(s);
-                (text, measure(format!("{text} ↗"), style::UI, 12.).ceil())
-            })
+            .map(label)
+            .chain(std::iter::once(label(&Service::Unknown(String::new()))))
+            .map(|text| (text, measure(format!("{text} ↗"), style::UI, 12.).ceil()))
             .collect();
         Self {
             captions,
@@ -53,9 +52,11 @@ impl Widths {
         let mut used = 0.;
         let mut shown = 0;
         for (i, link) in links.iter().enumerate() {
-            let Some(caption) = self.captions.get(label(&link.service)) else {
-                break;
-            };
+            let caption = self
+                .captions
+                .get(label(&link.service))
+                .copied()
+                .unwrap_or(96.);
             used += caption;
             // Keep space for the gap and the +N button if there are more links.
             let more = if i + 1 == links.len() { 0. } else { 36. };
@@ -264,6 +265,25 @@ mod tests {
             assert_eq!(view.nav.current.selection.as_ref(), Some(&first));
             Ok(())
         })?
+    }
+
+    #[test]
+    fn widths_fit_keeps_unknown_and_trailing_services() {
+        let mut captions = std::collections::HashMap::new();
+        captions.insert("Spotify", 60.);
+        captions.insert("Other service", 88.);
+        captions.insert("Tidal", 48.);
+        let widths = Widths {
+            captions,
+            digit: 7.,
+        };
+        let links: Vec<tonaris_sync::core::wire::Link> = serde_json::from_value(serde_json::json!([
+            {"id":"1","albumId":"a","service":"deezer","url":"https://example.org/1","createdAt":"2026-01-01T00:00:00Z"},
+            {"id":"2","albumId":"a","service":"tidal","url":"https://tidal.com/browse/album/1","createdAt":"2026-01-01T00:00:00Z"}
+        ]))
+        .unwrap_or_default();
+        assert_eq!(widths.fit(&links, 200.), 2);
+        assert_eq!(widths.fit(&links, 130.), 1);
     }
 
     #[test]

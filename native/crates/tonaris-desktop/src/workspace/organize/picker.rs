@@ -11,8 +11,8 @@ use crate::{
 };
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::{
-    App, Context, Div, Focusable as _, KeyDownEvent, MouseButton, Role, TestSupportExt as _,
-    Window, div, prelude::*, px, rgb,
+    App, Context, Div, Focusable as _, KeyDownEvent, MouseButton, Role, Stateful,
+    TestSupportExt as _, Window, div, prelude::*, px, rgb,
 };
 use std::collections::HashMap;
 use tonaris_sync::core::{
@@ -231,6 +231,7 @@ impl Workspace {
         };
         if f.quick == Quick::Icon {
             let item = serde_json::json!(key);
+            let share = f.share_root.clone();
             if f.base["icon"] != item
                 && let Some(edit) = super::edit(
                     "container.setIcon",
@@ -238,7 +239,7 @@ impl Workspace {
                     serde_json::json!({"icon":f.base["icon"]}),
                 )
             {
-                self.content_action(crate::startup::Action::Edit(vec![edit]));
+                self.action_for(share.as_deref(), crate::startup::Action::Edit(vec![edit]));
             }
             self.close(w, cx);
         } else {
@@ -355,6 +356,45 @@ impl Workspace {
                     .on_mouse_down(MouseButton::Left, cx.listener(|v, _, w, cx| v.close(w, cx))),
             )
     }
+    fn icon_dialog(
+        &self,
+        f: &Form,
+        panel: Stateful<Div>,
+        title: String,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        panel
+            .aria_label(title.clone())
+            .w(px(480.))
+            .h(px(480.))
+            .p(px(19.))
+            .gap(px(10.))
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .justify_between()
+                    .child(heading(title).text_size(px(15.)).min_w_0().truncate())
+                    .child(
+                        button("Close dialog")
+                            .size(px(26.))
+                            .child(icon("X", style::FG_SECONDARY))
+                            .on_click(cx.listener(|v, _, w, cx| v.close(w, cx)))
+                            .test_support(),
+                    ),
+            )
+            .child(
+                div().flex_shrink_0().child(
+                    style::input(&f.query)
+                        .id("symbol-query")
+                        .prefix(icon("Search", style::FG_TERTIARY))
+                        .accessibility_label("Find an icon"),
+                ),
+            )
+            .child(self.icon_results(f, cx))
+            .child(Self::legend(f, cx))
+    }
     pub(in crate::workspace) fn quick_popup(
         &self,
         w: &mut Window,
@@ -371,7 +411,7 @@ impl Workspace {
         } else {
             1.
         };
-        let mut panel = motion::surface(
+        let panel = motion::surface(
             progress,
             Origin::Center,
             if f.quick.icons() { 12. } else { 9. },
@@ -386,7 +426,7 @@ impl Workspace {
         .flex_col()
         .max_w_full()
         .max_h_full();
-        if f.quick.icons() {
+        let (panel, trap) = if f.quick.icons() {
             let name = f.title(cx);
             let title = if name.is_empty() {
                 "Choose an icon".to_owned()
@@ -398,44 +438,13 @@ impl Workspace {
                 .justify_center()
                 .p(px(12.))
                 .bg(rgb(style::BG_APP).opacity(0.6 * progress));
-            panel = panel
-                .aria_label(title.clone())
-                .w(px(480.))
-                .h(px(480.))
-                .p(px(19.))
-                .gap(px(10.))
-                .child(
-                    div()
-                        .flex()
-                        .flex_shrink_0()
-                        .items_center()
-                        .justify_between()
-                        .child(heading(title).text_size(px(15.)).min_w_0().truncate())
-                        .child(
-                            button("Close dialog")
-                                .size(px(26.))
-                                .child(icon("X", style::FG_SECONDARY))
-                                .on_click(cx.listener(|v, _, w, cx| v.close(w, cx)))
-                                .test_support(),
-                        ),
-                )
-                .child(
-                    div().flex_shrink_0().child(
-                        style::input(&f.query)
-                            .id("symbol-query")
-                            .prefix(icon("Search", style::FG_TERTIARY))
-                            .accessibility_label("Find an icon"),
-                    ),
-                )
-                .child(self.icon_results(f, cx))
-                .child(Self::legend(f, cx));
+            (self.icon_dialog(f, panel, title.clone(), cx), title)
         } else {
             let b = self.row_menu.anchor;
-
             let width = (f32::from(b.size.width) + 2.).max(200.);
             let left = f32::from(b.left()).clamp(8., (f32::from(size.width) - width - 8.).max(8.));
             let y = (f32::from(b.top()) - 8.).clamp(8., (f32::from(size.height) - 98.).max(8.));
-            panel = panel
+            let panel = panel
                 .aria_label("Rename")
                 .absolute()
                 .top(px(y))
@@ -449,13 +458,14 @@ impl Workspace {
                         .accessibility_label("Rename"),
                 )
                 .when_some(f.error.as_ref(), |d, msg| {
-                    d.child(super::note(msg.clone()).text_color(rgb(style::DANGER)))
+                    d.child(super::note(msg.clone()).text_color(rgb(style::DANGER_TEXT)))
                 });
-        }
+            (panel, "Rename".to_owned())
+        };
         Some(
             layer.child(
                 panel
-                    .focus_trap("container-picker", &self.dialog_focus)
+                    .focus_trap(format!("modal-{trap}"), &self.dialog_focus)
                     .test_support(),
             ),
         )

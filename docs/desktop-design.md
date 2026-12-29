@@ -80,7 +80,9 @@ Show a container's color or its nearest ancestor's color on its symbol and map b
 
 *As built in #760.* Select a visible parent in the toolbar to open it. The path expands again when you make the window wider or hide a toolbar control.
 
-*As built in #726.* The native shell uses bundled Inter Variable and JetBrains Mono. Draw symbols on a 24 unit grid. Use open strokes, solid details and quiet translucent planes to distinguish silhouettes at 16 px. Give the instruments and equipment the proportions of the objects they represent. Keep the Chorus mark. Show the destination immediately when navigating. The sidebar draws only visible rows. Its selected row has a plain fill and a medium label. In the tree, Left closes a folder or goes to its parent, Right opens it or reaches its first child, and Enter visits the focused location. F6 moves focus between the collection and the tree. Select the current name or press ⌘L on macOS or Ctrl+L on Linux to open the path. Use Up, Down and Enter to visit a parent.
+*As built in #726.* The native shell uses bundled Inter Variable and JetBrains Mono. Keep the Chorus mark. Show the destination immediately when navigating. The sidebar draws only visible rows. Its selected row has a plain fill and a medium label. In the tree, Left closes a folder or goes to its parent, Right opens it or reaches its first child, and Enter visits the focused location. F6 moves focus between the collection and the tree. Select the current name or press ⌘L on macOS or Ctrl+L on Linux to open the path. Use Up, Down and Enter to visit a parent.
+
+*As built in #766.* Desktop icons use custom 24-unit drawings with open strokes, solid details and translucent planes sized for 16 px readability, matching the shared 120-icon catalog names.
 
 The demo starts in Late night. A live account starts at Collection or its last accessible location. The toolbar and tree stay in place while switching destinations. The initial cover preview, manual entry and sort controls exercise navigation. The full browsing views belong to #727 and the album inspector to #728. The other destinations gain their own tools in the following issues.
 
@@ -188,7 +190,7 @@ In History, choose **Recent changes** or **24 hours ago**. Select changes from o
 
 ## DS-142. Settings and fields
 
-Open Settings at Preferences with six sections in keyboard order. Keep the section title and a row of tabs above the scrolling form. Underline the active tab. When the tabs no longer fit, open a section menu from the title. Keep preference fields in a 384 px column with labels above the controls. Use switches for service visibility and aligned arrows for ordering.
+Open Settings at Preferences with six sections in keyboard order. Keep the section title and a row of tabs above the scrolling form. Underline the active tab. When the tabs no longer fit, open a section menu from the title. Keep preference fields in a 384 px column with labels above the controls. Use switches for service visibility, drag handles, Option/Alt+Up/Down and aligned arrows for ordering.
 
 1. **Preferences** sets sort, direction, grouping, layout and service choices, including service order, which empty fields to show and whether links open in an app or browser.
 2. **Profile** shows display name, automatic or chosen avatar hue, About with a 160-character counter and up to four favorites. Explain why the display name must stay filled while sharing.
@@ -227,6 +229,7 @@ Register one action for each command. Use it in menus, shortcut help, the palett
 | View or Edit, Display | E, V | E, V |
 | Add albums, paste links or an album list | C, ⌘V | C, Ctrl+V |
 | New list, new folder | N, Shift+N | N, Shift+N |
+| Open sidebar row menu | Shift+F10 | Shift+F10 |
 | Rename or edit title | F2 | F2 |
 | Open, select, extend | Enter, X, Shift+Up/Down | Enter, X, Shift+Up/Down |
 | Move in a grid, previous or next row | Arrows, K or J | Arrows, K or J |

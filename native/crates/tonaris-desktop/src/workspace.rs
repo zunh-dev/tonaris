@@ -316,22 +316,27 @@ impl Workspace {
         crate::active_share::root(&self.nav.current.id)
     }
     fn route_in_scope(&self, key: &str) -> String {
-        self.shared_root()
-            .map_or_else(|| key.to_owned(), |root| format!("shared/{root}/{key}"))
+        Self::route_for(self.shared_root(), key)
+    }
+    fn route_for(share_root: Option<&str>, key: &str) -> String {
+        share_root.map_or_else(|| key.to_owned(), |root| format!("shared/{root}/{key}"))
     }
     fn content_copy(&self) -> &Arc<tonaris_sync::CollectionSnapshot> {
         self.library
             .shared(&self.nav.current.id)
             .unwrap_or(&self.library.copy)
     }
-    fn content_action(&self, action: Action) {
-        if let Some(root) = self.shared_root() {
-            if self.field_access() {
+    fn action_for(&self, share_root: Option<&str>, action: Action) {
+        if let Some(root) = share_root {
+            if self.shared_root() == Some(root) && self.field_access() {
                 self.send(Action::ForShare(root.into(), Box::new(action)));
             }
         } else {
             self.send(action);
         }
+    }
+    fn content_action(&self, action: Action) {
+        self.action_for(self.shared_root(), action);
     }
     fn restore_personal_form(&mut self, park: bool, cx: &gpui_kit::App) {
         if let Some((root, owned)) = self.personal_form.take() {

@@ -28,6 +28,7 @@ const controls = [
   "CircleAlert",
   "CloudOff",
   "Contact",
+  "Disc3",
   "Ellipsis",
   "ChevronUp",
   "Expand",

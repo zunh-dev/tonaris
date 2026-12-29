@@ -24,6 +24,9 @@ pub const FOCUS: u32 = 0x00cf_d4e1;
 pub const SUCCESS: u32 = 0x0043_c07a;
 pub const WARNING: u32 = 0x00ed_b345;
 pub const DANGER: u32 = 0x00f0_5653;
+/// `--red-700` from `tokens.css`: destructive text on raised and selected surfaces (DS-131).
+pub const DANGER_TEXT: u32 = FOLDERS[0];
+pub const INHERITED_OPACITY: f32 = 0.65;
 pub const INFO: u32 = 0x005e_ade2;
 pub const UI: &str = "Inter Variable";
 pub const MONO: &str = "JetBrains Mono";
@@ -158,6 +161,16 @@ mod tests {
         let ratio = (x.max(y) + 0.05) / (x.min(y) + 0.05);
         assert!(ratio >= min, "{a:x} on {b:x} has contrast {ratio} < {min}");
     }
+    fn blend(fg: u32, bg: u32, alpha: f64) -> u32 {
+        let mix = |shift: u32| {
+            let f = f64::from((fg >> shift) & 255);
+            let b = f64::from((bg >> shift) & 255);
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let v = f.mul_add(alpha, b * (1. - alpha)).round() as u32;
+            v << shift
+        };
+        mix(16) | mix(8) | mix(0)
+    }
     #[test]
     fn desktop_drawings() {
         let drawings = tonaris_sync::core::tables::DRAWINGS;
@@ -172,9 +185,54 @@ mod tests {
     }
 
     #[test]
+    fn control_icons_exist() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![root];
+        let mut checked = 0_usize;
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                    continue;
+                }
+                let Ok(source) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                for marker in ["icon(\"", "tool(\""] {
+                    let mut rest = source.as_str();
+                    while let Some(at) = rest.find(marker) {
+                        rest = &rest[at + marker.len()..];
+                        let Some(end) = rest.find('"') else {
+                            break;
+                        };
+                        let key = &rest[..end];
+                        if marker == "icon(\"" {
+                            assert!(
+                                ICONS.contains_key(key),
+                                "Missing icon {key:?} in {}",
+                                path.display()
+                            );
+                            checked += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(ICONS.contains_key("Disc3"));
+        assert!(checked > 20);
+    }
+
+    #[test]
     fn desktop_contrast() {
         for surface in [BG_APP, BG_PANEL, BG_FIELD, BG_RAISED, BG_HOVER, BG_SELECTED] {
-            for ink in [FG_PRIMARY, FG_SECONDARY, FG_TERTIARY] {
+            for ink in [FG_PRIMARY, FG_SECONDARY, FG_TERTIARY, DANGER_TEXT] {
                 check(ink, surface, if surface == BG_SELECTED { 4.5 } else { 5. });
             }
             for symbol in
@@ -184,6 +242,11 @@ mod tests {
             {
                 check(symbol, surface, 3.);
             }
+            check(
+                blend(FG_TERTIARY, surface, f64::from(INHERITED_OPACITY)),
+                surface,
+                3.,
+            );
         }
         check(ON_ACCENT, ACCENT_FILL, 4.5);
     }

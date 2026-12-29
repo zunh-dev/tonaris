@@ -329,7 +329,7 @@ impl Workspace {
         let t = gpui_kit::base::transition(
             "mode-pill",
             f32::from(self.device.editing),
-            motion::slide(motion::MODE),
+            motion::slide(motion::duration(motion::MODE, w)),
             w,
             cx,
         );

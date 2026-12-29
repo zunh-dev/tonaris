@@ -29,7 +29,6 @@ pub(super) struct Filter {
     input: gpui_kit::Entity<gpui_cn::InputState>,
     query: String,
     visible: Vec<usize>,
-    folders: HashMap<String, String>,
 }
 impl Filter {
     pub fn new(w: &mut Window, cx: &mut Context<'_, Workspace>) -> Self {
@@ -47,10 +46,9 @@ impl Filter {
             input,
             query: String::new(),
             visible: Vec::new(),
-            folders: HashMap::new(),
         }
     }
-    fn place(&self, catalog: &Catalog, unit: &TrashUnit) -> String {
+    fn place(catalog: &Catalog, unit: &TrashUnit) -> String {
         if unit.kind == TrashUnitKind::Album {
             return "—".into();
         }
@@ -60,7 +58,7 @@ impl Filter {
         if let Some(item) = catalog.items.get(id) {
             return item.name.clone();
         }
-        self.folders.get(id).map_or_else(
+        catalog.trash_folders.get(id).map_or_else(
             || "A deleted folder".into(),
             |name| format!("{name} (in Trash)"),
         )
@@ -254,37 +252,34 @@ impl Workspace {
         self.trash.input.read(cx).focus_handle(cx).is_focused(w)
     }
     fn filter_trash(&mut self) {
-        use tonaris_sync::core::normalize::SearchText;
         let filter = &mut self.trash;
-        filter.visible = (0..self.catalog.trash.len())
-            .filter(|&i| {
-                filter.query.is_empty()
-                    || SearchText::new(&self.catalog.trash[i].name)
-                        .tier(&filter.query)
-                        .is_some()
-            })
-            .collect();
-        let units = filter
-            .visible
-            .iter()
-            .map(|&i| &self.catalog.trash[i].id)
-            .collect::<HashSet<_>>();
-        self.organize.selected.retain(|key| units.contains(key));
+        if filter.query.is_empty() {
+            filter.visible = (0..self.catalog.trash.len()).collect();
+        } else {
+            filter.visible = (0..self.catalog.trash.len())
+                .filter(|&i| {
+                    self.catalog
+                        .trash_search
+                        .get(i)
+                        .is_some_and(|text| text.tier(&filter.query).is_some())
+                })
+                .collect();
+        }
+        if !self.organize.selected.is_empty() {
+            let units = filter
+                .visible
+                .iter()
+                .map(|&i| &self.catalog.trash[i].id)
+                .collect::<HashSet<_>>();
+            self.organize.selected.retain(|key| units.contains(key));
+        }
     }
     pub(super) fn observe_trash(&mut self, operations: Vec<Operation>) {
-        self.trash.folders.clear();
-        for unit in &self.catalog.trash {
-            if unit.kind == TrashUnitKind::Folder {
-                self.trash
-                    .folders
-                    .insert(unit.root_id.clone(), unit.name.clone());
-                self.trash
-                    .folders
-                    .extend(unit.members.iter().map(|m| (m.id.clone(), m.name.clone())));
-            }
+        if self.catalog.trash_search.len() != self.catalog.trash.len() {
+            self.catalog.index_trash();
         }
         self.filter_trash();
-        if self.organize.undo.as_ref().is_some_and(|(key, _)| {
+        if self.organize.undo.as_ref().is_some_and(|(key, _, _)| {
             operations
                 .iter()
                 .any(|op| op.unit == *key && op.kind == "Delete" && op.stage == Stage::Failed)
@@ -317,13 +312,25 @@ impl Workspace {
         }
         true
     }
-    pub(super) fn delete_list(&mut self, key: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn delete_list(
+        &mut self,
+        key: &str,
+        share: Option<&str>,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if let Ok(unit) = id()
             && let Ok(edit) = delete(key, false, &unit)
         {
+            let name = self
+                .catalog
+                .for_share(share)
+                .items
+                .get(key)
+                .map_or_else(String::new, |item| item.name.clone());
             self.organize.undo_entries = None;
-            self.organize.undo = Some((unit, self.scope().items[key].name.clone()));
-            self.content_action(Action::Edit(vec![edit]));
+            self.organize.undo = Some((unit, name, share.map(str::to_owned)));
+            self.action_for(share, Action::Edit(vec![edit]));
             self.close(w, cx);
             cx.notify();
         }
@@ -368,6 +375,7 @@ impl Workspace {
             w,
             cx,
         );
+        form.share_root = self.shared_root().map(str::to_owned);
         form.ids = ids;
         self.show_manage(form, w, cx);
     }
@@ -455,11 +463,12 @@ impl Workspace {
             return;
         }
         let mut original = None;
+        let share = f.share_root.clone();
         let result = match f.mode {
             Mode::Album => f.ids.iter().map(|key| self.album_deletion(key)).collect(),
             Mode::Remove => {
-                if self.shared_root() == Some(&f.key)
-                    || !self.scope().owned.iter().any(|c| c.id == f.key)
+                if share.as_deref() == Some(&f.key)
+                    || !self.form_catalog(f).owned.iter().any(|c| c.id == f.key)
                 {
                     self.organize_error("This folder is unavailable.".into(), cx);
                     return;
@@ -511,14 +520,15 @@ impl Workspace {
                 if let Some(old) = original {
                     self.send(Action::ReplaceAttempt(old, Some(items)));
                 } else {
-                    if self.shared_root().is_some()
+                    if share.is_some()
                         && f.mode == Mode::Remove
                         && let Some(Command::ContainerDelete(del)) =
                             items.first().map(|m| &m.command)
                     {
-                        self.organize.undo = Some((del.args.unit_id.clone(), f.title(cx)));
+                        self.organize.undo =
+                            Some((del.args.unit_id.clone(), f.title(cx), share.clone()));
                     }
-                    self.content_action(Action::Edit(items));
+                    self.action_for(share.as_deref(), Action::Edit(items));
                 }
                 self.inspector.checked.clear();
                 self.close(w, cx);
@@ -639,7 +649,7 @@ impl Workspace {
         }
         bar
     }
-    pub(super) fn trash_body(&self, width: f32, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn trash_body(&self, width: f32, height: f32, cx: &Context<'_, Self>) -> Div {
         let body = super::controls::column().p(px(20.)).gap(px(12.));
         let mut body = self.trash_summary(body, cx);
         let visible = &self.trash.visible;
@@ -687,23 +697,25 @@ impl Workspace {
         if visible.is_empty() {
             return body.child(note("No items in Trash match this name."));
         }
-        // Keep only the visible rows plus a short overscan in the GPUI tree.
+        // Keep only the visible rows plus overscan sized to the viewport height.
         let stride = if wide { 56. } else { 98. };
         if wide {
             body = body.child(trash_columns());
         }
+        let overscan = 12_usize;
+        let count = super::content::count((height / stride).ceil()).max(1) + overscan * 2;
         let top = super::content::count((f32::from(-self.scroll.offset().y) / stride).floor())
-            .saturating_sub(12);
-        let first = top.min(visible.len().saturating_sub(36));
+            .saturating_sub(overscan);
+        let first = top.min(visible.len().saturating_sub(count));
         let mut list = div()
             .flex()
             .flex_col()
             .flex_shrink_0()
             .pt(px(units(first) * stride));
-        for &i in visible.iter().skip(first).take(36) {
+        for &i in visible.iter().skip(first).take(count) {
             list = list.child(self.trash_row(&self.catalog.trash[i], wide, stride, cx));
         }
-        let rest = visible.len().saturating_sub(first + 36);
+        let rest = visible.len().saturating_sub(first + count);
         body.child(list.pb(px(units(rest) * stride)))
     }
 
@@ -783,7 +795,7 @@ impl Workspace {
             )
     }
     fn trash_row(&self, t: &TrashUnit, wide: bool, stride: f32, cx: &Context<'_, Self>) -> Div {
-        let place = self.trash.place(&self.catalog, t);
+        let place = Filter::place(&self.catalog, t);
         let tooltip = place.clone();
         let location = div()
             .id(format!("former-{}", t.id))
@@ -955,7 +967,7 @@ impl Workspace {
                 }
             }
             Mode::Remove => {
-                let tree = Tree::new(&self.scope().owned);
+                let tree = Tree::new(&self.form_catalog(f).owned);
                 let mut stack = vec![f.key.as_str()];
                 let mut inside = vec![];
                 while let Some(parent) = stack.pop() {
@@ -971,7 +983,7 @@ impl Workspace {
                     .collect::<Vec<_>>()
                     .join(", ");
                 body=body.child(f.title(cx)).child(note(format!("{} folders and lists inside · {names}",inside.len())))
-                     .child(note(if self.shared_root().is_some(){"Everything inside moves to the owner’s Trash. You can undo this deletion here."}else{"Sharing pauses for this folder and everything inside it. Albums stay in their other lists or appear in Unsorted. You can restore the whole folder for 30 days."}));
+                     .child(note(if f.share_root.is_some(){"Everything inside moves to the owner’s Trash. You can undo this deletion here."}else{"Sharing pauses for this folder and everything inside it. Albums stay in their other lists or appear in Unsorted. You can restore the whole folder for 30 days."}));
                 "Move to Trash"
             }
             Mode::Purge => {
@@ -1280,9 +1292,9 @@ mod tests {
                     v.catalog.trash.push(serde_json::from_value(unit)?);
                 }
                 v.observe_trash(Vec::new());
-                assert_eq!(v.trash.place(&v.catalog, &v.catalog.trash[0]), "Collection");
+                assert_eq!(Filter::place(&v.catalog, &v.catalog.trash[0]), "Collection");
                 assert_eq!(
-                    v.trash.place(&v.catalog, &v.catalog.trash[1]),
+                    Filter::place(&v.catalog, &v.catalog.trash[1]),
                     "Jazz (in Trash)"
                 );
                 cx.notify();
@@ -1400,6 +1412,43 @@ mod tests {
         })??;
         let submitted = super::super::tests::take_edits(&mut actions)?;
         assert_eq!(json!(submitted[0])["name"], "trash.purge");
+        Ok(())
+    }
+
+    #[gpui_kit::test]
+    fn tall_trash_fills_viewport(cx: &mut TestAppContext) {
+        let result = check_tall(cx);
+        assert!(result.is_ok(), "{result:?}");
+    }
+    fn check_tall(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, _events) =
+            super::super::tests::demo_window_at(cx, false, 1280., 1600.)?;
+        cx.update_window(window, |_, w, cx| {
+            shell.update(cx, |v, cx| v.go("trash", w, cx));
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+            shell.update(cx, |v, cx| -> anyhow::Result<()> {
+                v.catalog.trash.clear();
+                for i in 0..60_usize {
+                    let unit = json!({
+                        "id": format!("u{i}"), "rootId": format!("u{i}"), "name": format!("Album {i}"),
+                        "kind": "album", "parentId": null, "members": [], "lists": 0, "folders": 0,
+                        "artist": "Artist", "deletedAt": "2026-12-01", "expiresAt": "2026-12-31"
+                    });
+                    v.catalog.trash.push(serde_json::from_value(unit)?);
+                }
+                v.observe_trash(Vec::new());
+                // Scroll past the 12-row top overscan on a 1,600 px tall window (stride = 56 px -> ~29 visible rows).
+                v.scroll.set_offset(gpui_kit::point(px(0.), px(-15. * 56.)));
+                cx.notify();
+                Ok(())
+            })?;
+            w.render_frame(cx);
+            // Hardcoded 36 rows stopped at index 38; viewport-sized slicing must include row 45.
+            assert_eq!(w.find_all("unit-u45").len(), 1);
+            Ok(())
+        })??;
         Ok(())
     }
 }

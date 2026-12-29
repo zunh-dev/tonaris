@@ -17,7 +17,7 @@ pub(super) fn sharing_glyph(badge: crate::navigation::SharingBadge, id: &str) ->
         .items_center()
         .gap(px(2.))
         .flex_shrink_0()
-        .when(badge.inherited, |d| d.opacity(0.5))
+        .when(badge.inherited, |d| d.opacity(style::INHERITED_OPACITY))
         .when(badge.people, |d| {
             d.child(icon("Users", style::FG_TERTIARY).size(px(14.)))
         })
@@ -425,10 +425,7 @@ impl Workspace {
                 self.catalog
                     .items
                     .get(&self.rows[index].id)
-                    .is_some_and(|item| {
-                        tonaris_sync::core::normalize::SearchText::new(&item.name).tier(&key)
-                            == Some(0)
-                    })
+                    .is_some_and(|item| item.search.tier(&key) == Some(0))
             })
     }
 
