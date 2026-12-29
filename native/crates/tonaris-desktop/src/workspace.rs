@@ -377,6 +377,25 @@ impl Workspace {
 
         refused
     }
+    fn clear_inbox(&mut self, cx: &gpui_kit::App) {
+        self.watching = None;
+        self.catalog
+            .items
+            .retain(|id, _| !id.starts_with("shared/"));
+        if let Some(shared) = self.catalog.items.get_mut("shared") {
+            shared.children.clear();
+        }
+        if self.nav.current.id.starts_with("shared/") {
+            self.recover_removed_list(cx);
+            self.page = None;
+            self.page_load = None;
+            self.dialog = None;
+            self.inspector.description.clear();
+            self.inspector.fallback = None;
+        }
+        self.nav.reconcile(&self.catalog);
+        self.rebuild(false);
+    }
     pub fn receive(&mut self, library: Library, cx: &mut Context<'_, Self>) {
         let previous_share = self.library.share.as_ref().map(|s| s.copy.clone());
         let inbox_changed = match (&self.library.inbox, &library.inbox) {
@@ -393,22 +412,7 @@ impl Workspace {
             return;
         }
         if self.library.inbox.is_some() && library.inbox.is_none() {
-            self.watching = None;
-            self.catalog
-                .items
-                .retain(|id, _| !id.starts_with("shared/"));
-            if let Some(shared) = self.catalog.items.get_mut("shared") {
-                shared.children.clear();
-            }
-            if self.nav.current.id.starts_with("shared/") {
-                self.page = None;
-                self.page_load = None;
-                self.dialog = None;
-                self.inspector.description.clear();
-                self.inspector.fallback = None;
-            }
-            self.nav.reconcile(&self.catalog);
-            self.rebuild(false);
+            self.clear_inbox(cx);
         }
         let previous = self.library.copy.clone();
         self.library = library.clone();
@@ -470,7 +474,7 @@ impl Workspace {
                     } else {
                         v.form.results = results;
                     }
-                    v.install(catalog);
+                    v.install(catalog, cx);
                     v.observe_trash(operations);
                     v.refresh_page(cx);
                     v.query(cx);
@@ -480,7 +484,10 @@ impl Workspace {
         }));
         cx.notify();
     }
-    fn install(&mut self, catalog: Catalog) {
+    fn install(&mut self, catalog: Catalog, cx: &gpui_kit::App) {
+        if !catalog.items.contains_key(&self.nav.current.id) {
+            self.recover_removed_list(cx);
+        }
         let initial = self.catalog.items.is_empty();
         if let Some(root) = self.shared_root()
             && !catalog.items.contains_key(&self.nav.current.id)
@@ -822,7 +829,11 @@ impl Workspace {
         if self.dialog.is_some() || !self.finish_editor(w, cx) {
             return;
         }
-        self.inspector.review = false;
+        if self.inspector.review {
+            self.nav.current.selection = None;
+            self.inspector.review = false;
+            self.focus.focus(w, cx);
+        }
         self.inspector.scroll = gpui_kit::ScrollHandle::new();
         if self.nav.current.id.starts_with("shared/") && !self.field_access() {
             return;
@@ -1026,6 +1037,15 @@ impl Workspace {
                 Some(Dialog::Manage) => self.submit_manage(w, cx),
                 Some(Dialog::Add) => self.submit_add(w, cx),
                 _ => return,
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if self.dialog == Some(Dialog::ListActions) && matches!(key, "up" | "down") {
+            if key == "up" {
+                w.focus_prev(cx);
+            } else {
+                w.focus_next(cx);
             }
             cx.stop_propagation();
             return;

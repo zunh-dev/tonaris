@@ -1,9 +1,10 @@
+use super::super::{display::Header, inspector::ScrollingRow};
 use super::{Page, Workspace, button, column, line, note, page};
 use crate::style;
 use gpui_cn::{Input, InputEvent, InputState, Slider, SliderEvent, SliderState, Switch, Tooltip};
 use gpui_kit::{
-    App, Div, Entity, ScrollHandle, TestSupportExt as _, Window, base::Disableable as _, div,
-    point, prelude::*, px, rgb,
+    App, Div, Entity, FocusHandle, TestSupportExt as _, Window, base::Disableable as _, div, point,
+    prelude::*, px, rgb,
 };
 use serde_json::{Value, json};
 use tonaris_sync::core::normalize::search_key;
@@ -13,7 +14,7 @@ const PAGE: usize = 60;
 pub(super) struct CoverStrip {
     pub(super) search: Entity<InputState>,
     pub(super) crop: Entity<SliderState>,
-    scroll: ScrollHandle,
+    row: ScrollingRow,
     offset: usize,
     observed: Value,
     current: Value,
@@ -26,9 +27,6 @@ fn position(saved: &Value) -> u8 {
         .as_u64()
         .and_then(|n| u8::try_from(n).ok())
         .unwrap_or(50)
-}
-fn choice(saved: &Value) -> Value {
-    json!({"headerAlbumId":saved["headerAlbumId"],"headerQuiet":saved["headerQuiet"],"headerPosition":saved["headerPosition"]})
 }
 fn start(p: &Page) -> usize {
     let i = p.saved["headerAlbumId"]
@@ -85,11 +83,11 @@ impl CoverStrip {
             cx.notify();
         })
         .detach();
-        let current = choice(&p.saved);
+        let current = Header::choice(&p.saved);
         let strip = Self {
             search,
             crop,
-            scroll: ScrollHandle::new(),
+            row: ScrollingRow::default(),
             offset: start(p),
             observed: current.clone(),
             current,
@@ -98,6 +96,9 @@ impl CoverStrip {
         };
         strip.reveal(p);
         strip
+    }
+    pub(super) fn prepare(&mut self, p: &Page, w: &Window, cx: &App) {
+        self.row.prepare(p.candidates.len().min(PAGE) + 2, w, cx);
     }
     pub(super) fn filter(&mut self, p: &Page, cx: &App) {
         let term = search_key(self.search.read(cx).value().trim());
@@ -116,7 +117,7 @@ impl CoverStrip {
     }
     fn go(&mut self, offset: usize) {
         self.offset = offset;
-        self.scroll.set_offset(point(px(0.), px(0.)));
+        self.row.scroll.set_offset(point(px(0.), px(0.)));
     }
     fn reveal(&self, p: &Page) {
         if let Some(id) = self.current["headerAlbumId"].as_str()
@@ -127,7 +128,8 @@ impl CoverStrip {
                 .take(PAGE)
                 .position(|k| k == id)
         {
-            self.scroll
+            self.row
+                .scroll
                 .scroll_to_item(index + usize::from(self.offset > 0));
         }
     }
@@ -136,7 +138,7 @@ impl CoverStrip {
             || self.observed["headerQuiet"] != p.saved["headerQuiet"]
             || self.observed["headerPosition"] != p.saved["headerPosition"]
         {
-            let previous = std::mem::replace(&mut self.observed, choice(&p.saved));
+            let previous = std::mem::replace(&mut self.observed, Header::choice(&p.saved));
             for key in ["headerAlbumId", "headerQuiet", "headerPosition"] {
                 if previous[key] != self.observed[key]
                     && !(key == "headerPosition" && self.dragging.is_some())
@@ -201,8 +203,14 @@ impl Workspace {
         }
         self.commit_header(&base, changes.clone(), w, cx);
     }
-    fn cover_page(label: &'static str, at: usize, cx: &Context<'_, Self>) -> impl IntoElement {
+    fn cover_page(
+        label: &'static str,
+        at: usize,
+        target: &FocusHandle,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement {
         button(label)
+            .track_focus(target)
             .px(px(6.))
             .child(label)
             .on_click(cx.listener(move |v, _, _, cx| {
@@ -224,7 +232,9 @@ impl Workspace {
                     .px(px(8.))
                     .aria_selected(auto)
                     .child("Auto")
-                    .on_click(cx.listener(|v, _, w, cx| v.set_header(&choice(&Value::Null), w, cx)))
+                    .on_click(cx.listener(|v, _, w, cx| {
+                        v.set_header(&Header::choice(&Value::Null), w, cx);
+                    }))
                     .test_support(),
             )
             .child(div().flex_1())
@@ -268,16 +278,22 @@ impl Workspace {
             .min(candidates.len().saturating_sub(1) / PAGE * PAGE);
         let mut row = line()
             .gap_0()
-            .h(px(58.))
+            .h(px(60.))
             .w_full()
             .id("cover-strip")
             .overflow_x_scroll()
-            .track_scroll(&s.scroll);
+            .track_scroll(&s.row.scroll);
         if start > 0 {
-            row = row.child(Self::cover_page("Earlier covers", start - PAGE, cx));
+            row = row.child(Self::cover_page(
+                "Earlier covers",
+                start - PAGE,
+                &s.row.targets[0],
+                cx,
+            ));
         }
         let active = p.header(&s.current).map(|a| &a.id);
-        for id in candidates.iter().skip(start).take(PAGE) {
+        let before = usize::from(start > 0);
+        for (i, id) in candidates.iter().skip(start).take(PAGE).enumerate() {
             let Some(a) = p.albums.get(id) else { continue };
             let selected = !quiet && active == Some(id);
             let name = a.title.clone();
@@ -288,22 +304,29 @@ impl Workspace {
                     .role(gpui_kit::Role::Button)
                     .aria_label(format!("Header from {name}"))
                     .aria_selected(selected)
-                    .focusable()
+                    .track_focus(&s.row.targets[before + i])
                     .tab_stop(true)
                     .cursor_pointer()
-                    .size(px(56.))
+                    .size(px(60.))
                     .flex_shrink_0()
                     .p(px(2.))
-                    .rounded(px(7.))
+                    .rounded(px(9.))
                     .border_2()
-                    .border_color(rgb(if selected {
-                        style::FOCUS
-                    } else {
-                        style::BG_PANEL
-                    }))
-                    .focus_visible(|d| d.border_color(rgb(style::FG_PRIMARY)))
+                    .border_color(rgb(style::BG_PANEL))
+                    .focus_visible(|d| d.border_color(rgb(style::FOCUS)))
                     .tooltip(move |_, cx| Tooltip::build(name.clone(), cx))
-                    .child(self.covers.sleeve(a, 48.))
+                    .child(
+                        div()
+                            .size(px(52.))
+                            .rounded(px(6.))
+                            .border_2()
+                            .border_color(rgb(if selected {
+                                style::FOCUS
+                            } else {
+                                style::BG_PANEL
+                            }))
+                            .child(self.covers.sleeve(a, 48.)),
+                    )
                     .on_click(cx.listener(move |v, _, w, cx| {
                         v.set_header(&json!({"headerAlbumId":key,"headerQuiet":null}), w, cx);
                     }))
@@ -314,7 +337,12 @@ impl Workspace {
             row = row.child(note("No matching covers"));
         }
         if start + PAGE < candidates.len() {
-            row = row.child(Self::cover_page("More covers", start + PAGE, cx));
+            row = row.child(Self::cover_page(
+                "More covers",
+                start + PAGE,
+                &s.row.targets[before + PAGE],
+                cx,
+            ));
         }
         row
     }

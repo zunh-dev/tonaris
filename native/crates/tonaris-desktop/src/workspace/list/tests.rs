@@ -41,7 +41,8 @@ fn edit_list(cx: &mut TestAppContext) -> anyhow::Result<()> {
         }
         w.click("List actions", cx);
         w.render_frame(cx);
-        w.click("Rename", cx);
+        w.press("down", cx);
+        w.press("enter", cx);
         w.render_frame(cx);
         let list = shell
             .read(cx)
@@ -225,5 +226,216 @@ fn compact(cx: &mut TestAppContext) -> anyhow::Result<()> {
         Ok(())
     })??;
     assert!(take_edits(&mut rx).is_err());
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn list_panel_removal(cx: &mut TestAppContext) {
+    let result = removed_list(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn removed_list(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, mut rx) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        w.press("e", cx);
+        w.render_frame(cx);
+        shell.update(cx, |v, cx| -> anyhow::Result<()> {
+            let fields = v.inspector.list.as_ref().context("missing list")?;
+            fields.set(Field::Description, "Unsent note".into(), w, cx);
+            let mut catalog = std::mem::take(&mut v.catalog);
+            catalog.items.remove(&v.nav.current.id);
+            v.install(catalog, cx);
+            assert!(v.inspector.list.is_none());
+            assert_eq!(v.recovered, ["Unsent note"]);
+            assert!(v.share_notice.is_some());
+            Ok(())
+        })
+    })??;
+    assert!(take_edits(&mut rx).is_err());
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn list_panel_keyboard_covers(cx: &mut TestAppContext) {
+    let result = keyboard_covers(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn keyboard_covers(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, mut rx) = demo_window_at(cx, true, 960., 680.)?;
+    cx.update_window(window, |_, w, _| w.activate_window())?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        w.press("e", cx);
+        shell.update(cx, |v, cx| v.toggle_panel(w, cx));
+        w.render_frame(cx);
+        let ids = shell
+            .read(cx)
+            .page
+            .as_ref()
+            .context("list")?
+            .candidates
+            .clone();
+        w.click(format!("header-{}", ids[0]), cx);
+        take_edits(&mut rx)?;
+        for id in ids.iter().skip(1) {
+            w.press("tab", cx);
+            w.render_frame(cx);
+            let targets = w.find_all(format!("header-{id}"));
+            let tile = targets.first().context("cover")?;
+            assert!(
+                tile.visible() && tile.bounds().right() <= px(960.),
+                "{tile:?}"
+            );
+        }
+        w.press("enter", cx);
+        let changes = serde_json::to_value(take_edits(&mut rx)?)?;
+        assert_eq!(
+            changes[0]["args"]["headerAlbumId"],
+            *ids.last().context("cover")?
+        );
+        Ok(())
+    })?
+}
+
+#[gpui_kit::test]
+fn list_panel_remote_name(cx: &mut TestAppContext) {
+    let result = remote_name(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn remote_name(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, mut rx) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, _| w.activate_window())?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        w.press("e", cx);
+        w.render_frame(cx);
+        w.click("List actions", cx);
+        w.render_frame(cx);
+        w.click("Rename", cx);
+        w.render_frame(cx);
+        w.input("Mine", cx);
+        shell.update(cx, |v, _| {
+            v.catalog
+                .items
+                .get_mut(&v.nav.current.id)
+                .context("item")
+                .map(|item| item.name = "Theirs".into())
+        })?;
+        w.render_frame(cx);
+        let list = shell.read(cx).inspector.list.as_ref().context("list")?;
+        assert_eq!(list.text(Field::Name, cx), "Mine");
+        list.name.clone().update(cx, |v, cx| v.select_all(w, cx));
+        w.input("Late night", cx);
+        w.press("tab", cx);
+        Ok(())
+    })??;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        let list = shell.read(cx).inspector.list.as_ref().context("list")?;
+        assert_eq!(list.text(Field::Name, cx), "Theirs");
+        assert_eq!(list.base["name"], "Theirs");
+        assert!(take_edits(&mut rx).is_err());
+        Ok(())
+    })?
+}
+
+#[gpui_kit::test]
+fn list_panel_permissions(cx: &mut TestAppContext) {
+    let result = shared_list(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn shared_list(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    use crate::{active_share::SharedCopy, sleeves};
+    use std::sync::Arc;
+    use tonaris_sync::{Paths, Status, Store};
+
+    let (shell, window, mut rx) = demo_window(cx, false)?;
+    let mut library = cx.update(|cx| shell.read(cx).library.clone());
+    let mut snapshot = json!(library.demo);
+    let demo = library.demo.as_ref().context("shared list")?;
+    let root = demo.root_id.clone();
+    let album = demo.albums[1].id.clone();
+    snapshot["fields"] = json!([]);
+    snapshot["fieldValues"] = json!([]);
+    let temp = tempfile::tempdir()?;
+    let paths = Paths::at(temp.path(), temp.path(), "https://a.test", sleeves::OWNER)?;
+    let mut store = Store::open(paths, Some(&root))?;
+    let mut publish = |role: &str, cx: &mut TestAppContext| -> anyhow::Result<()> {
+        snapshot["role"] = json!(role);
+        store.shared(&serde_json::from_value(snapshot.clone())?)?;
+        let mut copy = store.snapshot();
+        Arc::make_mut(&mut copy).status = Status::Live;
+        library.share = Some(SharedCopy {
+            root: root.clone(),
+            copy,
+        });
+        cx.update(|cx| shell.update(cx, |v, cx| v.receive(library.clone(), cx)));
+        cx.run_until_parked();
+        Ok(())
+    };
+    publish("edit", cx)?;
+    cx.update_window(window, |_, w, cx| {
+        shell.update(cx, |v, cx| v.go(&format!("shared/{root}/{root}"), w, cx));
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        shell.update(cx, |v, cx| v.toggle_edit(w, cx));
+        w.render_frame(cx);
+        w.click("List actions", cx);
+        w.render_frame(cx);
+        assert!(w.find_all("Delete list").is_empty());
+        assert_eq!(w.find_all("Color and icon…").len(), 1);
+        w.click("Rename", cx);
+        w.render_frame(cx);
+        w.input("Summer 2027", cx);
+        shell.update(cx, |v, cx| assert!(v.finish_list(w, cx)));
+        w.render_frame(cx);
+        w.click(format!("header-{album}"), cx);
+        w.render_frame(cx);
+        let (target, edits) = std::iter::from_fn(|| rx.try_recv().ok())
+            .find_map(|e| {
+                if let Action::ForShare(r, e) = e
+                    && let Action::Edit(edits) = *e
+                {
+                    Some((r, edits))
+                } else {
+                    None
+                }
+            })
+            .context("share edit")?;
+        assert_eq!(target, root);
+        assert_eq!(json!(edits[0])["name"], "container.rename");
+        assert_eq!(json!(edits[0])["args"]["id"], root);
+        let personal = take_edits(&mut rx)?;
+        assert_eq!(json!(personal[0])["name"], "view.set");
+        assert_eq!(json!(personal[0])["args"]["headerAlbumId"], album);
+        assert_eq!(json!(personal[0])["args"]["viewKey"], root);
+        let field = shell
+            .read(cx)
+            .inspector
+            .list
+            .as_ref()
+            .context("list")?
+            .description
+            .clone();
+        field.update(cx, |v, cx| v.set_value("unsubmitted", w, cx));
+        Ok(())
+    })??;
+    publish("view", cx)?;
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(shell.read(cx).recovered.iter().any(|s| s == "unsubmitted"));
+        assert!(shell.read(cx).inspector.list.is_none());
+        assert!(w.find_all("list-name").is_empty());
+        assert!(w.find_all("List actions").is_empty());
+    })?;
     Ok(())
 }

@@ -140,7 +140,15 @@ impl ListPanel {
         {
             let current = values(item);
             for (field, key) in FIELDS {
-                if current[key] != self.observed[key] && !self.changed(field, key, cx) {
+                // Keep a concurrent update pending until the local draft is committed or undone.
+                if current[key] != self.observed[key]
+                    && !self.changed(field, key, cx)
+                    && self.focused(w, cx) != Some(field)
+                {
+                    self.observed[key] = current[key].clone();
+                    if self.base[key] == current[key] {
+                        continue;
+                    }
                     self.base[key] = current[key].clone();
                     self.set(
                         field,
@@ -150,7 +158,6 @@ impl ListPanel {
                     );
                 }
             }
-            self.observed = current;
         }
         self.covers.refresh(p, w, cx);
     }
@@ -220,6 +227,19 @@ impl ListPanel {
     }
 }
 impl Workspace {
+    pub(super) fn recover_removed_list(&mut self, cx: &App) {
+        if let Some(fields) = self.inspector.list.take() {
+            let count = self.recovered.len();
+            fields.recover(cx, &mut self.recovered);
+            if self.recovered.len() > count {
+                self.share_notice =
+                    Some("This list is no longer available. Your unsaved text is in Activity.");
+            }
+        }
+        if self.dialog == Some(Dialog::ListActions) {
+            self.dialog = None;
+        }
+    }
     pub(super) fn is_list(&self) -> bool {
         self.catalog
             .items
@@ -227,6 +247,9 @@ impl Workspace {
             .is_some_and(|item| item.kind == Some(ContainerKind::List))
     }
     pub(super) fn prepare_list(&mut self, p: &Page, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.inspector
+            .decades
+            .prepare(p.stats.decade_count(), w, cx);
         if !self.is_list() || !self.device.editing || !self.field_access() {
             self.inspector.list = None;
             return;
@@ -238,6 +261,9 @@ impl Workspace {
             fields.refresh(item, p, w, cx);
         } else {
             self.inspector.list = Some(ListPanel::new(item, p, w, cx));
+        }
+        if let Some(fields) = &mut self.inspector.list {
+            fields.covers.prepare(p, w, cx);
         }
     }
     fn list_event(
@@ -311,6 +337,14 @@ impl Workspace {
                 cx.notify();
                 return false;
             }
+            if let Some(item) = self.catalog.items.get(&list.route) {
+                let current = values(item);
+                for (field, key) in FIELDS {
+                    if list.changed(field, key, cx) {
+                        list.observed[key] = current[key].clone();
+                    }
+                }
+            }
             list.base = next;
             for (field, key) in FIELDS {
                 if list.changed(field, key, cx) {
@@ -354,7 +388,13 @@ impl Workspace {
             } else {
                 "description"
             };
-            list.base[key] = list.observed[key].clone();
+            if let Some(item) = self.catalog.items.get(&list.route) {
+                let current = values(item);
+                if current[key] != list.observed[key] {
+                    list.observed[key] = current[key].clone();
+                    list.base[key] = current[key].clone();
+                }
+            }
             list.set(
                 field,
                 list.base[key].as_str().unwrap_or_default().into(),
@@ -428,13 +468,19 @@ impl Workspace {
         bar
     }
     pub(super) fn list_actions(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
-        for (label, glyph) in [
-            ("Rename", "Pencil"),
-            ("Color, icon and location…", "Settings"),
-            ("Delete list", "Trash2"),
+        let top = self.shared_root() == Some(page::raw(&self.nav.current.id));
+        let details = if top {
+            "Color and icon…"
+        } else {
+            "Color, icon and location…"
+        };
+        for (label, glyph, mode) in [
+            ("Rename", "Pencil", None),
+            (details, "Settings", Some(Mode::Edit)),
+            ("Delete list", "Trash2", Some(Mode::Remove)),
         ] {
-            let delete = label == "Delete list";
-            if delete && self.shared_root() == Some(page::raw(&self.nav.current.id)) {
+            let delete = mode == Some(Mode::Remove);
+            if top && delete {
                 continue;
             }
             body = body.child(
@@ -456,21 +502,13 @@ impl Workspace {
                         if !v.is_list() || !v.field_access() {
                             return;
                         }
-                        if label == "Rename" {
-                            if let Some(fields) = &v.inspector.list {
-                                fields.name.update(cx, |n, cx| {
-                                    n.focus(w, cx);
-                                    n.select_all(w, cx);
-                                });
-                            }
-                        } else {
-                            v.manage(
-                                &v.nav.current.id.clone(),
-                                if delete { Mode::Remove } else { Mode::Edit },
-                                None,
-                                w,
-                                cx,
-                            );
+                        if let Some(mode) = mode {
+                            v.manage(&v.nav.current.id.clone(), mode, None, w, cx);
+                        } else if let Some(fields) = &v.inspector.list {
+                            fields.name.update(cx, |n, cx| {
+                                n.focus(w, cx);
+                                n.select_all(w, cx);
+                            });
                         }
                     }))
                     .test_support(),

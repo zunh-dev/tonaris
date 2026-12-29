@@ -10,9 +10,33 @@ use super::{
     toolbar::button,
 };
 use crate::style::{self, icon};
-use gpui_kit::{Div, ScrollHandle, TestSupportExt as _, Window, div, prelude::*, px, rgb};
+use gpui_kit::{
+    App, Div, FocusHandle, ScrollHandle, TestSupportExt as _, Window, div, prelude::*, px, rgb,
+};
 use std::collections::{BTreeMap, HashMap};
 use tonaris_sync::core::wire::Album;
+
+/// GPUI moves focus on Tab but leaves horizontal scroll offsets unchanged.
+#[derive(Default)]
+pub(super) struct ScrollingRow {
+    pub scroll: ScrollHandle,
+    pub targets: Vec<FocusHandle>,
+    active: Option<usize>,
+}
+impl ScrollingRow {
+    pub fn prepare(&mut self, count: usize, w: &Window, cx: &App) {
+        self.targets
+            .resize_with(count, || cx.focus_handle().tab_stop(true));
+        let next = self.targets.iter().position(|f| f.is_focused(w));
+        if next != self.active
+            && let Some(i) = next
+            && w.last_input_was_keyboard()
+        {
+            self.scroll.scroll_to_item(i);
+        }
+        self.active = next;
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Inspector {
@@ -28,6 +52,7 @@ pub(super) struct Inspector {
     pub review: bool,
     gap: Gap,
     decades_hidden: bool,
+    pub decades: ScrollingRow,
 }
 
 #[derive(Default, Copy, Clone)]
@@ -46,6 +71,9 @@ pub(super) struct Stats {
     missing: Vec<usize>,
 }
 impl Stats {
+    pub(super) fn decade_count(&self) -> usize {
+        self.decades.len()
+    }
     fn for_gap(&self, gap: Gap) -> &[usize] {
         match gap {
             Gap::Any => &self.missing,
@@ -282,26 +310,29 @@ impl Workspace {
                 ),
         );
         if !hidden && !stats.decades.is_empty() {
-            body = body.child(Self::chart(stats, cx));
+            body = body.child(self.chart(stats, cx));
         }
         body
     }
-    fn chart(stats: &Stats, cx: &Context<'_, Self>) -> Div {
+    fn chart(&self, stats: &Stats, cx: &Context<'_, Self>) -> Div {
         let peak = stats.decades.values().map(|(n, _)| *n).max().unwrap_or(1);
         let mut chart = div()
             .id("decade-chart")
             .flex()
             .w_full()
             .h(px(94.))
-            .overflow_x_scroll();
-        for (&decade, &(n, index)) in &stats.decades {
+            .overflow_x_scroll()
+            .track_scroll(&self.inspector.decades.scroll);
+        for ((&decade, &(n, index)), target) in
+            stats.decades.iter().zip(&self.inspector.decades.targets)
+        {
             let height = (42. * units(n) / units(peak)).max(1.);
             chart = chart.child(
                 div()
                     .id(format!("decade-{decade}"))
                     .role(gpui_kit::Role::Button)
                     .aria_label(format!("Jump to the {decade}s, {n} albums"))
-                    .focusable()
+                    .track_focus(target)
                     .tab_stop(true)
                     .flex_1()
                     .min_w(px(48.))

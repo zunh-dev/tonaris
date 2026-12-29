@@ -127,8 +127,18 @@ fn check(
                         w.find_all("Decades").len() == usize::from(count > 0),
                         "Incorrect statistics"
                     );
+                    if count > 0 {
+                        w.click("Link", cx);
+                        w.render_frame(cx);
+                        ensure!(shell.read(cx).inspector.review, "Review missing links");
+                    }
                     w.press("e", cx);
                     w.render_frame(cx);
+                    ensure!(
+                        shell.read(cx).nav.current.selection.is_none(),
+                        "Review left an album open"
+                    );
+                    ensure!(w.find_all("list-name").is_empty());
                 }
                 let view = shell.read(cx);
                 let page = view.page.as_ref().context("missing page")?;

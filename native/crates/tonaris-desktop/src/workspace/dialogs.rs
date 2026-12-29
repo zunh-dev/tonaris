@@ -140,21 +140,23 @@ impl Workspace {
             .border_color(rgb(style::BORDER_SUBTLE))
             .rounded_lg()
             .shadow_lg()
-            .p(px(16.))
+            .p(px(if kind == Dialog::ListActions { 6. } else { 16. }))
             .gap(px(12.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(heading(title))
-                    .child(
-                        button("Close dialog")
-                            .w(px(28.))
-                            .child(icon("X", style::FG_SECONDARY))
-                            .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
-                    ),
-            )
+            .when(kind != Dialog::ListActions, |card| {
+                card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(heading(title))
+                        .child(
+                            button("Close dialog")
+                                .w(px(28.))
+                                .child(icon("X", style::FG_SECONDARY))
+                                .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
+                        ),
+                )
+            })
             .child(
                 div()
                     .id("dialog-body")
@@ -184,7 +186,11 @@ impl Workspace {
             .occlude()
             .flex()
             .flex_col()
-            .pt(px(56.))
+            .pt(px(if kind == Dialog::ListActions {
+                94.
+            } else {
+                56.
+            }))
             .pb(px(20.))
             .px(px(12.))
             .items_center()
