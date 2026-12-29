@@ -66,6 +66,7 @@ enum Dialog {
     Manual,
     Services,
     Artwork,
+    Destinations,
     Browser,
     Groups,
     Description,
@@ -642,6 +643,9 @@ impl Workspace {
                     Arc::new(p)
                 });
                 if let Some(page) = &v.page {
+                    if let Some(editor) = &mut v.inspector.editor {
+                        editor.reload = true;
+                    }
                     if let Some(fields) = &mut v.inspector.list {
                         fields.reload_covers(page, cx);
                     }
@@ -668,11 +672,13 @@ impl Workspace {
                     {
                         v.nav.current.standalone = false;
                         v.nav.current.selection = None;
-                        if let Some(editor) = &mut v.inspector.editor {
-                            editor.detached = true;
+                        if v.inspector.editor.as_ref().is_some_and(|e| e.album)
+                            && let Some(e) = v.inspector.editor.take()
+                        {
+                            e.take_input(cx, &mut v.recovered);
                         }
                         v.inspector.picker = None;
-                        if v.dialog == Some(Dialog::Artwork) {
+                        if matches!(v.dialog, Some(Dialog::Artwork | Dialog::Destinations)) {
                             v.dialog = None;
                         }
                         v.message = Some("The album left this view.".into());
@@ -744,7 +750,9 @@ impl Workspace {
         change: impl FnOnce(&mut Navigation),
     ) {
         if !self.finish_editor(w, cx) {
-            self.close(w, cx);
+            if self.dialog.is_some() {
+                self.close(w, cx);
+            }
             return;
         }
         if matches!(
@@ -835,6 +843,8 @@ impl Workspace {
             }
             self.drawer = !self.drawer;
             self.nav.current.panel = false;
+            self.nav.current.selection = None;
+            self.nav.current.standalone = false;
         } else {
             self.device.sidebar_hidden = !self.device.sidebar_hidden;
             self.save();
@@ -965,6 +975,9 @@ impl Workspace {
     fn close(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         if self.dialog == Some(Dialog::Search) {
             self.palette.clear();
+        }
+        if self.dialog == Some(Dialog::Destinations) {
+            self.clear_destinations();
         }
         if self.dialog == Some(Dialog::Review) {
             self.activity.review = None;
@@ -1134,6 +1147,31 @@ impl Workspace {
             }
         }
     }
+    fn album_open(&self) -> bool {
+        self.nav.current.panel
+            && !self.drawer
+            && self.field_access()
+            && self.nav.current.selection.as_ref().is_some_and(|id| {
+                self.page
+                    .as_ref()
+                    .is_some_and(|p| p.albums.contains_key(id))
+            })
+    }
+    fn edit_open_album(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        if !self.album_open() || !self.finish_editor(w, cx) {
+            return false;
+        }
+        if !self.device.editing {
+            self.toggle_edit(w, cx);
+        }
+        if let Some(page) = self.page.clone() {
+            self.prepare_album(&page, w, cx);
+        }
+        self.inspector
+            .editor
+            .as_ref()
+            .is_some_and(editor::Editor::panel)
+    }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
         let key = e.keystroke.key.as_str();
         if self.dialog.is_none()
@@ -1170,13 +1208,23 @@ impl Workspace {
             && self.can_add()
         {
             if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                self.pasted(&text, w, cx);
+                if !self.paste_album_links(&text, w, cx) {
+                    self.pasted(&text, w, cx);
+                }
                 cx.stop_propagation();
             }
             return;
         }
         if key == "l" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
             self.open(Dialog::Path, w, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if key == "l"
+            && e.keystroke.modifiers == gpui_kit::Modifiers::default()
+            && self.album_open()
+        {
+            self.open_destinations(w, cx);
             cx.stop_propagation();
             return;
         }
@@ -1264,6 +1312,7 @@ impl Render for Workspace {
             .track_focus(&self.focus)
             .key_context("Workspace")
             .capture_action(cx.listener(Self::submit_input))
+            .capture_key_down(cx.listener(Self::destination_key))
             .capture_key_down(cx.listener(Self::palette_key))
             .capture_key_down(cx.listener(Self::map_key))
             .on_key_down(cx.listener(Self::key))
@@ -1299,6 +1348,7 @@ impl Render for Workspace {
             body = body.child(self.tree_view(layout.sidebar, cx));
         }
         if let Some(page) = self.visible_page() {
+            self.prepare_album(&page, w, cx);
             self.prepare_list(&page, w, cx);
             if !self.nav.current.standalone
                 || !self.nav.current.panel

@@ -199,7 +199,12 @@ impl Workspace {
             cx.notify();
         }
     }
-    pub(super) fn ask_album(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn ask_album(
+        &mut self,
+        include_checked: bool,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if !self.can_add() || !self.finish_editor(w, cx) {
             return;
         }
@@ -210,7 +215,7 @@ impl Workspace {
             .inspector
             .checked
             .iter()
-            .filter(|id| p.albums.contains_key(*id))
+            .filter(|id| include_checked && p.albums.contains_key(*id))
             .cloned()
             .collect::<Vec<_>>();
         if ids.is_empty()

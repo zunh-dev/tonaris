@@ -630,7 +630,6 @@ impl Workspace {
                     body = body.child(editor.full_form(
                         div().flex().flex_col().gap(px(10.)),
                         cx,
-                        true,
                         false,
                     ));
                     if !form.fields.is_empty() {
@@ -1066,7 +1065,7 @@ impl Workspace {
         if let Some(source) = hints["prefill"]["source"].as_str() {
             body = body.child(note(format!("Suggestions from {source}")));
         }
-        body = body.child(e.full_form(div().flex().flex_col().gap(px(9.)), cx, true, true));
+        body = body.child(e.full_form(div().flex().flex_col().gap(px(9.)), cx, true));
         self.add_error(body)
             .child(
                 button("Save details")

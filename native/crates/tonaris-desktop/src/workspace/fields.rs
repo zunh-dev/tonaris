@@ -39,7 +39,7 @@ pub(super) struct Fields {
 }
 #[derive(Default)]
 pub(super) struct Definitions {
-    fields: Vec<Field>,
+    pub(super) fields: Vec<Field>,
     errors: Vec<Refusal>,
     demo: Option<Vec<(Value, bool)>>,
 }
@@ -505,6 +505,13 @@ impl Workspace {
     }
     pub(super) fn active_field(&mut self, index: usize) -> Option<&mut Entry> {
         match self.dialog {
+            None => self
+                .inspector
+                .editor
+                .as_mut()?
+                .custom
+                .get_mut(index)
+                .map(|a| &mut a.entry),
             Some(Dialog::Add) => self.form.fields.get_mut(index),
             Some(Dialog::Field) => self.fields.form.as_mut()?.entry.as_mut(),
             _ => None,
@@ -705,7 +712,7 @@ impl Workspace {
         }
         cx.notify();
     }
-    fn visible_definitions(&self) -> Option<&Definitions> {
+    pub(super) fn visible_definitions(&self) -> Option<&Definitions> {
         if self.nav.current.id.starts_with("shared/") {
             self.page
                 .as_ref()
@@ -725,7 +732,7 @@ impl Workspace {
             self.library.copy.access == Access::Owned
         }
     }
-    fn field_rows(&self, album: &str) -> Option<std::sync::Arc<Vec<Value>>> {
+    pub(super) fn field_rows(&self, album: &str) -> Option<std::sync::Arc<Vec<Value>>> {
         self.library
             .shared(&self.nav.current.id)
             .unwrap_or(&self.library.copy)
@@ -738,6 +745,22 @@ impl Workspace {
             .gap(px(6.))
             .child(note(f.name.clone()).text_size(px(12.)))
             .children(self.activity.marker(&format!("{album}:{}", f.id), false))
+    }
+    fn add_field_button(key: String, open: bool, cx: &Context<'_, Self>) -> Div {
+        line().child(
+            button("Add field")
+                .gap(px(5.))
+                .child(style::icon(
+                    if open { "ChevronDown" } else { "Plus" },
+                    style::FG_SECONDARY,
+                ))
+                .child("Add field")
+                .on_click(cx.listener(move |v, _, _, cx| {
+                    v.fields.applying = (!open).then(|| key.clone());
+                    cx.notify();
+                }))
+                .test_support(),
+        )
     }
     pub(super) fn album_fields(&self, mut body: Div, album: &str, cx: &Context<'_, Self>) -> Div {
         let Some(definitions) = self.visible_definitions() else {
@@ -767,21 +790,7 @@ impl Workspace {
                     break;
                 }
                 let open = self.fields.applying.as_deref() == Some(album);
-                let key = album.to_owned();
-                body = body.child(
-                    button("Add field")
-                        .gap(px(5.))
-                        .child(style::icon(
-                            if open { "ChevronDown" } else { "Plus" },
-                            style::FG_SECONDARY,
-                        ))
-                        .child("Add field")
-                        .on_click(cx.listener(move |v, _, _, cx| {
-                            v.fields.applying = (!open).then(|| key.clone());
-                            cx.notify();
-                        }))
-                        .test_support(),
-                );
+                body = body.child(Self::add_field_button(album.to_owned(), open, cx));
                 if !open {
                     break;
                 }
@@ -792,6 +801,17 @@ impl Workspace {
                 .find(|r| r["fieldId"] == f.id)
                 .and_then(|r| r.get("value"));
             let label = display(f, value);
+            if self.dialog != Some(Dialog::Field)
+                && let Some((i, a)) = self
+                    .inspector
+                    .editor
+                    .as_ref()
+                    .filter(|e| e.id == album)
+                    .and_then(|e| e.custom.iter().enumerate().find(|(_, a)| a.id() == f.id))
+            {
+                body = body.child(a.row(i, self.field_marker(f, album), label, cx));
+                continue;
+            }
             let line = div()
                 .flex()
                 .flex_col()
