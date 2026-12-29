@@ -303,6 +303,27 @@ impl Workspace {
             }
         }
     }
+    fn check_draft_fields(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        let Ok(rows) = self.library.copy.all("field") else {
+            return false;
+        };
+        let latest = rows
+            .iter()
+            .filter_map(|row| Field::deserialize(row).ok())
+            .collect::<Vec<_>>();
+        let mut valid = true;
+        self.form.fields.retain_mut(|entry| {
+            let keep = latest.iter().any(|f| entry.matches(f));
+            valid &= !entry.applied() || (keep && entry.reconcile(&latest));
+            keep
+        });
+        for f in latest {
+            if !self.form.fields.iter().any(|e| e.matches(&f)) {
+                self.form.fields.push(Entry::new(f, w, cx));
+            }
+        }
+        valid
+    }
     fn add(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.can_add()
             || !self
@@ -312,6 +333,11 @@ impl Workspace {
                 .is_some_and(|i| i.albums() && !i.id.starts_with("shared/"))
         {
             self.form.error = Some("Choose an available destination.".into());
+            cx.notify();
+            return;
+        }
+        if self.form.tab == Tab::Manual && !self.check_draft_fields(w, cx) {
+            self.form.error = Some("A field changed. Review your choices before saving.".into());
             cx.notify();
             return;
         }

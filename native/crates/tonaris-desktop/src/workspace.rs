@@ -90,6 +90,7 @@ pub struct Workspace {
     browse: Entity<Browse>,
     load: Option<Task<()>>,
     pending_share: Option<String>,
+    watching: Option<String>,
     keyboard: bool,
     organize: organize::Organizer,
     form: add::Form,
@@ -164,6 +165,7 @@ impl Workspace {
             browse,
             load: None,
             pending_share: None,
+            watching: None,
             keyboard: false,
             organize: organize::Organizer::default(),
             form: add::Form::new(w, cx),
@@ -191,7 +193,32 @@ impl Workspace {
         let _ = self.actions.send(action);
     }
     pub fn receive(&mut self, library: Library, cx: &mut Context<'_, Self>) {
-        let changed = !Arc::ptr_eq(&self.library.copy, &library.copy)
+        let current = &self.nav.current.id;
+        let old = self.library.shared(current);
+        let fresh = library.shared(current);
+        let changed = match (old, fresh) {
+            (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+            (None, None) => false,
+            _ => true,
+        };
+        let removed = old.is_some()
+            && (fresh.is_none()
+                || old.map(|s| s.access) != fresh.map(|s| s.access)
+                || self.nav.current.selection.as_ref().is_some_and(|id| {
+                    fresh.is_some_and(|s| {
+                        !matches!(s.record::<serde_json::Value>("album", id), Ok(Some(_)))
+                    })
+                }));
+        if removed {
+            self.page = None;
+            self.page_load = None;
+            self.dialog = None;
+            self.fields.close();
+            self.inspector = inspector::Inspector::default();
+            self.covers = art::Covers::default();
+        }
+        let changed = changed
+            || !Arc::ptr_eq(&self.library.copy, &library.copy)
             || match (&self.library.inbox, &library.inbox) {
                 (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
                 (None, None) => false,
@@ -201,6 +228,7 @@ impl Workspace {
             return;
         }
         if self.library.inbox.is_some() && library.inbox.is_none() {
+            self.watching = None;
             self.catalog
                 .items
                 .retain(|id, _| !id.starts_with("shared/"));
@@ -287,6 +315,12 @@ impl Workspace {
         self.rebuild(initial);
     }
     fn refresh_page(&mut self, cx: &Context<'_, Self>) {
+        self.check_fields(cx);
+        let root = crate::active_share::root(&self.nav.current.id);
+        if self.library.demo.is_none() && self.watching.as_deref() != root {
+            self.watching = root.map(str::to_owned);
+            self.send(Action::OpenShare(self.watching.clone()));
+        }
         let Some(item) = self.catalog.items.get(&self.nav.current.id).cloned() else {
             return;
         };
@@ -529,7 +563,7 @@ impl Workspace {
         }
         self.inspector.review = false;
         self.inspector.scroll = gpui_kit::ScrollHandle::new();
-        if self.nav.current.id.starts_with("shared/") {
+        if self.nav.current.id.starts_with("shared/") && !self.field_access() {
             return;
         }
         self.device.editing = !self.device.editing;

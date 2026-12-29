@@ -1,4 +1,5 @@
 use crate::{
+    active_share::{Active, SharedCopy, root},
     auth::{Auth, Fault, Identity, Result},
     backend::{DemoBackend, DesktopBackend, LiveBackend},
     oauth::Login,
@@ -88,6 +89,7 @@ pub struct Remote {
 }
 #[derive(Clone)]
 pub struct Library {
+    pub share: Option<SharedCopy>,
     pub name: String,
     pub artwork: Option<Remote>,
     pub copy: Arc<CollectionSnapshot>,
@@ -97,8 +99,13 @@ pub struct Library {
     pub inbox: Option<Arc<crate::navigation::Inbox>>,
 }
 impl Library {
+    pub fn shared(&self, route: &str) -> Option<&Arc<CollectionSnapshot>> {
+        let share = self.share.as_ref()?;
+        (share.root == root(route)? && share.readable()).then_some(&share.copy)
+    }
     pub fn demo(b: &DemoBackend) -> Self {
         Self {
+            share: None,
             name: sleeves::NAME.into(),
             artwork: None,
             copy: b.subscribe().borrow().clone(),
@@ -128,6 +135,8 @@ pub enum Action {
     CaptureAnswer(String, Box<Mutation>),
     Remember(tonaris_sync::Device),
     ReloadInbox,
+    OpenShare(Option<String>),
+    EditShare(String, Vec<Mutation>),
 }
 
 pub struct WindowState {
@@ -399,6 +408,7 @@ impl Controller {
         let mut fetching = None;
         let mut reload = true;
         let mut references = None;
+        let mut active: Option<Active> = None;
         loop {
             let copy = copies.borrow_and_update().clone();
             if copy.status == Status::SignedOut {
@@ -406,12 +416,14 @@ impl Controller {
             }
             let current = copy.all("reference").ok();
             if references != current {
+                Active::stop(&mut active).await;
                 references = current;
                 fetching = None;
                 inbox = None;
                 reload = true;
             }
             if copy.status != Status::Live {
+                Active::stop(&mut active).await;
                 inbox = None;
                 fetching = None;
                 reload = true;
@@ -420,6 +432,7 @@ impl Controller {
                 fetching = Some(Box::pin(crate::backend::inbox(&client)));
             }
             self.show(Screen::Library(Library {
+                share: active.as_mut().map(Active::current),
                 name: who.name.clone(),
                 artwork: Some(Remote {
                     api: client.clone(),
@@ -440,6 +453,14 @@ impl Controller {
                     Some(Action::Edit(items))=>backend.edit(items).await.map_err(|_|Fault::Local)?,
                     Some(Action::Remember(device))=>backend.remember(device).await.map_err(|_|Fault::Local)?,
                     Some(Action::ReloadInbox)=>reload=true,
+                    Some(Action::OpenShare(target))=>{
+                        Active::stop(&mut active).await;
+                        if let Some(root)=target && copy.status==Status::Live &&
+                            references.as_ref().is_some_and(|rows|rows.iter().any(|r|r["containerId"]==root)){
+                            active=Active::open(account.clone(),client.clone(),root).await.ok();
+                        }
+                    }
+                    Some(Action::EditShare(root,items))=>if let Some(a)=&active{a.edit(&root,items).await.map_err(|_|Fault::Local)?;},
                     Some(Action::Retry)|None=>return Ok(false),
                     _=>(),
                 },
@@ -447,6 +468,7 @@ impl Controller {
                     fetching=None;
                     inbox=Some(Arc::new(next));
                 }
+                ()=Active::next(&mut active)=>(),
                 result=copies.changed()=>result.map_err(|_|Fault::Local)?,
                 _=refresh.tick(),if !offline=>{
                     reload=true;

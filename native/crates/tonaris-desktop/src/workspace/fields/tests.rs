@@ -195,6 +195,16 @@ fn confirmations(
             .counts
             .used()
     );
+    assert!(
+        shell
+            .read(cx)
+            .fields
+            .form
+            .as_ref()
+            .context("safe")?
+            .cancel
+            .is_focused(w)
+    );
     w.press("ctrl-enter", cx);
     assert!(take_edits(rx).is_err());
     w.click("Save field", cx);
@@ -281,5 +291,96 @@ fn trash_keeps_applied_empty_and_loses_the_deleted_definition() -> anyhow::Resul
             .is_none()
     );
     assert_eq!(display(f, None), "Unused");
+    Ok(())
+}
+#[gpui_kit::test]
+fn shared_album_fields(cx: &mut TestAppContext) {
+    let result = shared(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn shared(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    use crate::{active_share::SharedCopy, sleeves};
+    use std::sync::Arc;
+    use tonaris_sync::{Paths, Status, Store};
+    cx.update(crate::init)?;
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let demo = DemoBackend::open()?;
+    let mut library = Library::demo(&demo);
+    let mut snapshot = json!(demo.shared);
+    let root = demo.shared.root_id.clone();
+    let field = id().map_err(Error::msg)?;
+    let album = demo.shared.albums[0].id.clone();
+    snapshot["role"] = json!("edit");
+    snapshot["fields"] = json!([{"id":field,"name":"Shared opinion","type":"yes_no","options":[]}]);
+    snapshot["fieldValues"] = json!([{"fieldId":field,"albumId":album,"value":false}]);
+    let temp = tempfile::tempdir()?;
+    let paths = Paths::at(temp.path(), temp.path(), "https://a.test", sleeves::OWNER)?;
+    let mut store = Store::open(paths, Some(&root))?;
+    store.shared(&serde_json::from_value(snapshot.clone())?)?;
+    let exposed = |store: &Store| {
+        let mut copy = store.snapshot();
+        Arc::make_mut(&mut copy).status = Status::Live;
+        Some(SharedCopy {
+            root: root.clone(),
+            copy,
+        })
+    };
+    library.share = exposed(&store);
+    let mut entity = None;
+    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
+        let shell = cx.new(|cx| Workspace::new(library.clone(), tx, w, cx));
+        entity = Some(shell.clone());
+        gpui_kit::base::Root::new(shell, w, cx)
+    });
+    let shell = entity.context("shell")?;
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, w, cx| {
+        shell.update(cx, |v, cx| v.go(&format!("shared/{root}/{root}"), w, cx));
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, w, cx| -> anyhow::Result<()> {
+        shell.update(cx, |v, cx| {
+            v.toggle_edit(w, cx);
+            v.activate(&album, w, cx);
+        });
+        w.render_frame(cx);
+        let definitions = shell
+            .read(cx)
+            .visible_definitions()
+            .context("shared fields")?;
+        assert_eq!(definitions.fields.len(), 1);
+        assert_eq!(definitions.fields[0].id, field);
+        assert_eq!(w.find_all(format!("edit-field-{field}")).len(), 1);
+        let owner = definitions.fields[0].clone();
+        shell.update(cx, |v, cx| {
+            v.field_form(owner, Mode::Album(album.clone()), None, w, cx);
+        });
+        w.render_frame(cx);
+        w.click("option-0-0", cx);
+        w.render_frame(cx);
+        w.click("Save field", cx);
+        let (target, edits) = std::iter::from_fn(|| rx.try_recv().ok())
+            .find_map(|e| {
+                if let Action::EditShare(r, e) = e {
+                    Some((r, e))
+                } else {
+                    None
+                }
+            })
+            .context("share queue")?;
+        assert_eq!(root, target);
+        assert_eq!(json!(edits[0])["base"]["value"], false);
+        assert_eq!(json!(edits[0])["args"]["value"], true);
+        Ok(())
+    })??;
+    snapshot["role"] = json!("view");
+    snapshot["fields"] = json!([]);
+    snapshot["fieldValues"] = json!([]);
+    store.shared(&serde_json::from_value(snapshot)?)?;
+    library.share = exposed(&store);
+    cx.update(|cx| shell.update(cx, |v, cx| v.receive(library, cx)));
+    cx.run_until_parked();
+    cx.update(|cx| assert!(shell.read(cx).visible_definitions().is_none()));
     Ok(())
 }

@@ -44,11 +44,13 @@ pub(super) struct Definitions {
     demo: Option<Vec<(Value, bool)>>,
 }
 struct Refusal {
+    album: Option<String>,
     id: String,
     field: String,
     option: Option<String>,
     detail: String,
     destructive: bool,
+    conflict: bool,
 }
 #[derive(Clone, Copy, Debug, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -107,27 +109,47 @@ struct Identity {
 }
 
 fn refusal(save: &Save) -> Option<Refusal> {
-    if !matches!(save.stage, Stage::Failed | Stage::NeedsInput) {
+    if !matches!(
+        save.stage,
+        Stage::Failed | Stage::NeedsInput | Stage::Conflict
+    ) {
         return None;
     }
     let (field, option, destructive) = match &save.mutation.command {
+        Command::FieldCreate(c) => (&c.args.id, None, false),
+        Command::FieldRename(c) => (&c.args.id, None, false),
+        Command::FieldRenameOption(c) => (&c.args.field_id, None, false),
+        Command::FieldAddOption(c) => (&c.args.field_id, None, false),
+        Command::FieldValueSet(c) => (&c.args.field_id, None, false),
+        Command::FieldValueApply(c) => (&c.args.field_id, None, false),
+        Command::FieldValueRemove(c) => (&c.args.field_id, None, false),
         Command::FieldDelete(c) => (&c.args.id, None, true),
         Command::FieldRemoveOption(c) => (&c.args.field_id, Some(c.args.option_id.clone()), true),
         Command::FieldChangeType(c) => (&c.args.id, None, false),
         _ => return None,
     };
     Some(Refusal {
+        album: json!(save.mutation)["args"]["albumId"]
+            .as_str()
+            .map(str::to_owned),
         id: save.mutation.mutation_id.clone(),
         field: field.clone(),
         option,
         destructive,
+        conflict: save.stage == Stage::Conflict,
         detail: json!(save.outcome)["problem"]["detail"]
             .as_str()
-            .unwrap_or("The field changed. Review it again.")
+            .unwrap_or("The field changed. Review the conflict in Activity.")
             .into(),
     })
 }
 impl Definitions {
+    fn issues(&self, album: &str) -> impl Iterator<Item = Div> {
+        self.errors
+            .iter()
+            .filter(move |e| e.album.as_deref() == Some(album))
+            .map(|e| note(e.detail.clone()))
+    }
     pub fn read(copy: &CollectionSnapshot, demo: bool, saves: &[Save]) -> anyhow::Result<Self> {
         if !matches!(copy.access, Access::Owned | Access::Edit) {
             return Ok(Self::default());
@@ -208,7 +230,7 @@ fn display(field: &Field, value: Option<&Value>) -> String {
                 .filter(|o| selected(v, &o.id))
                 .map(|o| o.label.as_str())
                 .collect::<Vec<_>>();
-            if chosen.is_empty() {
+            if chosen.is_empty() || chosen.len() != v.as_array().map_or(1, Vec::len) {
                 "Unknown".into()
             } else {
                 chosen.join(", ")
@@ -235,6 +257,7 @@ struct Form {
     error: Option<String>,
     scope: Option<Scope>,
     loading: Option<Task<()>>,
+    cancel: gpui_kit::FocusHandle,
 }
 impl Form {
     const fn title(&self) -> &'static str {
@@ -291,7 +314,9 @@ impl Form {
             }
         } else {
             if options.len() >= MAX_FIELD_OPTIONS {
-                return Err("A choice field can have at most 100 options.".into());
+                return Err(format!(
+                    "A choice field can have at most {MAX_FIELD_OPTIONS} options."
+                ));
             }
             items.push(command(
                 "field.addOption",
@@ -301,11 +326,16 @@ impl Form {
 
         Ok(())
     }
-    fn mutations(&self, fields: &Fields, cx: &App) -> Result<Vec<Mutation>, String> {
+    fn mutations(
+        &self,
+        fields: &Fields,
+        definitions: &Definitions,
+        cx: &App,
+    ) -> Result<Vec<Mutation>, String> {
         let f = &self.field;
         let raw = self.name.read(cx).value();
         let mut items = vec![];
-        let current = fields.data.fields.iter().find(|row| row.id == f.id);
+        let current = definitions.fields.iter().find(|row| row.id == f.id);
         if !matches!(self.mode, Mode::Create) && current.is_none() {
             return Err("This field was deleted.".into());
         }
@@ -323,7 +353,7 @@ impl Form {
                 )?;
                 if matches!(self.mode, Mode::Create) {
                     if fields.data.fields.len() >= MAX_FIELDS {
-                        return Err("You can have up to 50 fields.".into());
+                        return Err(format!("You can have up to {MAX_FIELDS} fields."));
                     }
                     items.push(command(
                         "field.create",
@@ -446,6 +476,7 @@ impl Workspace {
             return;
         }
         self.fields.checked = self.library.copy.seq;
+        self.fields.usage = None;
         let request = remote
             .runtime
             .spawn(async move { backend::read::<Usage>(&remote.api, "/v1/fields/usage").await });
@@ -514,7 +545,8 @@ impl Workspace {
             }
             let Ok(existing) = self
                 .library
-                .copy
+                .shared(&self.nav.current.id)
+                .unwrap_or(&self.library.copy)
                 .record::<Value>("fieldValue", &format!("{album}:{}", field.id))
             else {
                 return;
@@ -543,6 +575,7 @@ impl Workspace {
             retry,
             scope: None,
             loading: None,
+            cancel: cx.focus_handle().tab_stop(true),
         });
         self.open(Dialog::Field, w, cx);
         if focus {
@@ -616,6 +649,9 @@ impl Workspace {
         };
         let immediate = scope.option.is_some() && !scope.counts.used() && f.retry.is_none();
         f.scope = Some(scope);
+        if !immediate {
+            f.cancel.focus(w, cx);
+        }
         if immediate {
             self.save_field(true, w, cx);
         }
@@ -635,7 +671,10 @@ impl Workspace {
             self.close(w, cx);
             return;
         }
-        match f.mutations(&self.fields, cx) {
+        let Some(definitions) = self.visible_definitions() else {
+            return;
+        };
+        match f.mutations(&self.fields, definitions, cx) {
             Err(e) => {
                 if let Some(form) = &mut self.fields.form {
                     form.error = Some(e);
@@ -646,7 +685,11 @@ impl Workspace {
                     if matches!(f.mode, Mode::Create | Mode::Definition) {
                         self.fields.expanded = Some(f.field.id.clone());
                     }
-                    if let Some(retry) = &f.retry {
+                    if let Some(root) = crate::active_share::root(&self.nav.current.id) {
+                        if matches!(f.mode, Mode::Album(_)) {
+                            self.send(Action::EditShare(root.into(), items));
+                        }
+                    } else if let Some(retry) = &f.retry {
                         self.send(Action::ReplaceAttempt(retry.clone(), Some(items)));
                     } else {
                         self.send(Action::Edit(items));
@@ -657,33 +700,55 @@ impl Workspace {
         }
         cx.notify();
     }
-    fn field_access(&self) -> bool {
+    fn visible_definitions(&self) -> Option<&Definitions> {
         if self.nav.current.id.starts_with("shared/") {
-            self.library.copy.access == Access::Edit
+            self.page
+                .as_ref()
+                .filter(|p| p.route == self.nav.current.id)?
+                .shared_fields
+                .as_ref()
+        } else {
+            Some(&self.fields.data)
+        }
+    }
+    pub(super) fn field_access(&self) -> bool {
+        if self.nav.current.id.starts_with("shared/") {
+            self.library
+                .shared(&self.nav.current.id)
+                .is_some_and(|c| c.access == Access::Edit)
         } else {
             self.library.copy.access == Access::Owned
         }
     }
+    fn field_rows(&self, album: &str) -> Option<std::sync::Arc<Vec<Value>>> {
+        self.library
+            .shared(&self.nav.current.id)
+            .unwrap_or(&self.library.copy)
+            .group("fieldValue", album)
+            .ok()
+    }
     pub(super) fn album_fields(&self, mut body: Div, album: &str, cx: &Context<'_, Self>) -> Div {
-        if !self.field_access() || self.fields.data.fields.is_empty() {
-            return body;
-        }
-        let Ok(rows) = self.library.copy.group("fieldValue", album) else {
+        let Some(definitions) = self.visible_definitions() else {
             return body;
         };
-        if rows.is_empty() && !self.device.editing {
+        if !self.field_access() || definitions.fields.is_empty() {
             return body;
         }
+        let Some(rows) = self
+            .field_rows(album)
+            .filter(|rows| !rows.is_empty() || self.device.editing)
+        else {
+            return body;
+        };
         body = body.child(super::inspector::section("Custom fields"));
+        body = body.children(definitions.issues(album));
         let applied = |f: &Field| rows.iter().any(|r| r["fieldId"] == f.id);
         let mut unused = false;
-        for f in self
-            .fields
-            .data
+        for f in definitions
             .fields
             .iter()
             .filter(|f| applied(f))
-            .chain(self.fields.data.fields.iter().filter(|f| !applied(f)))
+            .chain(definitions.fields.iter().filter(|f| !applied(f)))
         {
             if !applied(f) && !unused {
                 if !self.device.editing {
@@ -809,6 +874,32 @@ impl Workspace {
                 );
             }
         }
+        for e in self
+            .fields
+            .data
+            .errors
+            .iter()
+            .filter(|e| !fields.iter().any(|f| f.id == e.field))
+        {
+            if e.conflict {
+                list = list.child(note(e.detail.clone()));
+                continue;
+            }
+            let retry = e.id.clone();
+            list = list.child(
+                line()
+                    .id(retry.clone())
+                    .child(note(e.detail.clone()))
+                    .child(
+                        button("Dismiss field error")
+                            .px(px(8.))
+                            .child("Dismiss")
+                            .on_click(cx.listener(move |v, _, _, _| {
+                                v.send(Action::ReplaceAttempt(retry.clone(), Some(vec![])));
+                            })),
+                    ),
+            );
+        }
         for f in fields {
             let item = self.definition(f, cx);
             list = list.child(item);
@@ -860,20 +951,13 @@ impl Workspace {
                             .test_support(),
                     )
                     .child(note(usage).text_size(px(12.)))
-                    .child(Self::field_action(
-                        "Edit field",
-                        f,
-                        Mode::Definition,
-                        None,
-                        cx,
-                    )),
+                    .child(Self::field_action(f, Mode::Definition, None, cx)),
             );
         if open {
             if choice(&f.r#type) {
                 item = item.child(Self::options(f, cx));
             }
             item = item.child(line().justify_end().child(Self::field_action(
-                "Delete field",
                 f,
                 Mode::Destroy(None),
                 None,
@@ -881,12 +965,15 @@ impl Workspace {
             )));
         }
         for e in self.fields.data.errors.iter().filter(|e| e.field == f.id) {
+            if e.conflict {
+                item = item.child(note(e.detail.clone()));
+                continue;
+            }
             let retry = e.id.clone();
             item = item.child(note(e.detail.clone())).child(
                 line()
                     .when(e.destructive, |d| {
                         d.child(Self::field_action(
-                            "Review again",
                             f,
                             Mode::Destroy(e.option.clone()),
                             Some(e.id.clone()),
@@ -906,19 +993,21 @@ impl Workspace {
         item
     }
     fn field_action(
-        title: &'static str,
         field: &Field,
         mode: Mode,
         retry: Option<String>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement {
         let field = field.clone();
-        let label = match title {
-            "Edit field" => "Edit",
-            "Rename option" => "Rename",
-            "Remove option" => "Remove",
-            "Delete field" => "Delete field…",
-            _ => title,
+        let (title, label) = match &mode {
+            _ if retry.is_some() => ("Review again", "Review again"),
+            Mode::Definition => ("Edit field", "Edit"),
+            Mode::Option(Some(_)) => ("Rename option", "Rename"),
+            Mode::Option(None) => ("Add option", "Add option"),
+            Mode::Destroy(Some(_)) => ("Remove option", "Remove"),
+            Mode::Destroy(None) => ("Delete field", "Delete field…"),
+            Mode::Create => ("New field", "New field"),
+            Mode::Album(_) => ("Apply field", "Apply field"),
         };
         button(title)
             .px(px(10.))
@@ -933,13 +1022,7 @@ impl Workspace {
             line()
                 .child(note(format!("{} / {MAX_FIELD_OPTIONS} options", f.options.len())).flex_1())
                 .when(f.options.len() < MAX_FIELD_OPTIONS, |d| {
-                    d.child(Self::field_action(
-                        "Add option",
-                        f,
-                        Mode::Option(None),
-                        None,
-                        cx,
-                    ))
+                    d.child(Self::field_action(f, Mode::Option(None), None, cx))
                 }),
         );
         for option in &f.options {
@@ -954,14 +1037,12 @@ impl Workspace {
                             .child(option.label.clone()),
                     )
                     .child(Self::field_action(
-                        "Rename option",
                         f,
                         Mode::Option(Some(option.id.clone())),
                         None,
                         cx,
                     ))
                     .child(Self::field_action(
-                        "Remove option",
                         f,
                         Mode::Destroy(Some(option.id.clone())),
                         None,
@@ -1023,7 +1104,7 @@ impl Workspace {
             .child(heading(scope.field.name.clone()))
             .child(note(scope.counts.subtitle()));
         if let Some(o) = &scope.option {
-            body=body.child(format!("Remove ‘{}’ from this field and all albums that chose it? Albums keep their other choices. The field stays empty if this was the last choice.",o.label));
+            body=body.child(format!("Remove ‘{}’ from this field and all albums that chose it? Albums keep their other choices. Removing the last choice leaves the field empty. You can’t undo this.",o.label));
         } else {
             if let Some(t) = &scope.field.r#type {
                 body = body.child(note(kind(t)));
@@ -1133,6 +1214,8 @@ impl Workspace {
                 .justify_end()
                 .child(
                     button("Cancel field")
+                        .track_focus(&f.cancel)
+                        .when(destructive, |d| d.bg(rgb(style::BG_SELECTED)))
                         .px(px(12.))
                         .child("Cancel")
                         .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
@@ -1140,11 +1223,7 @@ impl Workspace {
                 .child(
                     button("Save field")
                         .px(px(14.))
-                        .bg(rgb(if destructive {
-                            style::BG_SELECTED
-                        } else {
-                            style::ACCENT_FILL
-                        }))
+                        .when(!destructive, |d| d.bg(rgb(style::ACCENT_FILL)))
                         .text_color(rgb(if destructive {
                             style::FG_PRIMARY
                         } else {

@@ -5,6 +5,7 @@ use gpui_kit::{App, Div, Entity, TestSupportExt as _, Window, div, prelude::*, p
 use serde_json::{Value, json};
 use tonaris_sync::core::{
     fields::entered,
+    tables::MAX_TEXT_VALUE_LENGTH,
     wire::{Field, FieldType, Mutation},
 };
 
@@ -106,6 +107,40 @@ impl Entry {
             _ => Ok(self.choice.clone()),
         }
     }
+    pub fn reconcile(&mut self, latest: &[Field]) -> bool {
+        if let Some(new) = latest
+            .iter()
+            .find(|f| f.id == self.field.id && f.r#type == self.field.r#type)
+        {
+            self.field.clone_from(new);
+            if matches!(
+                new.r#type,
+                FieldType::SingleChoice | FieldType::MultipleChoice
+            ) && !self.choice.is_null()
+            {
+                let valid = |id: &Value| new.options.iter().any(|o| o.id == *id);
+                if let Some(choices) = self.choice.as_array_mut() {
+                    let size = choices.len();
+                    choices.retain(valid);
+                    if size == choices.len() {
+                        return true;
+                    }
+                    if choices.is_empty() {
+                        self.choice = Value::Null;
+                    }
+                    return false;
+                }
+                if !valid(&self.choice) {
+                    self.choice = Value::Null;
+                    return false;
+                }
+            }
+        }
+        true
+    }
+    pub fn matches(&self, new: &Field) -> bool {
+        self.field.id == new.id && self.field.r#type == new.r#type
+    }
     pub fn create(&self, album: &str, items: &mut Vec<Mutation>, cx: &App) -> Result<(), String> {
         if self.applied {
             let mut args = json!({"fieldId":self.field.id,"albumId":album});
@@ -184,7 +219,7 @@ impl Entry {
                         .h(px(90.)),
                 )
                 .child(note(format!(
-                    "{} / 2,000 characters",
+                    "{} / {MAX_TEXT_VALUE_LENGTH} characters",
                     text.read(cx).value().chars().count()
                 )));
         }
