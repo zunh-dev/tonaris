@@ -12,11 +12,13 @@ mod fold;
 mod inspector;
 mod markdown;
 mod moves;
+mod organize;
 mod page;
 mod picker;
 mod service;
 mod sidebar;
 mod toolbar;
+mod trash;
 
 use crate::{
     browse::Browse,
@@ -49,6 +51,7 @@ enum Dialog {
     Browser,
     Groups,
     Description,
+    Manage,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Edge {
@@ -86,6 +89,7 @@ pub struct Workspace {
     load: Option<Task<()>>,
     pending_share: Option<String>,
     keyboard: bool,
+    organize: organize::Organizer,
     form: add::Form,
     inspector: inspector::Inspector,
     page: Option<Arc<page::Page>>,
@@ -158,6 +162,7 @@ impl Workspace {
             load: None,
             pending_share: None,
             keyboard: false,
+            organize: organize::Organizer::default(),
             form: add::Form::new(w, cx),
             inspector: inspector::Inspector::default(),
             page: None,
@@ -213,21 +218,24 @@ impl Workspace {
             .update(cx, |v, cx| v.update_copy(library.copy.clone(), cx));
         let build = cx.background_spawn(async move {
             let empty = crate::navigation::Inbox::default();
-            let results = capture::ResultRow::rows(&library.copy.saves().unwrap_or_default());
+            let saves = library.copy.saves().unwrap_or_default();
+            let results = capture::ResultRow::rows(&saves);
+            let operations = trash::operations(&saves);
             Catalog::read(
                 &library.copy,
                 library.inbox.as_deref().unwrap_or(&empty),
                 library.demo.as_deref(),
                 library.creator,
             )
-            .map(|catalog| (catalog, results))
+            .map(|catalog| (catalog, results, operations))
         });
         self.load = Some(cx.spawn(async move |view, cx| {
             let next = build.await;
             let _ = view.update(cx, |v, cx| {
-                if let Ok((catalog, results)) = next {
+                if let Ok((catalog, results, operations)) = next {
                     v.form.results = results;
                     v.install(catalog);
+                    v.observe_trash(operations);
                     v.refresh_page(cx);
                 }
                 cx.notify();
@@ -590,6 +598,12 @@ impl Workspace {
             self.inspector.picker = None;
         }
 
+        if self.dialog == Some(Dialog::Manage) {
+            if self.previous_choice(w, cx) {
+                return;
+            }
+            self.organize.form = None;
+        }
         if self.dialog.take().is_some() {
             self.previous
                 .take()
@@ -639,6 +653,11 @@ impl Workspace {
         if !action.secondary {
             return;
         }
+        if self.dialog == Some(Dialog::Manage) {
+            self.submit_manage(w, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.dialog == Some(Dialog::Add) {
             self.submit_add(w, cx);
             cx.stop_propagation();
@@ -656,11 +675,12 @@ impl Workspace {
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
         let key = e.keystroke.key.as_str();
         if self.dialog.is_some() {
-            if self.dialog == Some(Dialog::Add)
-                && key == "enter"
-                && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control)
-            {
-                self.submit_add(w, cx);
+            if key == "enter" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
+                match self.dialog {
+                    Some(Dialog::Manage) => self.submit_manage(w, cx),
+                    Some(Dialog::Add) => self.submit_add(w, cx),
+                    _ => return,
+                }
                 cx.stop_propagation();
                 return;
             }
@@ -703,6 +723,10 @@ impl Workspace {
         }
         if key == "l" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
             self.open(Dialog::Path, w, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.organize_key(e, w, cx) {
             cx.stop_propagation();
             return;
         }
@@ -842,7 +866,7 @@ impl Render for Workspace {
         if layout.panel > 0. {
             body = body.child(Self::divider(Edge::Panel, layout.panel, cx));
         }
-        frame = frame.child(body);
+        frame = frame.child(body).children(self.undo_notice(cx));
         if let Some(dialog) = self.dialog {
             frame = frame.child(self.popup(dialog, cx));
         }

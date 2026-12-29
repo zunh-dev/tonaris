@@ -3,14 +3,25 @@ use crate::style;
 use gpui_kit::{Div, KeyDownEvent, Stateful, Window, div, point, prelude::*, px, rgb};
 use tonaris_sync::core::wire::SortMode;
 
-struct Drag {
+pub(super) struct Drag {
     route: String,
-    id: String,
+    pub id: String,
     group: &'static str,
     from: usize,
-    label: String,
+    pub label: String,
 }
-struct Label(String);
+pub(super) struct Label(pub String);
+impl Drag {
+    pub(super) const fn tree(id: String, label: String) -> Self {
+        Self {
+            route: String::new(),
+            id,
+            label,
+            group: "",
+            from: 0,
+        }
+    }
+}
 impl Render for Label {
     fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
         div()

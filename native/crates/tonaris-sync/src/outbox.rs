@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashSet};
 use tonaris_core::{
     ids::Ids,
     tables::MAX_BATCH_ITEMS,
-    wire::{Batch, BatchItem, KnownOutcome, Mutation, MutationResult, Outcome},
+    wire::{Batch, BatchItem, Command, KnownOutcome, Mutation, MutationResult, Outcome},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,7 +208,16 @@ fn add(db: &Connection, ids: &mut Ids, items: &[Mutation], share: bool) -> Resul
             batch = new_id(ids)?;
             size = 0;
         }
-        let dependencies = creators.dependencies(&envelope)?;
+        let mut dependencies = creators.dependencies(&envelope)?;
+        // An album move, including Undo, must leave the source intact if the add fails.
+        if place == 1
+            && items.len() == 2
+            && let (Command::MembershipAdd(to), Command::MembershipRemove(from)) =
+                (&items[0].command, &item.command)
+            && to.args.album_id == from.args.album_id
+        {
+            dependencies.push(items[0].mutation_id.clone());
+        }
         db.execute("INSERT INTO saves(id,batch,report,place,lane,stamp,envelope,dependencies,stage) VALUES (?,?,?,?,?,?,?,?,'pending')",
             params![item.mutation_id,batch,report,i64::try_from(place)?,lane.key(),now()?,envelope.to_string(),serde_json::to_string(&dependencies)?])?;
         if lane == Lane::Capture {
@@ -444,6 +453,18 @@ impl Store {
         };
         if let Some(first) = items.first() {
             add(&tx, &mut self.ids, items, self.share.is_some())?;
+            // Persist both steps of the confirmed same-release decision together.
+            if let [remove, restore] = items
+                && matches!(
+                    (&remove.command, &restore.command),
+                    (Command::AlbumDelete(_), Command::TrashRecover(_))
+                )
+            {
+                tx.execute(
+                    "UPDATE saves SET dependencies=json_array(?) WHERE id=?",
+                    params![remove.mutation_id, restore.mutation_id],
+                )?;
+            }
             // Leave room for optional fields if a manual entry replaces one failed link.
             let extra = i64::try_from(items.len() + kept - 1)?;
             tx.execute("UPDATE saves SET place=place+? WHERE report=(SELECT report FROM saves WHERE id=?) AND place>(SELECT place FROM saves WHERE id=?)",params![extra,original,original])?;

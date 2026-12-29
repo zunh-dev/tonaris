@@ -119,6 +119,8 @@ impl Arrangement {
 pub struct Catalog {
     pub items: HashMap<String, Item>,
     pub conflicts: usize,
+    pub owned: Vec<Container>,
+    pub trash: Vec<tonaris_sync::core::wire::TrashUnit>,
 }
 impl Catalog {
     pub fn read(
@@ -129,6 +131,12 @@ impl Catalog {
     ) -> Result<Self> {
         let count = usize::try_from(copy.album_count()?)?;
         let mut result = Self::default();
+        result.trash = copy
+            .all("trashUnit")?
+            .iter()
+            .map(tonaris_sync::core::wire::TrashUnit::deserialize)
+            .collect::<std::result::Result<_, _>>()?;
+        result.trash.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
         for (id, name, icon, badge) in [
             ("root", "Collection", "Library", Some(count)),
             (
@@ -137,12 +145,7 @@ impl Catalog {
                 "Inbox",
                 Some(copy.unsorted()?.len()),
             ),
-            (
-                "trash",
-                "Trash",
-                "Trash2",
-                Some(copy.all("trashUnit")?.len()),
-            ),
+            ("trash", "Trash", "Trash2", Some(result.trash.len())),
             ("shared", "Shared with me", "Users", None),
             ("people", "People", "Contact", None),
             (
@@ -182,6 +185,7 @@ impl Catalog {
             .map(Container::deserialize)
             .collect::<std::result::Result<Vec<_>, _>>()?;
         result.add(&rows, None, &arrange, &copy.list_counts()?);
+        result.owned = rows;
         if let Some(shared) = demo {
             let mut counts = HashMap::new();
             for entry in &shared.memberships {

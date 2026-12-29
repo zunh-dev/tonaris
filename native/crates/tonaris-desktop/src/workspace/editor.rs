@@ -380,14 +380,8 @@ impl Editor {
             self.change(&mut edits, "container.rename", &json!({"name":name}))?;
         }
         let body = self.description.read(cx).value();
-        let body = body.trim();
-        if body.chars().count() > MAX_DESCRIPTION_LENGTH {
-            return Err((
-                "description",
-                "Shorten the description to 2,000 characters.",
-            ));
-        }
-        let description = (!body.is_empty()).then_some(body);
+        let description =
+            tonaris_sync::core::description::entered(&body).map_err(|msg| ("description", msg))?;
         self.change(
             &mut edits,
             if self.album {
@@ -510,7 +504,13 @@ impl Editor {
         )
     }
     fn description_field(&self, cx: &App) -> Div {
-        let len = self.description.read(cx).value().trim().chars().count();
+        let len = self
+            .description
+            .read(cx)
+            .value()
+            .trim_matches(tonaris_sync::core::normalize::space)
+            .chars()
+            .count();
         div()
             .flex()
             .flex_col()
@@ -724,6 +724,15 @@ impl Workspace {
                 "",
                 "The album is unavailable. Copy your changes before discarding.",
             ));
+            cx.notify();
+            return false;
+        }
+        if !editor.album
+            && let Err(problem) =
+                super::organize::rename_check(&self.catalog, &editor.id, &editor.value("name", cx))
+        {
+            editor.error = Some(("name", problem));
+            editor.focus("name", w, cx);
             cx.notify();
             return false;
         }

@@ -213,6 +213,8 @@ test("view options are a bottom sheet, and Trash and custom fields stay on the d
       return box && Math.round(box.y + box.height);
     })
     .toBe(height);
+  // The sheet can reach the bottom before its fade finishes. Measure contrast at rest.
+  await expect(options).toHaveCSS("opacity", "1");
   expect(await axe(page)).toEqual([]);
   await page.keyboard.press("Escape");
 

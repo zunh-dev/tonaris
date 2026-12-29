@@ -465,3 +465,43 @@ fn retry_addition_preserves_optional_details_and_dependencies() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn desktop_moves_and_duplicate_recovery_require_the_first_step() -> Result<()> {
+    let (_dir, paths, mut store, _) = setup()?;
+    let item = |name: &str, id: &str, args: Value| {
+        serde_json::from_value(json!({"name":name,"mutationId":id,"args":args}))
+    };
+    let list = |list: &str| json!({"listId":list,"albumId":"album"});
+    store.enqueue(&[
+        item("membership.add", "add", list("b"))?,
+        item("membership.remove", "remove", list("a"))?,
+    ])?;
+    let Some(Request::Many(batch)) = store.next(Lane::Main)? else {
+        anyhow::bail!("missing move")
+    };
+    assert_eq!(batch.items[1].depends_on, ["add"]);
+    store.answered(&[serde_json::from_value(json!({"mutationId":"add","outcome":{"status":"failed","code":"trashed","problem":{"status":409,"title":"Failed","detail":"Gone","code":"trashed","type":"about:blank"}}}))?,
+        serde_json::from_value(json!({"mutationId":"remove","outcome":{"status":"skipped","dependsOn":"add","because":"failed"}}))?])?;
+    let recovery = json!({"unitId":"album-in-trash"});
+    store.enqueue(&[item("trash.recover", "restore", recovery.clone())?])?;
+    let _ = store.next(Lane::Main)?;
+    store.answered(&[serde_json::from_value(json!({"mutationId":"restore","outcome":{"status":"needs_input","need":"match","candidates":[{"albumId":"duplicate","title":"Choice"}]}}))?])?;
+    let pair = [
+        item(
+            "album.delete",
+            "delete",
+            json!({"id":"duplicate","unitId":"new"}),
+        )?,
+        item("trash.recover", "retry", recovery)?,
+    ];
+    assert!(store.replace_attempt("restore", Some(&pair))?);
+    assert!(!store.replace_attempt("restore", Some(&pair))?);
+    drop(store);
+    let mut again = Store::open(paths, None)?;
+    let Some(Request::Many(batch)) = again.next(Lane::Main)? else {
+        anyhow::bail!("missing restore")
+    };
+    assert_eq!(batch.items[1].depends_on, ["delete"]);
+    Ok(())
+}
