@@ -14,6 +14,7 @@ mod fields;
 mod fold;
 mod history;
 mod inspector;
+mod list;
 mod map;
 mod markdown;
 mod moves;
@@ -56,6 +57,7 @@ enum Dialog {
     Display,
     Add,
     More,
+    ListActions,
     Index,
     Position,
     Manual,
@@ -326,6 +328,9 @@ impl Workspace {
             if let Some(editor) = &self.inspector.editor {
                 editor.take_input(cx, &mut self.recovered);
             }
+            if let Some(fields) = &self.inspector.list {
+                fields.recover(cx, &mut self.recovered);
+            }
             self.fields.take_input(cx, &mut self.recovered);
             if let Some(f) = &self.organize.form {
                 f.take_input(cx, &mut self.recovered);
@@ -372,6 +377,25 @@ impl Workspace {
 
         refused
     }
+    fn clear_inbox(&mut self, cx: &gpui_kit::App) {
+        self.watching = None;
+        self.catalog
+            .items
+            .retain(|id, _| !id.starts_with("shared/"));
+        if let Some(shared) = self.catalog.items.get_mut("shared") {
+            shared.children.clear();
+        }
+        if self.nav.current.id.starts_with("shared/") {
+            self.recover_removed_list(cx);
+            self.page = None;
+            self.page_load = None;
+            self.dialog = None;
+            self.inspector.description.clear();
+            self.inspector.fallback = None;
+        }
+        self.nav.reconcile(&self.catalog);
+        self.rebuild(false);
+    }
     pub fn receive(&mut self, library: Library, cx: &mut Context<'_, Self>) {
         let previous_share = self.library.share.as_ref().map(|s| s.copy.clone());
         let inbox_changed = match (&self.library.inbox, &library.inbox) {
@@ -388,22 +412,7 @@ impl Workspace {
             return;
         }
         if self.library.inbox.is_some() && library.inbox.is_none() {
-            self.watching = None;
-            self.catalog
-                .items
-                .retain(|id, _| !id.starts_with("shared/"));
-            if let Some(shared) = self.catalog.items.get_mut("shared") {
-                shared.children.clear();
-            }
-            if self.nav.current.id.starts_with("shared/") {
-                self.page = None;
-                self.page_load = None;
-                self.dialog = None;
-                self.inspector.description.clear();
-                self.inspector.fallback = None;
-            }
-            self.nav.reconcile(&self.catalog);
-            self.rebuild(false);
+            self.clear_inbox(cx);
         }
         let previous = self.library.copy.clone();
         self.library = library.clone();
@@ -465,7 +474,7 @@ impl Workspace {
                     } else {
                         v.form.results = results;
                     }
-                    v.install(catalog);
+                    v.install(catalog, cx);
                     v.observe_trash(operations);
                     v.refresh_page(cx);
                     v.query(cx);
@@ -475,7 +484,10 @@ impl Workspace {
         }));
         cx.notify();
     }
-    fn install(&mut self, catalog: Catalog) {
+    fn install(&mut self, catalog: Catalog, cx: &gpui_kit::App) {
+        if !catalog.items.contains_key(&self.nav.current.id) {
+            self.recover_removed_list(cx);
+        }
         let initial = self.catalog.items.is_empty();
         if let Some(root) = self.shared_root()
             && !catalog.items.contains_key(&self.nav.current.id)
@@ -528,11 +540,7 @@ impl Workspace {
         }
         self.rebuild(initial);
     }
-    fn refresh_page(&mut self, cx: &Context<'_, Self>) {
-        self.check_fields(cx);
-        self.check_history(cx);
-        self.check_sharing(cx);
-        self.map_update(self.page.as_ref().is_none_or(|p| p.route != "map"), cx);
+    fn watch_current_share(&mut self) {
         let root = if self.nav.current.id == "activity" {
             self.watching.as_deref()
         } else {
@@ -542,6 +550,13 @@ impl Workspace {
             self.watching = root.map(str::to_owned);
             self.send(Action::OpenShare(self.watching.clone()));
         }
+    }
+    fn refresh_page(&mut self, cx: &Context<'_, Self>) {
+        self.check_fields(cx);
+        self.check_history(cx);
+        self.check_sharing(cx);
+        self.map_update(self.page.as_ref().is_none_or(|p| p.route != "map"), cx);
+        self.watch_current_share();
         let Some(item) = self.catalog.items.get(&self.nav.current.id).cloned() else {
             return;
         };
@@ -557,6 +572,7 @@ impl Workspace {
                 self.inspector.picker = None;
                 self.dialog = None;
             }
+            self.inspector.list = None;
             self.inspector.checked.clear();
             self.inspector.reveal = None;
             self.stash_header();
@@ -583,6 +599,9 @@ impl Workspace {
                     Arc::new(p)
                 });
                 if let Some(page) = &v.page {
+                    if let Some(fields) = &mut v.inspector.list {
+                        fields.reload_covers(page, cx);
+                    }
                     if v.cursor_id
                         .as_ref()
                         .is_none_or(|id| !page.order.contains(id))
@@ -594,14 +613,15 @@ impl Workspace {
                             .clone()
                             .filter(|id| page.order.contains(id));
                     }
+                    let waiting_for_share = page.route.starts_with("shared/")
+                        && v.library.demo.is_none()
+                        && v.library.shared(&page.route).is_none();
                     if v.nav
                         .current
                         .selection
                         .as_ref()
                         .is_some_and(|id| !page.albums.contains_key(id))
-                        && !(page.route.starts_with("shared/")
-                            && v.library.demo.is_none()
-                            && v.library.shared(&page.route).is_none())
+                        && !waiting_for_share
                     {
                         v.nav.current.standalone = false;
                         v.nav.current.selection = None;
@@ -614,9 +634,7 @@ impl Workspace {
                         }
                         v.message = Some("The album left this view.".into());
                     }
-                    if !(page.route.starts_with("shared/")
-                        && v.library.demo.is_none()
-                        && v.library.shared(&page.route).is_none())
+                    if !waiting_for_share
                         && let Some(id) = v.inspector.reveal.take()
                         && let Some(i) = page.order.iter().position(|key| key == &id)
                     {
@@ -811,7 +829,11 @@ impl Workspace {
         if self.dialog.is_some() || !self.finish_editor(w, cx) {
             return;
         }
-        self.inspector.review = false;
+        if self.inspector.review {
+            self.nav.current.selection = None;
+            self.inspector.review = false;
+            self.focus.focus(w, cx);
+        }
         self.inspector.scroll = gpui_kit::ScrollHandle::new();
         if self.nav.current.id.starts_with("shared/") && !self.field_access() {
             return;
@@ -983,6 +1005,10 @@ impl Workspace {
         if !action.secondary {
             return;
         }
+        if self.dialog.is_none() && self.list_submit(w, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.dialog == Some(Dialog::Manage) {
             self.submit_manage(w, cx);
             cx.stop_propagation();
@@ -1015,6 +1041,15 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if self.dialog == Some(Dialog::ListActions) && matches!(key, "up" | "down") {
+            if key == "up" {
+                w.focus_prev(cx);
+            } else {
+                w.focus_next(cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         if self.dialog == Some(Dialog::Path) && key != "escape" {
             self.path_key(key, w, cx);
             return;
@@ -1037,7 +1072,7 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
-        if self.dialog.is_none() && self.settings.focused(w, cx) {
+        if self.dialog.is_none() && (self.settings.focused(w, cx) || self.list_key(e, w, cx)) {
             return;
         }
         if self.dialog.is_some() {
@@ -1120,6 +1155,11 @@ impl Workspace {
 }
 
 impl Workspace {
+    fn visible_page(&self) -> Option<Arc<page::Page>> {
+        self.page
+            .clone()
+            .filter(|p| p.route == self.nav.current.id && self.catalog.items.contains_key(&p.route))
+    }
     fn history_step(&mut self, forward: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
         if self.dialog.is_none() {
             self.navigate(w, cx, |nav| nav.step(forward));
@@ -1186,10 +1226,8 @@ impl Render for Workspace {
         if layout.sidebar > 0. && !layout.drawer {
             body = body.child(self.tree_view(layout.sidebar, cx));
         }
-        let page = self.page.clone().filter(|p| {
-            p.route == self.nav.current.id && self.catalog.items.contains_key(&p.route)
-        });
-        if let Some(page) = page {
+        if let Some(page) = self.visible_page() {
+            self.prepare_list(&page, w, cx);
             if !self.nav.current.standalone
                 || !self.nav.current.panel
                 || self.nav.current.selection.is_none()

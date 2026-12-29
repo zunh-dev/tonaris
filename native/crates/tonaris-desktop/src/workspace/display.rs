@@ -19,8 +19,11 @@ pub(super) struct Header {
     pub first: usize,
 }
 impl Header {
+    pub fn choice(saved: &Value) -> Value {
+        json!({"headerAlbumId":saved["headerAlbumId"],"headerQuiet":saved["headerQuiet"],"headerPosition":saved["headerPosition"]})
+    }
     pub fn new(p: &Page) -> Self {
-        let start = json!({"headerAlbumId":p.saved["headerAlbumId"],"headerQuiet":p.saved["headerQuiet"],"headerPosition":p.saved["headerPosition"]});
+        let start = Self::choice(&p.saved);
         Self {
             route: p.route.clone(),
             draft: start.clone(),
@@ -249,11 +252,7 @@ impl Workspace {
                         let Some(draft) = &mut v.header else { return };
                         match label {
                             "Auto" => {
-                                draft.draft = json!({
-                                    "headerAlbumId": null,
-                                    "headerQuiet": null,
-                                    "headerPosition": null,
-                                });
+                                draft.draft = Header::choice(&Value::Null);
                             }
                             "Color only" => {
                                 draft.draft["headerQuiet"] =

@@ -109,6 +109,37 @@ fn check(
             cx.run_until_parked();
             cx.update_window(window, |_, w, cx| -> Result<()> {
                 w.render_frame(cx);
+                if !gatefold && width >= 1280. {
+                    ensure!(
+                        w.find_all("Share list").len() == 1,
+                        "Share missing from list"
+                    );
+                    ensure!(w.find_all("Share").is_empty(), "Share duplicated");
+                    w.press("e", cx);
+                    w.render_frame(cx);
+                    ensure!(w.find_all("list-name").len() == 1, "Missing inline fields");
+                    ensure!(w.find_all("Auto").is_empty(), "Header without artwork");
+                    ensure!(
+                        w.find_all("missing-details").len() == usize::from(count > 0),
+                        "Incorrect missing details"
+                    );
+                    ensure!(
+                        w.find_all("Decades").len() == usize::from(count > 0),
+                        "Incorrect statistics"
+                    );
+                    if count > 0 {
+                        w.click("Link", cx);
+                        w.render_frame(cx);
+                        ensure!(shell.read(cx).inspector.review, "Review missing links");
+                    }
+                    w.press("e", cx);
+                    w.render_frame(cx);
+                    ensure!(
+                        shell.read(cx).nav.current.selection.is_none(),
+                        "Review left an album open"
+                    );
+                    ensure!(w.find_all("list-name").is_empty());
+                }
                 let view = shell.read(cx);
                 let page = view.page.as_ref().context("missing page")?;
                 ensure!(

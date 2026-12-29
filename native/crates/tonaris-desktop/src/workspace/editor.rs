@@ -685,6 +685,9 @@ impl Workspace {
         cx.notify();
     }
     pub(super) fn finish_editor(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        if !self.finish_list(w, cx) {
+            return false;
+        }
         if let Some(e) = &mut self.inspector.editor
             && e.streams.iter().any(|s| {
                 s.old
@@ -699,7 +702,8 @@ impl Workspace {
         self.save_editor(w, cx)
     }
     pub(super) fn has_drafts(&self, cx: &App) -> bool {
-        self.settings.has_profile_draft(cx)
+        self.inspector.list.as_ref().is_some_and(|d| d.dirty(cx))
+            || self.settings.has_profile_draft(cx)
             || self.form.has_drafts(cx)
             || self
                 .personal_form

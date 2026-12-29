@@ -1,6 +1,7 @@
 use super::{
     Dialog, Layout, Workspace,
-    content::{heading, note, release, year},
+    content::{book, heading, note, release, units, year},
+    controls::{column, line},
     editor::Editor,
     markdown,
     page::Page,
@@ -9,12 +10,37 @@ use super::{
     toolbar::button,
 };
 use crate::style::{self, icon};
-use gpui_kit::{Div, ScrollHandle, TestSupportExt as _, Window, div, prelude::*, px, rgb};
+use gpui_kit::{
+    App, Div, FocusHandle, ScrollHandle, TestSupportExt as _, Window, div, prelude::*, px, rgb,
+};
 use std::collections::{BTreeMap, HashMap};
 use tonaris_sync::core::wire::Album;
 
+/// GPUI moves focus on Tab but leaves horizontal scroll offsets unchanged.
+#[derive(Default)]
+pub(super) struct ScrollingRow {
+    pub scroll: ScrollHandle,
+    pub targets: Vec<FocusHandle>,
+    active: Option<usize>,
+}
+impl ScrollingRow {
+    pub fn prepare(&mut self, count: usize, w: &Window, cx: &App) {
+        self.targets
+            .resize_with(count, || cx.focus_handle().tab_stop(true));
+        let next = self.targets.iter().position(|f| f.is_focused(w));
+        if next != self.active
+            && let Some(i) = next
+            && w.last_input_was_keyboard()
+        {
+            self.scroll.scroll_to_item(i);
+        }
+        self.active = next;
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Inspector {
+    pub list: Option<super::list::ListPanel>,
     pub checked: std::collections::BTreeSet<String>,
     pub scroll: ScrollHandle,
     pub editor: Option<Editor>,
@@ -24,20 +50,38 @@ pub(super) struct Inspector {
     pub last: HashMap<String, String>,
     pub reveal: Option<String>,
     pub review: bool,
+    gap: Gap,
     decades_hidden: bool,
+    pub decades: ScrollingRow,
 }
 
+#[derive(Default, Copy, Clone)]
+enum Gap {
+    #[default]
+    Any,
+    Artwork,
+    Link,
+}
 #[derive(Default)]
 pub(super) struct Stats {
     live: usize,
-    no_art: usize,
-    no_link: usize,
+    no_art: Vec<usize>,
+    no_link: Vec<usize>,
     decades: BTreeMap<u64, (usize, usize)>,
     missing: Vec<usize>,
 }
 impl Stats {
-    fn adjacent(&self, at: usize, forward: bool) -> Option<usize> {
-        let list = &self.missing;
+    pub(super) fn decade_count(&self) -> usize {
+        self.decades.len()
+    }
+    fn for_gap(&self, gap: Gap) -> &[usize] {
+        match gap {
+            Gap::Any => &self.missing,
+            Gap::Artwork => &self.no_art,
+            Gap::Link => &self.no_link,
+        }
+    }
+    fn adjacent(list: &[usize], at: usize, forward: bool) -> Option<usize> {
         if list.is_empty() {
             return None;
         }
@@ -55,8 +99,12 @@ impl Stats {
             stats.live += usize::from(a.is_live == Some(true));
             let no_art = a.artwork_url.is_none();
             let no_link = !p.links.contains_key(id);
-            stats.no_art += usize::from(no_art);
-            stats.no_link += usize::from(no_link);
+            if no_art {
+                stats.no_art.push(index);
+            }
+            if no_link {
+                stats.no_link.push(index);
+            }
             if no_art || no_link {
                 stats.missing.push(index);
             }
@@ -141,114 +189,217 @@ impl Workspace {
                 },
             )));
         }
+        Self::gaps(body, p, cx)
+    }
+    fn gaps(body: Div, p: &Page, cx: &Context<'_, Self>) -> Div {
         let stats = &p.stats;
-        body = body
-            .child(section("Missing details"))
-            .child(pair("Artwork", stats.no_art.to_string()))
-            .child(pair("Link", stats.no_link.to_string()));
-        if let Some(first) = stats.missing.first() {
-            let start = *first;
-            body = body.child(
-                button("Review")
-                    .child("Review")
+        let Some(&first) = stats.missing.first() else {
+            return body;
+        };
+        let review = button("Review")
+            .px(px(6.))
+            .gap(px(4.))
+            .child("Review")
+            .child(icon("ChevronRight", style::FG_SECONDARY).size(px(14.)))
+            .on_click(cx.listener(move |v, _, w, cx| v.start_review(first, Gap::Any, w, cx)))
+            .test_support();
+        let mut choices = line();
+        for (gap, name, key) in [
+            (Gap::Artwork, "Artwork", "Image"),
+            (Gap::Link, "Link", "Link2"),
+        ] {
+            let indices = stats.for_gap(gap);
+            if let Some(&start) = indices.first() {
+                choices = choices.child(
+                    button(name)
+                        .aria_label(format!("Missing {name}, {}", indices.len()))
+                        .px(px(8.))
+                        .gap(px(6.))
+                        .bg(rgb(style::BG_RAISED))
+                        .child(icon(key, style::FG_SECONDARY).size(px(15.)))
+                        .child(name)
+                        .child(indices.len().to_string())
+                        .on_click(cx.listener(move |v, _, w, cx| v.start_review(start, gap, w, cx)))
+                        .test_support(),
+                );
+            }
+        }
+        body.child(
+            column()
+                .id("missing-details")
+                .border_t_1()
+                .border_color(rgb(style::BORDER_SUBTLE))
+                .pt(px(8.))
+                .child(
+                    line()
+                        .justify_between()
+                        .child("Missing details")
+                        .child(review),
+                )
+                .child(choices)
+                .test_support(),
+        )
+    }
+    fn start_review(&mut self, first: usize, gap: Gap, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.finish_list(w, cx) {
+            self.open_at(first, w, cx);
+            self.inspector.review = true;
+            self.inspector.gap = gap;
+        }
+    }
+    fn statistics(&self, mut body: Div, p: &Page, width: f32, cx: &Context<'_, Self>) -> Div {
+        if p.albums.is_empty() {
+            return body;
+        }
+        let stats = &p.stats;
+        let years = p.years.map_or_else(
+            || "—".to_owned(),
+            |(a, b)| {
+                if a == b {
+                    a.to_string()
+                } else {
+                    format!("{a}–{b}")
+                }
+            },
+        );
+        let hidden = self.inspector.decades_hidden;
+        let mut summary = button("Decades")
+            .h(px(68.))
+            .w_full()
+            .gap(px(9.))
+            .justify_start()
+            .aria_label(format!(
+                "{} Albums, {} Live, Years {years}. Albums by decade",
+                p.albums.len(),
+                stats.live
+            ))
+            .aria_expanded(!hidden);
+        for (name, value) in [
+            ("Albums", p.albums.len().to_string()),
+            ("Live", stats.live.to_string()),
+            ("Years", years),
+        ] {
+            summary = summary.child(
+                column()
+                    .gap(px(4.))
+                    .when(name != "Years", gpui_kit::Styled::flex_1)
+                    .child(
+                        book(if width < 350. { 21. } else { 26. })
+                            .font_weight(gpui_kit::FontWeight::NORMAL)
+                            .text_color(rgb(style::FG_PRIMARY))
+                            .child(style::label(value)),
+                    )
+                    .child(note(name).text_size(px(12.))),
+            );
+        }
+        body = body.child(
+            div()
+                .border_t_1()
+                .border_color(rgb(style::BORDER_SUBTLE))
+                .child(
+                    summary
+                        .child(icon(
+                            if hidden { "ChevronDown" } else { "ChevronUp" },
+                            style::FG_SECONDARY,
+                        ))
+                        .on_click(cx.listener(|v, _, _, cx| {
+                            v.inspector.decades_hidden = !v.inspector.decades_hidden;
+                            cx.notify();
+                        }))
+                        .test_support(),
+                ),
+        );
+        if !hidden && !stats.decades.is_empty() {
+            body = body.child(self.chart(stats, cx));
+        }
+        body
+    }
+    fn chart(&self, stats: &Stats, cx: &Context<'_, Self>) -> Div {
+        let peak = stats.decades.values().map(|(n, _)| *n).max().unwrap_or(1);
+        let mut chart = div()
+            .id("decade-chart")
+            .flex()
+            .w_full()
+            .h(px(94.))
+            .overflow_x_scroll()
+            .track_scroll(&self.inspector.decades.scroll);
+        for ((&decade, &(n, index)), target) in
+            stats.decades.iter().zip(&self.inspector.decades.targets)
+        {
+            let height = (42. * units(n) / units(peak)).max(1.);
+            chart = chart.child(
+                div()
+                    .id(format!("decade-{decade}"))
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(format!("Jump to the {decade}s, {n} albums"))
+                    .track_focus(target)
+                    .tab_stop(true)
+                    .flex_1()
+                    .min_w(px(48.))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(4.))
+                    .py(px(4.))
+                    .rounded_md()
+                    .text_size(px(12.))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(rgb(style::BG_HOVER)))
+                    .focus_visible(|d| d.border_1().border_color(rgb(style::FOCUS)))
+                    .child(style::label(n.to_string()))
+                    .child(
+                        div()
+                            .w(px(28.))
+                            .h(px(height))
+                            .rounded_t(px(4.))
+                            .bg(rgb(style::FG_SECONDARY)),
+                    )
+                    .child(note(format!("{decade}s")))
                     .on_click(cx.listener(move |v, _, w, cx| {
-                        v.open_at(start, w, cx);
-                        v.inspector.review = true;
+                        if v.finish_list(w, cx) {
+                            v.reveal_at(index, cx);
+                            v.focus.focus(w, cx);
+                            v.nav.current.panel = false;
+                        }
                     }))
                     .test_support(),
             );
         }
-        body
+        column()
+            .gap(px(2.))
+            .text_size(px(12.))
+            .child("Albums by decade")
+            .child(chart.test_support())
     }
-    fn statistics(&self, mut body: Div, p: &Page, cx: &Context<'_, Self>) -> Div {
-        let stats = &p.stats;
-        body = body
-            .child(section("Statistics"))
-            .child(pair("Albums", p.albums.len().to_string()))
-            .child(pair("Live", stats.live.to_string()));
-        if let Some((from, to)) = p.years {
-            body = body.child(pair(
-                "Years",
-                if from == to {
-                    from.to_string()
-                } else {
-                    format!("{from}–{to}")
-                },
-            ));
-        }
-        if !stats.decades.is_empty() {
-            body = body.child(
-                button("Decades")
-                    .justify_start()
-                    .gap(px(6.))
-                    .child(icon(
-                        if self.inspector.decades_hidden {
-                            "ChevronRight"
-                        } else {
-                            "ChevronDown"
-                        },
-                        style::FG_TERTIARY,
-                    ))
-                    .child("Decades")
-                    .on_click(cx.listener(|v, _, _, cx| {
-                        v.inspector.decades_hidden = !v.inspector.decades_hidden;
-                        cx.notify();
-                    })),
-            );
-            if !self.inspector.decades_hidden {
-                let peak = stats.decades.values().map(|(n, _)| *n).max().unwrap_or(1);
-                for (decade, &(count, index)) in &stats.decades {
-                    let width = super::content::units(count) / super::content::units(peak);
-                    body = body.child(
-                        div()
-                            .id(format!("decade-{decade}"))
-                            .cursor_pointer()
-                            .flex()
-                            .gap(px(12.))
-                            .items_center()
-                            .h(px(23.))
-                            .rounded_md()
-                            .hover(|d| d.bg(rgb(style::BG_HOVER)))
-                            .child(hint(format!("{decade}s")))
-                            .child(
-                                div().flex_1().child(
-                                    div()
-                                        .w(gpui_kit::relative(width))
-                                        .rounded_full()
-                                        .h(px(5.))
-                                        .bg(rgb(style::FG_TERTIARY)),
-                                ),
-                            )
-                            .child(hint(count.to_string()))
-                            .on_click(cx.listener(move |v, _, w, cx| {
-                                v.reveal_at(index, cx);
-                                v.focus.focus(w, cx);
-                                v.nav.current.panel = false;
-                            }))
-                            .test_support(),
-                    );
-                }
+    fn list_details(&self, p: &Page, width: f32, cx: &Context<'_, Self>) -> Div {
+        let item = &self.catalog.items[&p.route];
+        let mut body = column().p(px(16.)).gap(px(12.)).w_full();
+        if let Some(fields) = self.list_fields(p, cx) {
+            body = Self::gaps(body.child(fields), p, cx);
+        } else {
+            let mut title = line().gap(px(12.));
+            if self.is_list()
+                && p.saved["headerQuiet"] != true
+                && let Some(a) = p.header(&p.saved)
+            {
+                title = title.child(self.covers.sleeve(a, 56.));
+            }
+            body = body.child(title.child(heading(item.name.clone()).min_w_0()));
+            if !p.description.is_empty() {
+                body = body.child(Self::description(&p.description, cx));
+            }
+            if self.device.editing
+                && self.field_access()
+                && (item.albums() || item.kind.is_some())
+                && !self.is_list()
+            {
+                body = self.list_edit(body, p, cx);
             }
         }
-        body
-    }
-    fn list_details(&self, p: &Page, cx: &Context<'_, Self>) -> Div {
-        let item = &self.catalog.items[&p.route];
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .p(px(18.))
-            .gap(px(10.))
-            .w_full()
-            .child(heading(item.name.clone()));
-        if !p.description.is_empty() {
-            body = body.child(Self::description(&p.description, cx));
-        }
-        if self.device.editing && self.field_access() && (item.albums() || item.kind.is_some()) {
-            body = self.list_edit(body, p, cx);
-        }
         if item.albums() {
-            body = self.statistics(body, p, cx);
+            body = self.statistics(body, p, width, cx);
         }
         if let Some(last) = self
             .inspector
@@ -434,7 +585,7 @@ impl Workspace {
             .position(|id| id == &a.id)
             .unwrap_or_default();
         let review = self.inspector.review;
-        let list = &p.stats.missing;
+        let list = p.stats.for_gap(self.inspector.gap);
         let n = if review { list.len() } else { p.all().len() };
         let i = if review {
             list.partition_point(|j| *j < at).min(n.saturating_sub(1))
@@ -455,7 +606,7 @@ impl Workspace {
             ("Next album", "ChevronRight", (i + 1) % n),
         ] {
             let target = if review {
-                p.stats.adjacent(at, name == "Next album").unwrap_or(at)
+                Stats::adjacent(list, at, name == "Next album").unwrap_or(at)
             } else {
                 next
             };
@@ -495,7 +646,8 @@ impl Workspace {
                 d.absolute().top_0().right_0().occlude().shadow_lg()
             });
         let mut bar = div()
-            .h(px(44.))
+            .h(px(48.))
+            .text_size(px(14.))
             .px(px(16.))
             .flex_shrink_0()
             .border_b_1()
@@ -503,6 +655,9 @@ impl Workspace {
             .flex()
             .items_center()
             .gap(px(8.))
+            .when(selected.is_none() && self.is_list(), |b| {
+                b.child(icon("list", style::FG_SECONDARY))
+            })
             .child(if selected.is_some() {
                 "Album"
             } else if self.catalog.items[&p.route].albums() {
@@ -513,6 +668,8 @@ impl Workspace {
             .child(div().flex_1());
         if let Some(a) = selected {
             bar = bar.child(self.stepping(p, a, cx));
+        } else if self.is_list() {
+            bar = self.list_bar(bar, cx);
         }
         if layout.overlay || selected.is_some() || !self.catalog.items[&p.route].albums() {
             bar = bar.child(
@@ -526,7 +683,7 @@ impl Workspace {
         let body = editor.map_or_else(
             || {
                 selected.map_or_else(
-                    || self.list_details(p, cx),
+                    || self.list_details(p, layout.panel, cx),
                     |a| self.album_details(a, p, layout.panel, cx),
                 )
             },
@@ -556,8 +713,8 @@ mod tests {
             missing: vec![2, 4],
             ..Default::default()
         };
-        assert_eq!(stats.adjacent(0, true), Some(2));
-        assert_eq!(stats.adjacent(2, false), Some(4));
-        assert_eq!(stats.adjacent(3, true), Some(4));
+        assert_eq!(super::Stats::adjacent(&stats.missing, 0, true), Some(2));
+        assert_eq!(super::Stats::adjacent(&stats.missing, 2, false), Some(4));
+        assert_eq!(super::Stats::adjacent(&stats.missing, 3, true), Some(4));
     }
 }

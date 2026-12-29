@@ -114,7 +114,7 @@ impl Workspace {
             .w_full()
             .flex_shrink_0()
             .bg(rgb(style::BG_APP));
-        let choice = self.header.as_ref().map_or(&p.saved, |d| &d.draft);
+        let choice = self.header_preview(p);
         if let Some((source, color)) = p.header(choice).and_then(|a| self.covers.image(a, width)) {
             banner = banner.bg(rgb(color));
             if choice["headerQuiet"] != true {
@@ -193,7 +193,7 @@ impl Workspace {
                     .child(icon("ChevronDown", style::FG_TERTIARY).size(px(11.)))
                     .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Display, w, cx))),
             );
-        if self.device.editing && p.route != "root" {
+        if self.device.editing && p.route != "root" && !self.is_list() {
             row = row.child(
                 button("Edit header")
                     .px(px(6.))
