@@ -134,7 +134,8 @@ impl Workspace {
                 continue;
             }
             let source = self.library.artwork.clone();
-            let demo = self.library.demo.is_some();
+            // The headless benchmark pairs a disk snapshot with the bundled sleeves.
+            let demo = self.library.demo.is_some() || (cfg!(test) && source.is_none());
             let k = key.clone();
             let next = cx.background_spawn(async move {
                 if demo {

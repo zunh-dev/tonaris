@@ -12,7 +12,7 @@ use gpui_kit::{
     Task, TestSupportExt as _, UniformListScrollHandle, Window, div, prelude::*, px, rgb,
     uniform_list,
 };
-use serde_json::json;
+
 use std::{collections::HashSet, time::Duration};
 use tonaris_sync::core::{
     normalize::{SearchText, latin_key, space},
@@ -32,6 +32,7 @@ pub(super) struct Palette {
     offline: bool,
     rows: Vec<Row>,
     cursor: usize,
+    restore: Option<Target>,
     scroll: UniformListScrollHandle,
 }
 enum Row {
@@ -46,6 +47,7 @@ impl Palette {
             if view.dialog == Some(Dialog::Search) && matches!(event, InputEvent::Change) {
                 let value = input.read(cx).value().trim_matches(space).to_owned();
                 if value != view.palette.query {
+                    view.palette.restore = None;
                     view.palette.query = value;
                     view.palette.expanded.clear();
                     view.palette.expanding = None;
@@ -67,8 +69,18 @@ impl Palette {
             offline: false,
             rows: vec![],
             cursor: 0,
+            restore: None,
             scroll: UniformListScrollHandle::new(),
         }
+    }
+    pub fn changing(&mut self) {
+        let prior = self
+            .target(self.cursor)
+            .filter(|target| !matches!(target, Target::Shared(_)))
+            .cloned()
+            .or_else(|| self.restore.take());
+        self.clear();
+        self.restore = prior;
     }
     pub fn clear(&mut self) {
         self.local = None;
@@ -105,6 +117,7 @@ impl Palette {
 }
 impl Workspace {
     pub(super) fn open_palette(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.palette.restore = None;
         self.palette.expanded.clear();
         self.palette.expanding = None;
         self.palette.query.clear();
@@ -126,7 +139,8 @@ impl Workspace {
             if q.is_empty() {
                 let mut seen = HashSet::new();
                 for place in self.nav.back.iter().rev() {
-                    if !place.id.starts_with("shared/")
+                    if place.id != "admin"
+                        && !place.id.starts_with("shared/")
                         && self.catalog.items.contains_key(&place.id)
                         && seen.insert(&place.id)
                     {
@@ -159,7 +173,7 @@ impl Workspace {
         self.search_shared(cx);
     }
     fn search_shared(&mut self, cx: &Context<'_, Self>) {
-        let query = self.palette.query.clone();
+        let query = browse::shared_query(&self.palette.query);
         if self.library.offline {
             return;
         }
@@ -170,9 +184,7 @@ impl Workspace {
         let Some(remote) = self.library.artwork.clone() else {
             return;
         };
-        if query.chars().count() > 200 {
-            return;
-        }
+
         let timer = cx.background_executor().timer(Duration::from_millis(150));
         self.palette.remote = Some(cx.spawn(async move |view, cx| {
             timer.await;
@@ -206,7 +218,13 @@ impl Workspace {
             Command::Layout("gatefold") | Command::Sort("year") => item.albums(),
             Command::Sort("created") => collection && !item.albums(),
             Command::Display | Command::Layout(_) | Command::Sort(_) => collection,
-            Command::Shortcuts => true,
+            Command::Shortcuts | Command::Sidebar => true,
+            Command::Create(_) => {
+                item.id == "root" || item.kind.is_some() && !item.id.starts_with("shared/")
+            }
+            Command::Rename | Command::Move => {
+                item.kind.is_some() && !item.id.starts_with("shared/")
+            }
         }
     }
     fn fill_results(&mut self) {
@@ -223,7 +241,7 @@ impl Workspace {
             .map(Target::Command)
             .collect::<Vec<_>>();
         let p = &mut self.palette;
-        let active = p.target(p.cursor).cloned();
+        let active = p.restore.take().or_else(|| p.target(p.cursor).cloned());
         p.hits
             .items
             .retain(|(group, _)| !matches!(group, Group::Shared | Group::Commands));
@@ -283,14 +301,22 @@ impl Workspace {
         let key = e.keystroke.key.as_str();
         match key {
             "up" | "down" => self.palette.move_cursor(key == "down"),
-            "enter" => self.pick(self.palette.cursor, w, cx),
+            "enter" => self.pick(
+                self.palette.cursor,
+                e.keystroke.modifiers.platform || e.keystroke.modifiers.control,
+                w,
+                cx,
+            ),
             "escape" => self.close(w, cx),
             _ => return,
         }
         cx.stop_propagation();
         cx.notify();
     }
-    fn pick(&mut self, i: usize, w: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn open_standalone(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.pick(self.palette.cursor, true, w, cx);
+    }
+    fn pick(&mut self, i: usize, standalone: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(target) = self.palette.target(i).cloned() else {
             return;
         };
@@ -321,7 +347,12 @@ impl Workspace {
             return;
         }
         self.navigate(w, cx, |nav| {
+            if standalone && album.is_some() && route == nav.current.id {
+                nav.back.push(nav.current.clone());
+                nav.forward.clear();
+            }
             nav.open(route);
+            nav.current.standalone = standalone && album.is_some();
             nav.current.panel = album.is_some();
             nav.current.selection.clone_from(&album);
         });
@@ -334,18 +365,37 @@ impl Workspace {
         match cmd {
             Command::Go(id) => self.go(id, w, cx),
             Command::Toggle => self.toggle_edit(w, cx),
+            Command::Sidebar => self.toggle_sidebar(w, cx),
+            Command::Create(folder) => {
+                let route = &self.nav.current.id;
+                let i = &self.catalog.items[route];
+                let parent = if i.albums() {
+                    i.parent.clone().unwrap_or_else(|| "root".into())
+                } else {
+                    route.clone()
+                };
+                self.new_container(folder, &parent, w, cx);
+            }
+            Command::Rename | Command::Move => {
+                use super::organize::Mode;
+                let mode = if cmd == Command::Move {
+                    Mode::Move
+                } else {
+                    Mode::Edit
+                };
+                self.manage(&self.nav.current.id.clone(), mode, None, w, cx);
+            }
             Command::Add => self.open(Dialog::Add, w, cx),
             Command::Shortcuts => self.open(Dialog::Shortcuts, w, cx),
             Command::Display => self.open(Dialog::Display, w, cx),
             Command::Sort(_) | Command::Layout(_) => {
                 if let Some(page) = &self.page {
                     let changes = match cmd {
-                        Command::Sort(key) => json!({"sortMode":key,"sortDir":page.dir}),
-                        Command::Layout("gatefold") => json!({"gatefold":true}),
-                        Command::Layout(key) if self.catalog.items[&page.route].albums() => {
-                            json!({"layout":key,"gatefold":false})
-                        }
-                        Command::Layout(key) => json!({"layout":key}),
+                        Command::Sort(key) => super::display::sort_choice(page, key),
+                        Command::Layout(key) => super::display::layout_choice(
+                            key,
+                            self.catalog.items[&page.route].albums(),
+                        ),
                         _ => return,
                     };
                     self.submit(page.update(changes));
@@ -427,7 +477,7 @@ impl Workspace {
                     cx.notify();
                 }
             }))
-            .on_click(cx.listener(move |v, _, w, cx| v.pick(index, w, cx)))
+            .on_click(cx.listener(move |v, _, w, cx| v.pick(index, false, w, cx)))
             .test_support();
         let icon = |name: &str, tint| {
             div()
@@ -505,7 +555,7 @@ impl Workspace {
                 .ok()
                 .flatten()
                 .map_or_default(|a| format!("{} · {}", a.title, a.artist_credit)),
-            Target::Shared(r) => format!("{} · {}", r.title, r.place),
+            Target::Shared(r) => format!("{} · {} · {}", r.title, r.sub, r.place),
             Target::Command(cmd) => cmd.label(&self.catalog),
             Target::Expand(_, total) => format!("Show all {total}"),
         }
@@ -565,6 +615,52 @@ fn lines(title: String, sub: String, key: &str) -> Div {
 }
 
 #[cfg(test)]
+pub(super) fn palette_frames(
+    cx: &mut gpui_kit::TestAppContext,
+    window: gpui_kit::AnyWindowHandle,
+    shell: &Entity<Workspace>,
+) -> anyhow::Result<()> {
+    use gpui_kit::test::TestWindowExt as _;
+    use std::{io::Write as _, time::Instant};
+    cx.update_window(window, |_, w, cx| {
+        shell.update(cx, |v, cx| v.open(Dialog::Search, w, cx));
+        w.render_frame(cx);
+    })?;
+    cx.run_until_parked();
+    let mut samples = vec![];
+    for _ in 0..6 {
+        for q in ["s", "se", "sea", "a", "ar", "art", "o", "e", "zzz", "00"] {
+            let (prefix, last) = q.split_at(q.len() - 1);
+            cx.update_window(window, |_, w, cx| {
+                let field = shell.read(cx).palette.input.clone();
+                field.update(cx, |v, cx| v.set_value(prefix, w, cx));
+                w.render_frame(cx);
+            })?;
+            let start = Instant::now();
+            cx.update_window(window, |_, w, cx| w.press(last, cx))?;
+            cx.run_until_parked();
+            cx.update_window(window, |_, w, cx| {
+                w.render_frame(cx);
+                let p = &shell.read(cx).palette;
+                assert_eq!(p.query, q);
+                assert!(p.local.is_none());
+            })?;
+            samples.push(start.elapsed());
+            cx.run_until_parked();
+        }
+    }
+    cx.update_window(window, |_, w, cx| shell.update(cx, |v, cx| v.close(w, cx)))?;
+    samples.sort_unstable();
+    writeln!(
+        std::io::stdout(),
+        "Palette input through GPUI frame p95 {:?} max {:?}",
+        samples[56],
+        samples.last()
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
 mod tests {
     use super::super::tests::demo_window;
     use super::*;
@@ -573,6 +669,43 @@ mod tests {
     fn native_search(cx: &mut TestAppContext) {
         let run = exercise(cx);
         assert!(run.is_ok(), "{run:?}");
+    }
+    #[gpui_kit::test]
+    fn inbox_refresh_keeps_active_command(cx: &mut TestAppContext) {
+        let run = refresh(cx);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    fn refresh(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, _events) = demo_window(cx, false)?;
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("Search", cx);
+            w.render_frame(cx);
+            w.input(">", cx);
+        })?;
+        cx.run_until_parked();
+        let before = cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            for _ in 0..3 {
+                w.press("down", cx);
+            }
+            let p = &shell.read(cx).palette;
+            let command = p.target(p.cursor).cloned();
+            shell.update(cx, |v, cx| {
+                let mut next = v.library.clone();
+                next.inbox = Some(std::sync::Arc::default());
+                v.receive(next, cx);
+            });
+            command
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            let p = &shell.read(cx).palette;
+            assert!(before.is_some());
+            assert_eq!(p.target(p.cursor), before.as_ref());
+        })?;
+        Ok(())
     }
     fn exercise(cx: &mut TestAppContext) -> anyhow::Result<()> {
         let (shell, window, _events) = demo_window(cx, true)?;
@@ -634,8 +767,16 @@ mod tests {
         cx.run_until_parked();
         cx.update_window(window, |_, w, cx| {
             w.render_frame(cx);
-            w.press("enter", cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-enter"
+                } else {
+                    "ctrl-enter"
+                },
+                cx,
+            );
             let view = shell.read(cx);
+            assert!(view.nav.current.standalone);
             assert!(
                 view.dialog.is_none()
                     && view.nav.current.panel

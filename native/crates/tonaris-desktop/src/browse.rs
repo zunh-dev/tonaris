@@ -1,17 +1,17 @@
 //! The local index returns IDs. Only visible results need titles, artwork and paths.
 use crate::{backend, navigation::Catalog};
-use serde::Deserialize;
+
 use std::collections::HashSet;
 use tonaris_sync::{
     Client, CollectionSnapshot,
     core::{
         normalize::{matches, search_key},
         search::sort_paths,
-        wire::SharedSnapshot,
+        wire::{SEARCH_LENGTH, SEARCH_LIMIT, SEARCH_PREVIEW, SearchResults, SharedSnapshot},
     },
 };
 
-pub const PREVIEW: usize = 8;
+pub const PREVIEW: usize = SEARCH_PREVIEW;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum Group {
     Recent,
@@ -96,6 +96,10 @@ impl Results {
 pub enum Command {
     Go(&'static str),
     Toggle,
+    Sidebar,
+    Create(bool),
+    Rename,
+    Move,
     Add,
     Shortcuts,
     Display,
@@ -113,6 +117,11 @@ impl Command {
         Self::Go("map"),
         Self::Go("settings"),
         Self::Shortcuts,
+        Self::Sidebar,
+        Self::Create(false),
+        Self::Create(true),
+        Self::Rename,
+        Self::Move,
         Self::Layout("grid"),
         Self::Layout("rows"),
         Self::Layout("gatefold"),
@@ -137,6 +146,11 @@ impl Command {
             Self::Sort("manual") => "Sort manually".into(),
             Self::Sort("created") => "Sort by creation date".into(),
             Self::Sort(name) => format!("Sort by {name}"),
+            Self::Sidebar => "Toggle sidebar".into(),
+            Self::Create(true) => "New folder".into(),
+            Self::Create(false) => "New list".into(),
+            Self::Rename => "Rename".into(),
+            Self::Move => "Move to".into(),
             Self::Toggle => "Toggle View and Edit".into(),
             Self::Display => "Display options".into(),
             Self::Shortcuts => "Keyboard shortcuts".into(),
@@ -146,6 +160,11 @@ impl Command {
     pub const fn shortcut(self) -> &'static str {
         match self {
             Self::Add => "C",
+            Self::Sidebar => "[",
+            Self::Create(true) => "Shift+N",
+            Self::Create(false) => "N",
+            Self::Rename => "F2",
+            Self::Move => "M",
             Self::Toggle => "E",
             Self::Display => "V",
             Self::Shortcuts => "?",
@@ -204,94 +223,79 @@ pub struct SharedResult {
     pub sub: String,
     pub place: String,
 }
-#[derive(Deserialize)]
-struct Response {
-    shared: Shared,
-}
-#[derive(Deserialize)]
-struct Shared {
-    folders: Hits,
-    lists: Hits,
-    albums: Hits,
-}
-#[derive(Deserialize)]
-struct Hits {
-    items: Vec<Hit>,
-}
-#[derive(Deserialize)]
-struct Owner {
-    #[serde(rename = "displayName")]
-    display_name: Option<String>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Hit {
-    id: String,
-    owner: Owner,
-    name: Option<String>,
-    root_id: Option<String>,
-    location: Option<Vec<String>>,
-    title: Option<String>,
-    artist_credit: Option<String>,
-    lists: Option<Vec<Place>>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Place {
-    id: String,
-    root_id: String,
-    location: Vec<String>,
-}
-impl Hit {
-    fn result(self) -> Option<SharedResult> {
-        let owner = self
-            .owner
-            .display_name
-            .unwrap_or_else(|| "a collector".into());
-        let (place, title, album) = if let Some(title) = self.title {
-            (self.lists?.into_iter().next()?, title, Some(self.id))
-        } else {
-            (
-                Place {
-                    id: self.id,
-                    root_id: self.root_id?,
-                    location: self.location?,
-                },
-                self.name?,
-                None,
-            )
-        };
-        let mut by = format!("Shared by {owner}");
-        if !place.location.is_empty() {
-            by.push_str(" · ");
-            by.push_str(&place.location.join(" › "));
+impl SharedResult {
+    fn container(
+        root: &str,
+        id: &str,
+        title: String,
+        kind: &str,
+        owner: Option<&str>,
+        path: &[String],
+    ) -> Self {
+        let owner = owner.unwrap_or("a collector");
+        let mut place = format!("Shared by {owner}");
+        if !path.is_empty() {
+            place.push_str(" · ");
+            place.push_str(&path.join(" › "));
         }
-        Some(SharedResult {
-            route: format!("shared/{}/{}", place.root_id, place.id),
-            album,
+        Self {
+            route: format!("shared/{root}/{id}"),
+            album: None,
             title,
-            sub: self.artist_credit.unwrap_or_default(),
-            place: by,
-        })
+            sub: kind.to_owned(),
+            place,
+        }
     }
+}
+pub fn shared_query(text: &str) -> String {
+    let units = text.encode_utf16().take(SEARCH_LENGTH).collect::<Vec<_>>();
+    String::from_utf16_lossy(&units)
 }
 pub async fn shared(api: &Client, query: &str) -> anyhow::Result<Vec<SharedResult>> {
     let params = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("scope", "shared")
-        .append_pair("limit", "100")
+        .append_pair("limit", &SEARCH_LIMIT.to_string())
         .append_pair("q", query)
         .finish();
-    let data = backend::read::<Response>(api, &format!("/v1/search?{params}"))
+    let data = backend::read::<SearchResults>(api, &format!("/v1/search?{params}"))
         .await?
         .shared;
-    Ok(data
-        .folders
-        .items
-        .into_iter()
-        .chain(data.lists.items)
-        .chain(data.albums.items)
-        .filter_map(Hit::result)
-        .collect())
+    let mut hits = vec![];
+    for f in data.folders.items {
+        hits.push(SharedResult::container(
+            &f.root_id,
+            &f.id,
+            f.name,
+            "Folder",
+            f.owner.display_name.as_deref(),
+            &f.location,
+        ));
+    }
+    for l in data.lists.items {
+        hits.push(SharedResult::container(
+            &l.root_id,
+            &l.id,
+            l.name,
+            "List",
+            l.owner.display_name.as_deref(),
+            &l.location,
+        ));
+    }
+    for a in data.albums.items {
+        if let Some(first) = a.lists.first() {
+            let mut row = SharedResult::container(
+                &first.root_id,
+                &first.id,
+                a.title,
+                &a.artist_credit,
+                a.owner.display_name.as_deref(),
+                &first.location,
+            );
+            row.album = Some(a.id);
+            hits.push(row);
+        }
+    }
+    Ok(hits)
 }
 pub fn demo(data: &SharedSnapshot, q: &str) -> Vec<SharedResult> {
     let owner = data.owner.display_name.as_deref().unwrap_or("a collector");
@@ -305,7 +309,12 @@ pub fn demo(data: &SharedSnapshot, q: &str) -> Vec<SharedResult> {
             route: format!("shared/{root}/{}", c.id),
             album: None,
             title: c.name.clone(),
-            sub: String::new(),
+            sub: if c.kind.as_str() == "folder" {
+                "Folder"
+            } else {
+                "List"
+            }
+            .into(),
             place: place.clone(),
         })
         .collect::<Vec<_>>();

@@ -184,7 +184,32 @@ impl Disk {
             start += span;
         }
     }
+    // Prefer a nearby node in the requested direction, then the least sideways travel.
+    pub fn adjacent(&self, start: Option<usize>, key: &str) -> Option<usize> {
+        let (x, y) = start
+            .and_then(|i| self.branches.get(i))
+            .map_or((0., 0.), |b| (b.x, b.y));
+        self.branches
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| {
+                let (dx, dy) = (b.x - x, b.y - y);
+                let (along, across) = match key {
+                    "right" => (dx, dy),
+                    "left" => (-dx, dy),
+                    "down" => (dy, dx),
+                    _ => (-dy, dx),
+                };
+                (along > 0.0001).then_some((i, across.abs().mul_add(2., along)))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|pair| pair.0)
+            .or(start)
+    }
     pub fn search(&self, query: &str) -> Vec<usize> {
+        if query.is_empty() {
+            return vec![];
+        }
         let hits = rank(
             self.branches.iter().map(|b| (b.id.as_str(), &b.name, None)),
             &latin_key(query),

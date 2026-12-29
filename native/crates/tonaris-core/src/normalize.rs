@@ -32,6 +32,9 @@ fn mark(c: char) -> bool {
     GeneralCategoryGroup::Mark.contains(category(c))
 }
 pub(crate) fn word(c: char) -> bool {
+    if c.is_ascii() {
+        return c.is_ascii_alphanumeric();
+    }
     let kind = category(c);
     GeneralCategoryGroup::Letter.contains(kind) || GeneralCategoryGroup::Number.contains(kind)
 }
@@ -158,7 +161,11 @@ impl SearchText {
         if self.alternatives.is_empty() {
             let mut start = 0;
             let mut first = None;
-            while let Some(offset) = self.key[start..].find(query) {
+            while let Some(offset) = if query.len() == 1 {
+                self.key[start..].find(char::from(query.as_bytes()[0]))
+            } else {
+                self.key[start..].find(query)
+            } {
                 let at = start + offset;
                 if at == 0 {
                     return Some((0, at, at + query.len()));

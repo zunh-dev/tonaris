@@ -316,6 +316,21 @@ fn wire() -> Result<String> {
     ] {
         m.record(name, response(&format!("/v1/{path}"), "get"))?;
     }
+    let params = doc["paths"]["/v1/search"]["get"]["parameters"]
+        .as_array()
+        .ok_or("search parameters")?;
+    for (name, key, constant) in [
+        ("q", "maxLength", "SEARCH_LENGTH"),
+        ("limit", "maximum", "SEARCH_LIMIT"),
+        ("limit", "default", "SEARCH_PREVIEW"),
+    ] {
+        let n = params
+            .iter()
+            .find(|p| p["name"] == name)
+            .and_then(|p| p["schema"][key].as_u64())
+            .ok_or("search bound")?;
+        writeln!(m.source, "pub const {constant}:usize={n};")?;
+    }
     Ok(m.source)
 }
 

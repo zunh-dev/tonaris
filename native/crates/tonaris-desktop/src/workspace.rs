@@ -242,7 +242,7 @@ impl Workspace {
             self.rebuild(false);
         }
         self.library = library.clone();
-        self.palette.clear();
+        self.palette.changing();
         let build = cx.background_spawn(async move {
             let empty = crate::navigation::Inbox::default();
             let saves = library.copy.saves().unwrap_or_default();
@@ -381,6 +381,7 @@ impl Workspace {
                             && v.library.demo.is_none()
                             && v.library.shared(&page.route).is_none())
                     {
+                        v.nav.current.standalone = false;
                         v.nav.current.selection = None;
                         if let Some(editor) = &mut v.inspector.editor {
                             editor.detached = true;
@@ -493,6 +494,14 @@ impl Workspace {
         };
         let overlay = width < 1100.;
         let current = &self.nav.current;
+        if current.standalone && current.panel && current.selection.is_some() {
+            return Layout {
+                sidebar,
+                drawer,
+                panel: width - if drawer { 0. } else { sidebar },
+                overlay: false,
+            };
+        }
         let docked = !overlay
             && self
                 .catalog
@@ -547,6 +556,7 @@ impl Workspace {
         self.inspector.review = false;
         self.inspector.scroll = gpui_kit::ScrollHandle::new();
         self.drawer = false;
+        self.nav.current.standalone = false;
         self.nav.current.panel = !self.nav.current.panel;
         self.nav.current.selection = None;
         self.focus.focus(w, cx);
@@ -662,6 +672,21 @@ impl Workspace {
             cx.notify();
         }
     }
+    fn resize_drag(
+        &mut self,
+        e: &gpui_kit::MouseMoveEvent,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(edge) = self.drag {
+            let width = if edge == Edge::Sidebar {
+                e.position.x
+            } else {
+                w.viewport_size().width - e.position.x
+            };
+            self.resize(edge, Some(width.into()), cx);
+        }
+    }
     fn finish_drag(
         &mut self,
         _: &gpui_kit::MouseUpEvent,
@@ -701,6 +726,11 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.dialog == Some(Dialog::Search) && action.secondary {
+            self.open_standalone(w, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.dialog == Some(Dialog::Field) && action.secondary {
             self.save_field(false, w, cx);
             cx.stop_propagation();
@@ -882,19 +912,7 @@ impl Render for Workspace {
             .on_action(|_: &menu::Minimize, w, _| w.minimize_window())
             .on_action(|_: &menu::Zoom, w, _| w.zoom_window())
             .on_action(cx.listener(|v, _: &menu::Help, _, _| v.send(Action::Help)))
-            .on_mouse_move(cx.listener(|v, e: &gpui_kit::MouseMoveEvent, w, cx| {
-                if let Some(edge) = v.drag {
-                    v.resize(
-                        edge,
-                        Some(f32::from(if edge == Edge::Sidebar {
-                            e.position.x
-                        } else {
-                            w.viewport_size().width - e.position.x
-                        })),
-                        cx,
-                    );
-                }
-            }))
+            .on_mouse_move(cx.listener(Self::resize_drag))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::finish_drag))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_drag));
         if self.catalog.items.is_empty() {
@@ -915,8 +933,18 @@ impl Render for Workspace {
             p.route == self.nav.current.id && self.catalog.items.contains_key(&p.route)
         });
         if let Some(page) = page {
-            body =
-                body.child(self.center(width, w.viewport_size().height.into(), &layout, &page, cx));
+            if !self.nav.current.standalone
+                || !self.nav.current.panel
+                || self.nav.current.selection.is_none()
+            {
+                body = body.child(self.center(
+                    width,
+                    w.viewport_size().height.into(),
+                    &layout,
+                    &page,
+                    cx,
+                ));
+            }
             if layout.panel > 0. {
                 body = body.child(self.panel(&layout, &page, cx));
             }

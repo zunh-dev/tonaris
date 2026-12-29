@@ -384,6 +384,7 @@ pub struct Place {
     pub id: String,
     pub selection: Option<String>,
     pub panel: bool,
+    pub standalone: bool,
     pub scroll: f32,
 }
 impl Place {
@@ -394,6 +395,7 @@ impl Place {
             folder: None,
             camera: Camera::HOME,
             panel: false,
+            standalone: false,
             scroll: 0.,
         }
     }

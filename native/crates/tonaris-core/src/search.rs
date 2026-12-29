@@ -47,13 +47,28 @@ pub fn rank<'id, 'text>(
             ids: vec![],
         };
     }
-    let mut found: Vec<_> = entries
+    top(matches(entries, key), limit)
+}
+
+pub type Match<'id, 'text> = (u8, Candidate<'id, 'text>);
+/// Score one immutable shard. The final ordering is independent of shard order.
+pub fn matches<'id, 'text>(
+    entries: impl Iterator<Item = Candidate<'id, 'text>>,
+    key: &str,
+) -> Vec<Match<'id, 'text>> {
+    entries
         .filter_map(|row| {
             let title = row.1.tier(key);
+            if title == Some(0) {
+                return Some((0, row));
+            }
             let artist = row.2.and_then(|v| v.tier(key));
             Some((title.into_iter().chain(artist).min()?, row))
         })
-        .collect();
+        .collect()
+}
+/// Select a single global preview from the scored rows.
+pub fn top<'id>(mut found: Vec<Match<'id, '_>>, limit: usize) -> Page<'id> {
     let by_rank = |(ta, a): &(u8, Candidate<'_, '_>), (tb, b): &(u8, Candidate<'_, '_>)| {
         ta.cmp(tb)
             .then_with(|| compare(&a.1.key, &b.1.key))

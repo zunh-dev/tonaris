@@ -13,6 +13,7 @@ pub(super) struct Map {
     input: Entity<InputState>,
     query: String,
     matches: Vec<usize>,
+    keyboard: Option<usize>,
     cursor: usize,
     hover: Option<usize>,
     drag: Option<Point<Pixels>>,
@@ -28,6 +29,7 @@ impl Map {
         cx.subscribe(&input, |v, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 let q = input.read(cx).value().trim().to_owned();
+                v.map.keyboard = None;
                 v.map.query = q;
                 v.map.matches = v.map.disk.search(&v.map.query);
                 v.map.cursor = 0;
@@ -39,6 +41,7 @@ impl Map {
             input,
             query: String::new(),
             matches: vec![],
+            keyboard: None,
             cursor: 0,
             hover: None,
             drag: None,
@@ -56,7 +59,8 @@ impl Map {
         self.drag = None;
     }
     fn target(&self) -> Option<usize> {
-        self.matches.get(self.cursor).copied()
+        self.keyboard
+            .or_else(|| self.matches.get(self.cursor).copied())
     }
     fn plot(&mut self, frame: Frame, zoom: f32) -> Arc<Plot> {
         let target = self.target();
@@ -82,6 +86,12 @@ impl Workspace {
         if !self.map.dirty && !new && !entered {
             return;
         }
+        let selected = self
+            .map
+            .target()
+            .filter(|_| !new)
+            .map(|i| self.map.disk.branches[i].id.clone());
+        let keyboard = self.map.keyboard.is_some();
         self.map.dirty = false;
         self.map.scope.clone_from(scope);
         self.map.disk = Arc::new(Disk::new(
@@ -90,10 +100,20 @@ impl Workspace {
             self.device.show_lists.unwrap_or(false),
         ));
         self.map.plot = None;
+        self.map.keyboard = None;
+        if self.map.disk.branches.is_empty() {
+            self.nav.current.camera = Camera::HOME;
+        }
         self.map.hover = None;
         self.map.drag = None;
         self.map.matches = self.map.disk.search(&self.map.query);
-        self.map.cursor = 0;
+        let active = selected.and_then(|id| self.map.disk.branches.iter().position(|b| b.id == id));
+        if keyboard {
+            self.map.keyboard = active;
+        }
+        self.map.cursor = active
+            .and_then(|i| self.map.matches.iter().position(|k| *k == i))
+            .unwrap_or_default();
         if new || entered {
             self.map.start = (!cx.reduce_motion()).then(Instant::now);
         }
@@ -129,6 +149,7 @@ impl Workspace {
         cx.notify();
     }
     fn step_branch(&mut self, next: bool, cx: &mut Context<'_, Self>) {
+        self.map.keyboard = None;
         let n = self.map.matches.len();
         if n > 0 {
             self.map.cursor = if next {
@@ -145,7 +166,9 @@ impl Workspace {
         }
         let key = e.keystroke.key.as_str();
         let input = self.map.input.read(cx).focus_handle(cx).is_focused(w);
-        if (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) && key == "f" {
+        if (!input && key == "/")
+            || ((e.keystroke.modifiers.platform || e.keystroke.modifiers.control) && key == "f")
+        {
             self.map.input.update(cx, |q, cx| q.focus(w, cx));
         } else if input {
             match key {
@@ -161,12 +184,25 @@ impl Workspace {
                 "up" | "down" => self.step_branch(key == "down", cx),
                 _ => return,
             }
-        } else if self.focus.is_focused(w) {
+        } else if !e.keystroke.modifiers.platform
+            && !e.keystroke.modifiers.control
+            && !e.keystroke.modifiers.alt
+            && (self.focus.is_focused(w)
+                || matches!(
+                    key,
+                    "up" | "down" | "left" | "right" | "0" | "+" | "=" | "-"
+                ))
+        {
+            self.focus.focus(w, cx);
             let cam = &mut self.nav.current.camera;
             match key {
                 "+" | "=" => cam.scale(1.4, 0., 0.),
                 "-" => cam.scale(1. / 1.4, 0., 0.),
                 "0" => *cam = Camera::HOME,
+                "up" | "down" | "left" | "right" if !e.keystroke.modifiers.shift => {
+                    self.map.keyboard = self.map.disk.adjacent(self.map.target(), key);
+                    self.find_branch(cx);
+                }
                 "up" => cam.pan(0., 0.2),
                 "down" => cam.pan(0., -0.2),
                 "left" => cam.pan(0.2, 0.),
@@ -323,7 +359,9 @@ impl Workspace {
     fn map_status(&self) -> Div {
         let disk = &self.map.disk;
         let counts = totals(disk.folders, disk.lists);
-        let text = if !self.map.query.is_empty() && self.map.matches.is_empty() {
+        let text = if disk.branches.is_empty() && disk.lists == 0 && self.map.scope.is_some() {
+            "This folder is empty.".into()
+        } else if !self.map.query.is_empty() && self.map.matches.is_empty() {
             if disk.show {
                 "No folders or lists found."
             } else {
@@ -668,6 +706,50 @@ mod tests {
         let run = exercise(cx);
         assert!(run.is_ok(), "{run:?}");
     }
+    #[gpui_kit::test]
+    fn refresh_map(cx: &mut TestAppContext) {
+        let run = refresh(cx);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    fn refresh(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, _events) = demo_window(cx, false)?;
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("location-map", cx);
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            w.click("Show lists", cx);
+            w.render_frame(cx);
+            w.press("/", cx);
+            w.input("a", cx);
+        })?;
+        cx.run_until_parked();
+        let initial = cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            w.press("down", cx);
+            let m = &shell.read(cx).map;
+            let name = m.target().map(|n| m.disk.branches[n].id.clone());
+            assert!(name.is_some());
+            shell.update(cx, |v, cx| {
+                let mut data = v.library.clone();
+                data.inbox = Some(std::sync::Arc::default());
+                v.receive(data, cx);
+            });
+            name
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            let map = &shell.read(cx).map;
+            assert_eq!(
+                map.target().map(|n| map.disk.branches[n].id.clone()),
+                initial
+            );
+        })?;
+        Ok(())
+    }
     fn exercise(cx: &mut TestAppContext) -> anyhow::Result<()> {
         let (shell, window, _events) = demo_window(cx, false)?;
         cx.update_window(window, |_, w, cx| {
@@ -688,7 +770,11 @@ mod tests {
             assert_eq!(shell.read(cx).map.disk.branches.len(), 10);
             w.click("Show lists", cx);
             w.render_frame(cx);
-            w.click(format!("branch-{id}"), cx);
+            w.press("right", cx);
+            assert_eq!(shell.read(cx).map.keyboard, Some(0));
+            w.press("shift-left", cx);
+            assert!(shell.read(cx).nav.current.camera.x < shell.read(cx).map.disk.branches[0].x);
+            w.press("enter", cx);
             w.render_frame(cx);
             let view = shell.read(cx);
             assert_eq!(view.nav.current.folder.as_ref(), Some(&id));
@@ -702,14 +788,7 @@ mod tests {
                     .iter()
                     .all(|b| b.color == view.catalog.items[&id].color)
             );
-            w.press(
-                if cfg!(target_os = "macos") {
-                    "cmd-f"
-                } else {
-                    "ctrl-f"
-                },
-                cx,
-            );
+            w.press("/", cx);
             w.input("late", cx);
         })?;
         cx.run_until_parked();
@@ -733,12 +812,15 @@ mod tests {
             let view = shell.read(cx);
             assert_eq!(view.nav.current.camera.zoom.to_bits(), zoom.to_bits());
             shell.update(cx, |v, cx| {
+                v.nav.current.camera.scale(10., 0.8, 0.);
                 if let Some(item) = v.catalog.items.get_mut(&id) {
                     item.children.clear();
                 }
                 v.map.invalidate();
                 v.map_update(false, cx);
                 assert!(v.map.disk.branches.is_empty());
+                assert_eq!(v.nav.current.camera.x.to_bits(), 0_f32.to_bits());
+                assert_eq!(v.nav.current.camera.zoom.to_bits(), 1_f32.to_bits());
                 assert_eq!(v.nav.current.folder.as_ref(), Some(&id));
                 v.catalog.items.remove(&id);
                 v.nav.reconcile(&v.catalog);

@@ -16,7 +16,7 @@ use std::{
 };
 use tonaris_core::{
     normalize::{SearchText, latin_key},
-    search::rank,
+    search::{self, rank},
 };
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +132,15 @@ impl Name {
 
 // Shards let one title change without cloning or normalizing the entire index.
 const SHARDS: usize = 256;
+// Keep albums and containers in disjoint buckets. Looking up the two smaller
+// groups should never scan all the album names.
+const fn buckets(albums: bool) -> std::ops::Range<usize> {
+    if albums {
+        0..SHARDS
+    } else {
+        SHARDS..(SHARDS * 2)
+    }
+}
 fn partition(id: &str) -> usize {
     id.bytes()
         .rev()
@@ -142,15 +151,16 @@ fn partition(id: &str) -> usize {
 struct Names(Vec<Arc<Vec<Name>>>);
 impl Names {
     fn load(db: &Connection) -> Result<Self> {
-        let mut result = Self((0..SHARDS).map(|_| Arc::new(Vec::new())).collect());
+        let mut result = Self((0..SHARDS * 2).map(|_| Arc::new(Vec::new())).collect());
         let mut stmt=db.prepare("SELECT id,coalesce(json_extract(visible,'$.kind'),'album'),coalesce(json_extract(visible,'$.title'),json_extract(visible,'$.name')),json_extract(visible,'$.artistCredit') FROM records WHERE kind IN ('album','container') AND visible!='null'")?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
-            let slot = partition(&id);
+            let group: String = row.get(1)?;
+            let slot = buckets(group == "album").start + partition(&id);
             Arc::make_mut(&mut result.0[slot]).push(Name::new(
                 id,
-                row.get(1)?,
+                group,
                 row.get_ref(2)?.as_str()?,
                 row.get_ref(3)?.as_str_or_null()?,
             ));
@@ -158,7 +168,7 @@ impl Names {
         Ok(result)
     }
     fn update(&mut self, db: &Connection, kind: &str, id: &str) -> Result<()> {
-        let bucket = Arc::make_mut(&mut self.0[partition(id)]);
+        let bucket = Arc::make_mut(&mut self.0[buckets(kind == "album").start + partition(id)]);
         bucket.retain(|n| n.id != id || (n.group == "album") != (kind == "album"));
         if let Some(item) = Query::Id(kind.into(), id.into()).fetch(db)?.first() {
             bucket.push(Name::new(
@@ -411,19 +421,94 @@ impl CollectionSnapshot {
     pub fn search(&self, group: &str, query: &str, limit: usize) -> Result<(usize, Vec<String>)> {
         self.prepare_search()?;
         let names = locked(&self.read)?.index.names.clone();
+        let key = latin_key(query);
+        if group == "album"
+            && !key.is_empty()
+            && let Some(names) = &names
+        {
+            let shards = &names.0[buckets(true)];
+            if shards.iter().map(|b| b.len()).sum::<usize>() > 12_000 {
+                return album_search(shards, &key, limit);
+            }
+        }
         let rows = names
             .iter()
-            .flat_map(|n| n.0.iter())
+            .flat_map(|n| n.0[buckets(group == "album")].iter())
             .flat_map(|b| b.iter())
-            .filter(|n| n.group == group);
+            .filter(|n| group == "album" || n.group == group);
         let page = rank(
             rows.map(|n| (n.id.as_str(), &n.title, n.artist.as_ref())),
-            &latin_key(query),
+            &key,
             limit,
         );
         Ok((
             page.total,
             page.ids.into_iter().map(str::to_owned).collect(),
         ))
+    }
+}
+
+// Parallelize the expensive match step on large libraries. Shards borrow the
+// pinned snapshot and the core applies the web tie-breaks once to all matches.
+fn album_search(
+    shards: &[Arc<Vec<Name>>],
+    key: &str,
+    limit: usize,
+) -> Result<(usize, Vec<String>)> {
+    std::thread::scope(|scope| {
+        let mut jobs = vec![];
+        for part in shards.chunks(SHARDS / 4) {
+            jobs.push(std::thread::Builder::new().spawn_scoped(scope, move || {
+                let rows = part
+                    .iter()
+                    .flat_map(|b| b.iter())
+                    .map(|n| (n.id.as_str(), &n.title, n.artist.as_ref()));
+                search::matches(rows, key)
+            })?);
+        }
+        let mut all = vec![];
+        for job in jobs {
+            all.extend(
+                job.join()
+                    .map_err(|_| anyhow::anyhow!("search worker failed"))?,
+            );
+        }
+        let page = search::top(all, limit);
+        Ok((
+            page.total,
+            page.ids.into_iter().map(str::to_owned).collect(),
+        ))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn search_shards_have_one_preview_and_order() -> Result<()> {
+        let mut shards = (0..SHARDS).map(|_| Arc::new(vec![])).collect::<Vec<_>>();
+        for i in 0..SHARDS {
+            let id = i.to_string();
+            Arc::make_mut(&mut shards[partition(&id)]).push(Name::new(
+                id,
+                "album".into(),
+                if i % 3 == 0 { "Night" } else { "Open night" },
+                Some(if i % 5 == 0 { "Björk" } else { "Day" }),
+            ));
+        }
+        for (query, limit) in [("night", 8), ("bjork", 8), ("night", usize::MAX), ("a", 0)] {
+            let (total, ids) = album_search(&shards, query, limit)?;
+            let single = rank(
+                shards
+                    .iter()
+                    .flat_map(|b| b.iter())
+                    .map(|n| (n.id.as_str(), &n.title, n.artist.as_ref())),
+                query,
+                limit,
+            );
+            assert_eq!(total, single.total);
+            assert_eq!(ids, single.ids);
+        }
+        Ok(())
     }
 }

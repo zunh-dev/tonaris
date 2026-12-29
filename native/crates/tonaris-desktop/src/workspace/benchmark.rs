@@ -72,7 +72,7 @@ fn sample(store: &Store) -> Result<(Library, Vec<crate::navigation::Item>)> {
     let data = Library {
         share: None,
         copy: store.snapshot(),
-        demo: Some(crate::backend::DemoBackend::open()?.shared),
+        demo: None,
         inbox: None,
         artwork: None,
         name: "Benchmark".into(),
@@ -107,6 +107,9 @@ fn collection_frames() -> Result<()> {
     });
     let shell = entity.context("shell")?;
     cx.run_until_parked();
+    search_times(&data)?;
+    super::palette::palette_frames(&mut cx, window.into(), &shell)?;
+    map_frames(&mut cx, window.into(), &shell)?;
     let mut switches = vec![];
     let mut frames = vec![];
     let mut sorts = vec![];
@@ -164,8 +167,6 @@ fn collection_frames() -> Result<()> {
             cx.run_until_parked();
         }
     }
-    search_times(&data)?;
-    map_frames(&mut cx, window.into(), &shell)?;
     drop(shell);
     cx.run_until_parked();
     cx.update(|app| {
