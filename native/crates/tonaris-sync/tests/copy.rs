@@ -379,3 +379,36 @@ fn offline_placement_forgets_departures_and_leads_unsorted() -> Result<()> {
     assert_eq!(position(&store)?.context("returned")?["key"], "Zz");
     Ok(())
 }
+
+#[test]
+fn capture_answer_survives_a_restart_in_its_original_report() -> Result<()> {
+    let (_dir, paths, mut store, _) = setup()?;
+    let item = |id: &str| {
+        serde_json::from_value::<Mutation>(
+            json!({"name":"album.capture","mutationId":id,"args":{"albumId":id,"listId":"list","link":"https://tidal.com/album/1"}}),
+        )
+    };
+    store.enqueue(&[item("first")?, item("second")?])?;
+    let _ = store.next(Lane::Capture)?;
+    store.answered(&[serde_json::from_value(json!({"mutationId":"first","outcome":{"status":"needs_input","need":"match","candidates":[{"releaseGroupId":"r","albumId":null,"title":"Choice"}]}}))?])?;
+    let report = store.snapshot().reports()?[0].batch.clone();
+    drop(store);
+    let mut again = Store::open(paths.clone(), None)?;
+    let saved = again.snapshot().saves()?;
+    assert_eq!(saved[0].stage, Stage::NeedsInput);
+    let mut answer = serde_json::to_value(&saved[0].mutation)?;
+    answer["args"]["releaseGroupId"] = json!("r");
+    answer["mutationId"] = json!("next");
+    let edit = serde_json::from_value(answer)?;
+    assert!(again.answer_capture("first", &item("second")?).is_err());
+    assert!(again.answer_capture("first", &edit)?);
+    assert!(!again.answer_capture("first", &edit)?);
+    drop(again);
+    let reopened = Store::open(paths, None)?;
+    let all = reopened.snapshot().reports()?;
+    assert_eq!(all[0].batch, report);
+    assert_eq!(all[0].items.len(), 2);
+    assert_eq!(all[0].items[0].mutation.mutation_id, "next");
+    assert_eq!(all[0].items[1].mutation.mutation_id, "second");
+    Ok(())
+}

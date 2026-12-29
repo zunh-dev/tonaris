@@ -124,6 +124,7 @@ pub enum Action {
     Download,
     Help,
     Edit(Vec<Mutation>),
+    CaptureAnswer(String, Box<Mutation>),
     Remember(tonaris_sync::Device),
     ReloadInbox,
 }
@@ -433,6 +434,7 @@ impl Controller {
             tokio::select! {
                 action=self.next()=>match action{
                     Some(choice @ (Action::SignOut|Action::SignOutWithDraft)) if self.confirm(account,matches!(choice,Action::SignOutWithDraft)).await?=>return Ok(true),
+                    Some(Action::CaptureAnswer(old,next))=>backend.capture_answer(old,*next).await.map_err(|_|Fault::Local)?,
                     Some(Action::Edit(items))=>backend.edit(items).await.map_err(|_|Fault::Local)?,
                     Some(Action::Remember(device))=>backend.remember(device).await.map_err(|_|Fault::Local)?,
                     Some(Action::ReloadInbox)=>reload=true,

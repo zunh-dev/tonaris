@@ -1,5 +1,6 @@
 //! Shared local collection behavior. Transport and storage belong to tonaris-sync.
 pub mod description;
+pub mod fields;
 pub mod icons;
 pub mod ids;
 pub mod import;

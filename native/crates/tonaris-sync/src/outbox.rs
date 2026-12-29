@@ -385,6 +385,50 @@ impl Store {
         self.publish(&Dirty::default(), HashSet::new())
     }
 
+    /// Replace a capture prompt or failure in its report without losing the link on restart.
+    /// A second click on a stale prompt is harmless.
+    ///
+    /// # Errors
+    /// Rejects a different capture or an invalid answer. Storage errors roll back both changes.
+    pub fn answer_capture(&mut self, original: &str, replacement: &Mutation) -> Result<bool> {
+        ensure!(
+            self.writable() && self.snapshot().seq.is_some(),
+            "collection is not editable"
+        );
+        let tx = self.db.transaction()?;
+        let raw:Option<(String,String)>=tx.query_row("SELECT envelope,stage FROM saves WHERE id=? AND lane='capture' AND stage IN ('needs_input','failed') AND dismissed=0",[original], |row|Ok((row.get(0)?,row.get(1)?))).optional()?;
+        let Some((raw, stage)) = raw else {
+            return Ok(false);
+        };
+        let before: serde_json::Value = serde_json::from_str(&raw)?;
+        let after = serde_json::to_value(replacement)?;
+        ensure!(
+            after["name"] == "album.capture"
+                && ["albumId", "listId", "link"]
+                    .into_iter()
+                    .all(|key| before["args"][key] == after["args"][key]),
+            "capture changed"
+        );
+        if stage == "needs_input" {
+            let args = &after["args"];
+            ensure!(
+                args["details"].is_object() ^ args["releaseGroupId"].is_string(),
+                "missing decision"
+            );
+        }
+        add(
+            &tx,
+            &mut self.ids,
+            std::slice::from_ref(replacement),
+            self.share.is_some(),
+        )?;
+        tx.execute("UPDATE saves SET (report,place)=(SELECT report,place FROM saves WHERE id=?) WHERE id=?",[original,&replacement.mutation_id])?;
+        tx.execute("UPDATE saves SET dismissed=1 WHERE id=?", [original])?;
+        tx.commit()?;
+        self.publish(&Dirty::default(), HashSet::new())?;
+        Ok(true)
+    }
+
     /// # Errors
     /// Resubmits reviewed attempts atomically, each with a fresh ID and current base.
     pub fn resubmit(&mut self, ids: &[String]) -> Result<Vec<Resubmitted>> {
