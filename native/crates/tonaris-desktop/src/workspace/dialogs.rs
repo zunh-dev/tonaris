@@ -1,6 +1,7 @@
 use super::{
     Dialog, Workspace,
     content::{heading, note},
+    motion::{self, Origin},
     toolbar::button,
 };
 use crate::{
@@ -203,6 +204,7 @@ impl Workspace {
     }
     fn dialog_layout(&self, kind: Dialog) -> (&'static str, f32) {
         match kind {
+            Dialog::Tree => ("Actions", 196.),
             Dialog::Sharing => (self.sharing.title(), 550.),
             Dialog::Review => ("Review change", 480.),
             Dialog::Field => (self.field_title(), 480.),
@@ -216,7 +218,8 @@ impl Workspace {
             Dialog::Destinations => ("Add to list", 480.),
             Dialog::Groups => ("Release type", 280.),
             Dialog::Description => ("Description", 500.),
-            Dialog::Shortcuts => ("Keyboard shortcuts", 400.),
+            Dialog::Shortcuts => ("Keyboard shortcuts", 458.),
+            Dialog::Activity => ("Activity", 330.),
             Dialog::Search => ("Search", 600.),
             Dialog::Path => ("Path", 380.),
             Dialog::Sections => ("Sections", 208.),
@@ -233,6 +236,7 @@ impl Workspace {
         kind: Dialog,
         viewport: gpui_kit::Size<gpui_kit::Pixels>,
         width: f32,
+        progress: f32,
     ) -> Div {
         let max_x = (f32::from(viewport.width) - width - 8.).max(8.);
         let layer = div()
@@ -243,6 +247,10 @@ impl Workspace {
             .flex_col()
             .p(px(8.));
         let (x, y) = match kind {
+            Dialog::Activity if self.opener != super::Opener::Status => {
+                return layer.items_start().justify_end().pb(px(40.));
+            }
+            Dialog::Activity => (f32::from(self.status_anchor.get().right()) - width, 50.),
             Dialog::Path => (f32::from(self.path_bounds.get().origin.x), 50.),
             Dialog::Account if self.opener != super::Opener::More => {
                 let b = self.account_anchor.get();
@@ -267,7 +275,7 @@ impl Workspace {
                 let layer = layer
                     .items_center()
                     .p(px(16.))
-                    .bg(gpui_kit::rgba((style::BG_APP << 8) | 0x99));
+                    .bg(rgb(style::BG_APP).opacity(0.6 * progress));
                 return match kind {
                     Dialog::Review => layer.items_end().pt(px(56.)),
                     Dialog::Search => layer.pt(px((f32::from(viewport.height) * 0.12).min(100.))),
@@ -281,19 +289,41 @@ impl Workspace {
             .pl(px(x.clamp(8., max_x)))
             .pt(px(y.clamp(8., limit)))
     }
+    fn popup_origin(&self, kind: Dialog) -> Origin {
+        match kind {
+            Dialog::Account if self.opener != super::Opener::More => Origin::Left,
+            Dialog::Display if self.opener == super::Opener::Sort => Origin::Left,
+            Dialog::Activity if self.opener == super::Opener::Status => Origin::Right,
+            Dialog::Activity | Dialog::Sections | Dialog::Path => Origin::Left,
+            Dialog::Account | Dialog::More | Dialog::Display | Dialog::ListActions => Origin::Right,
+            _ => Origin::Center,
+        }
+    }
     pub(super) fn popup(
         &self,
         kind: Dialog,
         layout: &super::Layout,
-        viewport: gpui_kit::Size<gpui_kit::Pixels>,
-        cx: &Context<'_, Self>,
+        w: &mut gpui_kit::Window,
+        cx: &mut Context<'_, Self>,
     ) -> Div {
+        let viewport = w.viewport_size();
+        if kind == Dialog::Tree {
+            return self.row_popup(w, cx);
+        }
+        if kind == Dialog::Manage
+            && let Some(popup) = self.quick_popup(w, cx)
+        {
+            return popup;
+        }
         let (title, mut width) = self.dialog_layout(kind);
+        if kind == Dialog::Shortcuts && f32::from(viewport.width) >= 868. {
+            width = 836.;
+        }
         if kind == Dialog::Account && self.opener != super::Opener::More && layout.sidebar > 0. {
             width = layout.sidebar - 16.;
         }
         let menu = kind.menu();
-        let body = self.popup_body(kind, cx);
+        let body = self.popup_body(kind, width, cx);
         // Path scrolls to the selected ancestor by direct child index. For forms,
         // keep the content at its intrinsic height so short windows can scroll.
         let body = match kind {
@@ -306,7 +336,14 @@ impl Workspace {
                 .child(body.flex_shrink_0().when(menu, gpui_kit::Styled::gap_0)),
         };
         let header = !menu && !matches!(kind, Dialog::Search | Dialog::Display);
-        let card = div()
+        let origin = self.popup_origin(kind);
+        let duration = if menu || matches!(kind, Dialog::Display | Dialog::Activity) {
+            motion::STATE
+        } else {
+            motion::DIALOG
+        };
+        let progress = motion::enter(kind as usize, duration, w, cx);
+        let card = motion::surface(progress, origin, if header { 12. } else { 9. })
             .id("popup")
             .role(gpui_kit::Role::Dialog)
             .aria_label(title)
@@ -319,17 +356,12 @@ impl Workspace {
             .max_h_full()
             .flex()
             .flex_col()
-            .bg(rgb(style::BG_RAISED))
-            .border_1()
-            .border_color(rgb(style::BORDER_SUBTLE))
-            .rounded(px(if header { 12. } else { 9. }))
-            .shadow_lg()
             .p(px(if menu {
-                4.
+                5.
             } else if header {
-                16.
+                17.
             } else {
-                10.
+                11.
             }))
             .when(header, |card| {
                 card.gap(px(14.)).child(
@@ -362,7 +394,7 @@ impl Workspace {
             .when(kind == Dialog::Add, |card| {
                 card.children(self.add_actions(cx))
             });
-        self.overlay_layer(kind, viewport, width)
+        self.overlay_layer(kind, viewport, width, progress)
             .child(
                 div()
                     .absolute()
@@ -376,9 +408,10 @@ impl Workspace {
                     .test_support(),
             )
     }
-    fn popup_body(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
+    fn popup_body(&self, kind: Dialog, width: f32, cx: &Context<'_, Self>) -> Div {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
         match kind {
+            Dialog::Tree => body,
             Dialog::Sharing => self.sharing_body(body, cx),
             Dialog::Review => self.conflict_body(body, cx),
             Dialog::Field => self.field_body(body, cx),
@@ -412,7 +445,8 @@ impl Workspace {
                 "expanded",
                 &self.inspector.description,
             )),
-            Dialog::Shortcuts => Self::shortcuts(body),
+            Dialog::Shortcuts => Self::shortcuts(body, width > 500.),
+            Dialog::Activity => self.activity_summary(body, cx),
             Dialog::Search => self.palette_body(cx),
             Dialog::Sections => self.section_list(body, cx),
             Dialog::Account => self.account(body, cx),

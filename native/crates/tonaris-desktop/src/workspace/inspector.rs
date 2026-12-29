@@ -1,6 +1,6 @@
 use super::{
     Dialog, Layout, Workspace,
-    content::{book, heading, note, release, units, year},
+    content::{book, heading, note, recording, release, sort_hint, units},
     controls::{column, line},
     editor::Editor,
     markdown,
@@ -46,6 +46,7 @@ pub(super) struct Inspector {
     pub editor: Option<Editor>,
     pub picker: Option<Picker>,
     pub description: String,
+    pub service_album: Option<String>,
     pub fallback: Option<String>,
     pub last: HashMap<String, String>,
     pub reveal: Option<String>,
@@ -441,25 +442,32 @@ impl Workspace {
             .release_type
             .as_ref()
             .map_or("Unclassified", |k| release(k.as_str()));
-        details = details.child(field(
-            "releaseType",
-            pair(
-                if a.is_live == Some(true) {
-                    "Live"
-                } else {
-                    "Release"
-                },
-                kind.to_owned(),
-            ),
-        ));
+        details = details.child(field("releaseType", pair("Release type", kind.to_owned())));
+        if let Some(live) = a.is_live {
+            details = details.child(field(
+                "isLive",
+                pair("Live", if live { "Yes" } else { "No" }.to_owned()),
+            ));
+        }
         if let Some(original) = a.original_year {
             details = details.child(field(
                 "originalYear",
-                pair("Original year", original.to_string()),
+                pair("Original release year", original.to_string()),
             ));
         }
-        if a.recording_year_start.is_some() {
-            details = details.child(field("recordingYearStart", pair("Recorded", year(a))));
+        if let Some(recorded) = recording(a) {
+            details = details.child(field("recordingYearStart", pair("Recorded", recorded)));
+        }
+        if a.original_year.is_some() || a.recording_year_start.is_some() {
+            details = details.child(
+                note(sort_hint(
+                    a.recording_year_start.is_some(),
+                    a.is_live == Some(true),
+                ))
+                .text_size(px(12.))
+                .line_height(px(17.))
+                .text_color(rgb(style::FG_TERTIARY)),
+            );
         }
         div()
             .flex()
@@ -467,7 +475,7 @@ impl Workspace {
             .when(!standalone, gpui_kit::Styled::flex_col)
             .child(
                 self.covers
-                    .sleeve(a, (width - 36.).min(if standalone { 288. } else { 230. })),
+                    .sleeve(a, (width - 36.).min(if standalone { 288. } else { 348. })),
             )
             .child(details)
     }
@@ -621,15 +629,18 @@ impl Workspace {
     }
     pub(super) fn panel(&self, layout: &Layout, p: &Page, cx: &Context<'_, Self>) -> Div {
         let selected = self
-            .nav
-            .current
+            .panes
             .selection
             .as_ref()
             .and_then(|id| p.albums.get(id));
-        let editor = self.inspector.editor.as_ref();
+        let editor = self
+            .inspector
+            .editor
+            .as_ref()
+            .or(self.panes.leaving.as_ref());
         let mut panel = div()
             .h_full()
-            .w(px(layout.panel))
+            .w(px(self.panes.panel))
             .flex_shrink_0()
             .flex()
             .flex_col()
@@ -677,8 +688,8 @@ impl Workspace {
         let body = editor.map_or_else(
             || {
                 selected.map_or_else(
-                    || self.list_details(p, layout.panel, cx),
-                    |a| self.album_details(a, p, layout.panel, cx),
+                    || self.list_details(p, self.panes.panel, cx),
+                    |a| self.album_details(a, p, self.panes.panel, cx),
                 )
             },
             |e| {
@@ -695,7 +706,7 @@ impl Workspace {
             div()
                 .id("inspector")
                 .overflow_y_scroll()
-                .track_scroll(&self.inspector.scroll)
+                .track_scroll(&self.panes.scroll)
                 .flex_1()
                 .min_h_0()
                 .child(body),

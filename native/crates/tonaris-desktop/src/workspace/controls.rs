@@ -1,3 +1,4 @@
+use super::motion;
 use crate::style;
 use gpui_kit::{Div, FontWeight, Stateful, div, prelude::*, px, rgb};
 
@@ -5,6 +6,7 @@ pub(super) fn action(id: impl Into<String>, label: impl Into<String>) -> Statefu
     let label = label.into();
     div()
         .id(id.into())
+        .map(motion::press)
         .role(gpui_kit::Role::Button)
         .aria_label(label.clone())
         .flex()
@@ -171,7 +173,7 @@ impl Choices {
             .iter()
             .position(|&(_, key)| key == selected)
             .unwrap_or_default();
-        let mut group = segmented()
+        let mut group = motion::indicator(segmented(), "choice", active)
             .w_full()
             .id(format!("choices-{prefix}-{heading}"))
             .role(gpui_kit::Role::RadioGroup)
@@ -222,6 +224,31 @@ impl Choices {
             .child(group.test_support())
     }
 }
+pub(super) fn tabs(
+    key: &'static str,
+    labels: &[&'static str],
+    selected: usize,
+    cx: &gpui_kit::Context<'_, super::Workspace>,
+    choose: impl Fn(&mut super::Workspace, usize, &mut gpui_kit::Context<'_, super::Workspace>)
+    + Copy
+    + 'static,
+) -> Div {
+    use gpui_kit::TestSupportExt as _;
+    let mut group = motion::indicator(segmented(), key, selected);
+    for (index, &label) in labels.iter().enumerate() {
+        group = group.child(
+            segment(label.into(), label, "", index == selected)
+                .flex_none()
+                .px(px(10.))
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    choose(view, index, cx);
+                    cx.notify();
+                }))
+                .test_support(),
+        );
+    }
+    group
+}
 pub(super) fn segmented() -> Div {
     line()
         .gap(px(2.))
@@ -266,10 +293,9 @@ pub(super) fn segment(id: String, name: &'static str, key: &str, selected: bool)
         .cursor_pointer()
         .focusable()
         .tab_stop(true)
-        .when(selected, |d| d.bg(rgb(style::BG_SELECTED)))
         .when(!selected, |d| {
             d.hover(|h| {
-                h.bg(rgb(style::BG_HOVER))
+                h.bg(rgb(style::BG_HOVER).opacity(0.55))
                     .text_color(rgb(style::FG_PRIMARY))
             })
         })
@@ -279,26 +305,8 @@ pub(super) fn segment(id: String, name: &'static str, key: &str, selected: bool)
         .child(div().min_w_0().truncate().child(name))
 }
 
-pub(super) fn checkmark(on: bool) -> Div {
-    line()
-        .size(px(16.))
-        .flex_shrink_0()
-        .justify_center()
-        .rounded(px(4.))
-        .border_1()
-        .border_color(rgb(if on {
-            style::ACCENT_FILL
-        } else {
-            style::BORDER_STRONG
-        }))
-        .bg(rgb(if on {
-            style::ACCENT_FILL
-        } else {
-            style::BG_PANEL
-        }))
-        .when(on, |d| {
-            d.child(style::icon("Check", style::ON_ACCENT).size(px(13.)))
-        })
+pub(super) const fn checkmark(on: bool) -> motion::Mark {
+    motion::Mark::Check(on)
 }
 
 // Reveal just the newly focused group. Let the user scroll away afterwards.

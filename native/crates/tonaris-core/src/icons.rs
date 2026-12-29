@@ -14,6 +14,8 @@ pub struct Entry {
 }
 #[derive(Debug)]
 pub struct Drawing {
+    pub label: &'static str,
+    pub suits: &'static [&'static str],
     pub icon: &'static str,
     pub name: &'static [&'static str],
     pub words: &'static [&'static str],
@@ -114,14 +116,24 @@ pub fn suggestions(path: &[&str]) -> Vec<&'static str> {
 }
 
 pub fn find(query: &str, shelf: Option<&str>) -> Vec<&'static str> {
+    search(query, shelf).map_or_else(Vec::new, |f| f.best)
+}
+
+#[derive(Debug)]
+pub struct Found {
+    pub entry: Option<&'static Entry>,
+    pub best: Vec<&'static str>,
+    pub related: Vec<&'static str>,
+}
+
+pub fn search(query: &str, shelf: Option<&str>) -> Option<Found> {
     let text = search_key(query);
     let input = words(&text);
     if input.is_empty() {
-        return vec![];
+        return None;
     }
     let typed = input.join(" ");
-    let mut top = None;
-    let mut highest = 0;
+    let mut entries = Vec::new();
     for entry in GUIDE {
         let score = if shelf == Some(entry.shelf) && shorthand(entry, &input) {
             101
@@ -147,9 +159,8 @@ pub fn find(query: &str, shelf: Option<&str>) -> Vec<&'static str> {
                 .max()
                 .unwrap_or_default()
         };
-        if score > highest {
-            highest = score;
-            top = Some(entry);
+        if score > 0 {
+            entries.push((score, entry));
         }
     }
     let mut found = Vec::new();
@@ -166,10 +177,38 @@ pub fn find(query: &str, shelf: Option<&str>) -> Vec<&'static str> {
         }
     }
     found.sort_by_key(|x| std::cmp::Reverse(x.0));
-    if let Some(entry) = top
-        && (highest >= 100 || found.first().is_none_or(|x| x.0 < 2))
-    {
-        return suggest(entry);
-    }
-    found.into_iter().take(SUGGESTIONS).map(|v| v.1).collect()
+    entries.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let entry = entries
+        .first()
+        .filter(|(score, _)| *score >= 100 || found.first().is_none_or(|x| x.0 < 2))
+        .map(|(_, e)| *e);
+    let mut beyond: Vec<_> = found.iter().map(|(_, icon)| *icon).collect();
+    let best = if let Some(e) = entry {
+        beyond.extend(
+            entries
+                .iter()
+                .skip(1)
+                .take(6)
+                .flat_map(|(_, item)| item.icons),
+        );
+        suggest(e)
+    } else {
+        let first = found.first()?.1;
+        let best = beyond.iter().take(SUGGESTIONS).copied().collect();
+        beyond.extend(entries.iter().flat_map(|(_, item)| item.icons));
+        let mut neighbors: Vec<_> = GUIDE
+            .iter()
+            .filter_map(|e| Some((e.icons.iter().position(|name| *name == first)?, e)))
+            .collect();
+        neighbors.sort_by_key(|(i, _)| *i);
+        beyond.extend(neighbors.into_iter().take(6).flat_map(|(_, e)| e.icons));
+        best
+    };
+    let mut seen: std::collections::HashSet<_> = best.iter().copied().collect();
+    beyond.retain(|icon| seen.insert(*icon));
+    Some(Found {
+        entry,
+        best,
+        related: beyond,
+    })
 }

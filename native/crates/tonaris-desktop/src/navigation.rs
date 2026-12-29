@@ -17,12 +17,34 @@ use tonaris_sync::{
 #[derive(Default, Debug)]
 pub struct Inbox {
     pub shared: Option<Shared>,
+    pub sharing: Option<tonaris_sync::core::wire::Audience>,
     pub invitations: usize,
     pub approvals: Option<tonaris_sync::core::wire::Approvals>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SharingBadge {
+    pub people: bool,
+    pub link: bool,
+    pub inherited: bool,
+}
+impl SharingBadge {
+    pub const fn label(self) -> &'static str {
+        match (self.people, self.link, self.inherited) {
+            (true, true, true) => "Shared with people and by link through a folder above",
+            (true, false, true) => "Shared with people through a folder above",
+            (false, true, true) => "Shared by link through a folder above",
+            (true, true, false) => "Shared with people and by link",
+            (true, false, false) => "Shared with people",
+            (false, true, false) => "Shared by link",
+            (false, false, _) => "",
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Item {
+    pub sharing: Option<SharingBadge>,
     pub id: String,
     pub name: String,
     pub description: String,
@@ -41,6 +63,7 @@ impl Item {
             name: name.into(),
             description: String::new(),
             owner: None,
+            sharing: None,
             icon: icon.into(),
             color: style::FG_SECONDARY,
             count,
@@ -57,6 +80,10 @@ impl Item {
     }
     pub fn accessible_name(&self) -> String {
         let mut name = self.label();
+        if let Some(badge) = self.sharing {
+            name.push_str(", ");
+            name.push_str(badge.label());
+        }
         if let Some(owner) = &self.owner {
             name.push_str(", shared by ");
             name.push_str(owner);
@@ -202,6 +229,9 @@ impl Catalog {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         result.add(&rows, None, &arrange, &copy.list_counts()?);
         result.owned = rows;
+        if let Some(own) = &inbox.sharing {
+            result.sharing_badges(own);
+        }
         if let Some(shared) = demo {
             let mut counts = HashMap::new();
             for entry in &shared.memberships {
@@ -318,6 +348,39 @@ impl Catalog {
             }));
             self.add(&rows, Some(&entry.container_id), arrange, &HashMap::new());
             self.owner(&entry.container_id, entry.owner.display_name.as_ref());
+        }
+    }
+
+    // Walk only the owner's tree. Direct shares take precedence on that row,
+    // while descendants inherit the union of all their ancestors' grants.
+    fn sharing_badges(&mut self, own: &tonaris_sync::core::wire::Audience) {
+        if own.shared.is_empty() {
+            return;
+        }
+        let direct: HashMap<_, _> = own
+            .shared
+            .iter()
+            .map(|s| (s.container_id.as_str(), s))
+            .collect();
+        let mut stack = vec![("root".to_owned(), SharingBadge::default())];
+        while let Some((id, above)) = stack.pop() {
+            let Some(item) = self.items.get_mut(&id) else {
+                continue;
+            };
+            let mut below = above;
+            if let Some(share) = direct.get(id.as_str()) {
+                item.sharing = Some(SharingBadge {
+                    people: share.people,
+                    link: share.link,
+                    inherited: false,
+                });
+                below.people |= share.people;
+                below.link |= share.link;
+                below.inherited = true;
+            } else if above.people || above.link {
+                item.sharing = Some(above);
+            }
+            stack.extend(item.children.iter().map(|child| (child.clone(), below)));
         }
     }
 
@@ -580,6 +643,50 @@ impl Navigation {
 mod tests {
     use super::*;
     use tonaris_sync::core::wire::{ContainerColor, ContainerIcon};
+    #[test]
+    fn sharing_uses_direct_access_then_inherits_both_types() -> anyhow::Result<()> {
+        let mut catalog = Catalog::default();
+        for (id, children) in [
+            ("root", vec!["a", "b"]),
+            ("a", vec!["c"]),
+            ("b", vec![]),
+            ("c", vec!["d"]),
+            ("d", vec![]),
+        ] {
+            let mut item = Item::new(id, id, "folder", None);
+            item.children = children.into_iter().map(str::to_owned).collect();
+            catalog.items.insert(id.into(), item);
+        }
+        let sharing = serde_json::from_value(serde_json::json!({"shared":[
+            {"containerId":"a","people":true,"link":false},
+            {"containerId":"c","people":false,"link":true}
+        ]}))?;
+        catalog.sharing_badges(&sharing);
+        assert!(catalog.items["b"].sharing.is_none());
+        assert_eq!(
+            catalog.items["c"].sharing,
+            Some(SharingBadge {
+                people: false,
+                link: true,
+                inherited: false
+            })
+        );
+        assert_eq!(
+            catalog.items["d"].sharing,
+            Some(SharingBadge {
+                people: true,
+                link: true,
+                inherited: true
+            })
+        );
+        assert!(
+            catalog.items["d"]
+                .accessible_name()
+                .contains("through a folder above")
+        );
+        Ok(())
+    }
+
     #[test]
     fn large_tree_keeps_both_paths_and_uses_unknown_icon_fallback() {
         let mut catalog = Catalog::default();

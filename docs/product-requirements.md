@@ -212,6 +212,8 @@ The rule applies to creation, renaming, moves, and recovery.
 
 **FR-01.3 Rename, reorder, navigate.** Owners rename lists and folders and arrange them, using personal arrangement (FR-05.2). Users can always tell where they are and navigate the hierarchy.
 
+The desktop sidebar offers the same folder and list commands through the row menu and right-click. Commands act on that row even when another location is open. Creating from a folder puts the new item inside it. Creating from a list puts it beside the list.
+
 **FR-01.4 Folder moves.** Owners move a folder to another active folder they own or to the root. The move takes the whole hierarchy and reuses it: descendant folders and lists, memberships, metadata, descriptions, and personal viewing settings. Nothing is copied. Moves into the folder itself or one of its descendants are rejected, as are inactive, foreign, or otherwise invalid destinations. Sharing effects follow FR-07.9.
 
 **FR-01.5 List moves.** Owners move a list between active owned folders and the root. The list keeps its identity, description, memberships, direct sharing settings, and each person's viewing preferences and manual arrangement. Nothing is copied. Destination ownership, active status, and FR-01.2 are enforced. Inherited sharing follows FR-07.9.
@@ -267,7 +269,7 @@ The rule applies to creation, renaming, moves, and recovery.
 
 **FR-01.19 Colors.** The owner may give any folder or list one of a fixed set of colors, or none. A folder or list without its own color shows the nearest folder's above it. Colors are part of how the collection is organized: they reach the owner's other sessions, viewers of a shared folder or list see them, and exports include them. Setting a color is an ordinary change, in the app and for Manage collection agents (FR-10.4).
 
-**FR-01.20 Icons.** The owner may give any folder or list one of a fixed set of icons, drawn for music in all its genres, such as a guitar, a skull or a mirror ball, shown in place of its folder or list symbol, or none. Choosing one suggests icons that suit the folder or list, from its name and the folders it is in, and finds them by genre, mood, decade or what they draw. Unlike a color, an icon is not passed to what's inside. Icons are part of how the collection is organized, as colors are (FR-01.19): they reach the owner's other sessions, viewers of a shared folder or list see them, exports include them, and setting one is an ordinary change, in the app and for Manage collection agents (FR-10.4).
+**FR-01.20 Icons.** The owner may give any folder or list one of a fixed set of icons, drawn for music in all its genres, such as a guitar, a skull or a mirror ball, shown in place of its folder or list symbol, or none. Choosing one suggests icons that suit the folder or list, from its name and the folders it is in, and finds them by genre, mood, decade or what they draw. The desktop picker also lets people browse by genre and shows where a nearby folder or list already uses a suggestion. Unlike a color, an icon is not passed to what's inside. Icons are part of how the collection is organized, as colors are (FR-01.19): they reach the owner's other sessions, viewers of a shared folder or list see them, exports include them, and setting one is an ordinary change, in the app and for Manage collection agents (FR-10.4).
 
 ### FR-02 — Capture: links and manual entry
 
@@ -799,7 +801,7 @@ Other users' collections are untouched, and their references to the deleted cont
 
 **FR-11.12 Provider separation.** App authentication and streaming-account connection are separate, and signing in never connects a streaming account. Spotify or Apple authorization may be added where an agreed feature needs it. It does not imply extra catalog permissions or lift provider restrictions.
 
-**FR-11.13 Settings inventory.** On desktop a Settings link above Activity opens Preferences. The account menu keeps the same shortcut. Required settings are display name, avatar color and About text (FR-11.16), sign-in email, passkeys (FR-11.1), viewing defaults, MCP connections (FR-10.3), data export (FR-08), and account deletion. The creator also has admission administration (FR-11.6).
+**FR-11.13 Settings inventory.** On desktop a Settings link above Activity opens Preferences. Activity opens a summary over the current view. The native app keeps the full report available for reviewing queued edits, errors and conflicts. The account menu keeps the same shortcut. Required settings are display name, avatar color and About text (FR-11.16), sign-in email, passkeys (FR-11.1), viewing defaults, MCP connections (FR-10.3), data export (FR-08), and account deletion. The creator also has admission administration (FR-11.6).
 
 **FR-11.14 Terms of use and privacy notice.** Tonaris publishes terms of use and a privacy notice, public and always reachable: from the sign-in pages, shared pages, and the account menu. They name zunh.dev as who runs Tonaris, with the support address (decided 31 October 2026). As YouTube's Developer Policies require, the terms bind people to YouTube's Terms of Service, and the notice says Tonaris uses YouTube API Services and links Google's Privacy Policy. Joining says that continuing agrees to both, and the account records the version agreed to. A member who hasn't agreed to the current version, such as one who joined before, agrees on a one-time screen before reaching their collection, or signs out. YouTube's API is read only for members who agreed (TON-131).
 
@@ -1163,6 +1165,8 @@ Provider investigation may require new product decisions. Bring conflicts back h
 - When evidence or a decision changes a promise, update this document first, add a change-log entry, and keep IDs stable.
 
 ## 11. Change log
+
+**29 December 2026 (#766).** Added desktop sidebar row commands, genre browsing in the icon picker, sharing indicators, Trash search, service reordering, wide shortcut help, pointer-driven motion and an Activity status popover over the current view (FR-01.3, FR-01.20, FR-11.13).
 
 **29 December 2026 (#764).** The desktop album panel now follows the web editing workflow. Edit shows the fields immediately and saves changes individually (FR-04.2).
 

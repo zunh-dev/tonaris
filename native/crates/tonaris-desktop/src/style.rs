@@ -95,6 +95,7 @@ pub fn init(cx: &mut App) {
     dark.semantic.destructive = rgb(DANGER).into();
     Theme::update(cx, |t| {
         t.dark = dark;
+        t.motion.fast = crate::workspace::motion::STATE;
         t.mode = ThemeMode::Dark;
         t.ui_font_size = px(13.);
         t.code_font_size = px(12.);
@@ -158,7 +159,7 @@ mod tests {
         assert!(ratio >= min, "{a:x} on {b:x} has contrast {ratio} < {min}");
     }
     #[test]
-    fn web_drawings() {
+    fn desktop_drawings() {
         let drawings = tonaris_sync::core::tables::DRAWINGS;
         assert_eq!(drawings.len(), 120);
         for drawing in drawings {

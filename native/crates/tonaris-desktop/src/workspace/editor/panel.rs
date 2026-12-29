@@ -94,13 +94,7 @@ impl Editor {
     fn chronology(&self, cx: &Context<'_, Workspace>) -> Div {
         let live = self.live == true;
         let recorded = !self.value(YEARS[1], cx).is_empty();
-        let sort = if recorded {
-            "Sorts by its recording year."
-        } else if live {
-            "Sorts by its release year, as the recording year is unknown."
-        } else {
-            "Sorts by its original release year."
-        };
+        let sort = super::super::content::sort_hint(recorded, live);
         let kind = self.kind.as_str().unwrap_or("unclassified");
         let choices = Choices::Release.group("album", kind, cx, |v, key, w, cx| {
             if v.finish_editor(w, cx)

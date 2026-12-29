@@ -381,3 +381,47 @@ fn exercise(cx: &mut TestAppContext) -> Result<()> {
     })??;
     Ok(())
 }
+
+#[gpui_kit::test]
+fn desktop_share_from_another_row(cx: &mut TestAppContext) {
+    let result = target_row(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn target_row(cx: &mut TestAppContext) -> Result<()> {
+    let (shell, window, _events) = super::super::tests::demo_window_at(cx, false, 960., 540.)?;
+    cx.update_window(window, |_, w, cx| -> Result<()> {
+        shell.update(cx, |v, cx| {
+            v.library.demo = None;
+            cx.notify();
+        });
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        let home = view.nav.current.id.clone();
+        let other = view
+            .catalog
+            .items
+            .values()
+            .find(|i| i.name == "Jazz")
+            .context("Jazz")?
+            .id
+            .clone();
+        let row = format!("location-{other}");
+        w.right_click(row.clone(), cx);
+        w.render_frame(cx);
+        let menu = w.find_all("tree-actions")[0].bounds();
+        assert!(menu.bottom() <= w.find_all(row.clone())[0].bounds().top());
+        w.click("row-Share…", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).sharing.place == Some(Place::Owner(other.clone())));
+        assert_eq!(shell.read(cx).nav.current.id, home);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        w.right_click(row, cx);
+        w.render_frame(cx);
+        w.press("shift-s", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).sharing.place == Some(Place::Owner(other)));
+        Ok(())
+    })?
+}

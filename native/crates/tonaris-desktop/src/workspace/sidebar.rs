@@ -10,6 +10,23 @@ use gpui_kit::{
     rgb, svg, uniform_list,
 };
 
+pub(super) fn sharing_glyph(badge: crate::navigation::SharingBadge, id: &str) -> impl IntoElement {
+    div()
+        .id(format!("sharing-{id}"))
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .flex_shrink_0()
+        .when(badge.inherited, |d| d.opacity(0.5))
+        .when(badge.people, |d| {
+            d.child(icon("Users", style::FG_TERTIARY).size(px(14.)))
+        })
+        .when(badge.link, |d| {
+            d.child(icon("Link2", style::FG_TERTIARY).size(px(14.)))
+        })
+        .tooltip(move |_, cx| Tooltip::build(badge.label(), cx))
+}
+
 impl Workspace {
     pub(super) fn tree_view(&self, width: f32, cx: &Context<'_, Self>) -> Div {
         let list = uniform_list(
@@ -77,19 +94,48 @@ impl Workspace {
             .child(footer)
     }
 
-    fn tree_path(&self, id: &str) -> String {
-        if id == "activity"
-            && self.activity.indicator(self.status()).0 == "Live"
-            && self.recovered.is_empty()
-        {
-            return "Activity · Up to date".to_owned();
+    fn row_content(
+        mut body: Stateful<Div>,
+        item: &crate::navigation::Item,
+        level: usize,
+        expanded: bool,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let id = &item.id;
+        let symbol = if item.icon == "folder" && expanded {
+            "FolderOpen"
+        } else {
+            &item.icon
+        };
+        if item.folder() {
+            body = body.child(Self::disclosure(item, expanded, cx).test_support());
+        } else {
+            body = body.pl(px(if level == 0 && item.kind.is_none() {
+                8.
+            } else {
+                20.
+            }));
         }
-        self.catalog
-            .path(id)
-            .iter()
-            .map(|p| p.name.as_str())
-            .collect::<Vec<_>>()
-            .join("  /  ")
+        body = body.child(icon(symbol, item.color)).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .ml(px(7.))
+                .child(item.name.clone()),
+        );
+        if let Some(badge) = item.sharing {
+            body = body.child(
+                div()
+                    .flex_shrink_0()
+                    .mx(px(5.))
+                    .child(sharing_glyph(badge, id)),
+            );
+        }
+        if let Some(owner) = &item.owner {
+            body = body.child(Self::owner_text(owner));
+        }
+        body
     }
     fn tree_row(&self, row: &Row, width: f32, focused: bool, cx: &Context<'_, Self>) -> Div {
         let line = div().flex().w_full().h(px(28.)).px(px(8.)).items_center();
@@ -105,12 +151,9 @@ impl Workspace {
         };
         let expanded = self.nav.expanded.contains(id);
         let selected = self.nav.current.id == *id;
-        let symbol = if item.icon == "folder" && expanded {
-            "FolderOpen"
-        } else {
-            &item.icon
-        };
-        let path = self.tree_path(id);
+        let active = (self.dialog == Some(Dialog::Tree) && self.row_menu.target == *id)
+            || (id == "activity" && self.dialog == Some(Dialog::Activity));
+        let anchor = self.row_anchor(id);
         let guides = branches(width, row.level);
         let target = id.clone();
         let mut body = div()
@@ -120,6 +163,7 @@ impl Workspace {
             .aria_level(row.level + 1)
             .aria_selected(selected)
             .when(item.folder(), |d| d.aria_expanded(expanded))
+            .when(id == "activity", |d| d.aria_expanded(active))
             .when(
                 focused,
                 gpui_kit::StatefulInteractiveElement::aria_active_descendant,
@@ -139,57 +183,61 @@ impl Workspace {
             .rounded(px(5.))
             .cursor_pointer()
             .text_color(rgb(style::FG_SECONDARY))
-            .when(!selected, |d| d.hover(|h| h.bg(rgb(style::BG_HOVER))))
+            .when(active, |d| d.bg(rgb(style::BG_SELECTED)))
+            .when(!selected && !active, |d| {
+                d.hover(|h| h.bg(rgb(style::BG_HOVER)))
+            })
             .when(selected, |d| {
                 d.bg(rgb(style::BG_SELECTED))
                     .font_weight(FontWeight(550.))
                     .text_color(rgb(style::FG_PRIMARY))
             })
-            .when(focused, |d| d.border_2().border_color(rgb(style::FOCUS)))
-            .tooltip(move |_, cx| Tooltip::build(path.clone(), cx))
+            .when(focused, |d| d.child(focus_ring()))
+            .when(
+                self.dialog.is_none()
+                    && id == "activity"
+                    && self.activity.indicator(self.status()).0 == "Live"
+                    && self.recovered.is_empty(),
+                |d| d.tooltip(|_, cx| Tooltip::build("Activity · Up to date", cx)),
+            )
             .on_click(cx.listener(move |v, _, w, cx| {
                 v.keyboard = false;
-                v.go(&target, w, cx);
+                v.open_tree_row(&target, w, cx);
             }));
-        if item.folder() {
-            body = body.child(Self::disclosure(item, expanded, cx).test_support());
-        } else {
-            body = body.pl(px(if row.level == 0 && item.kind.is_none() {
-                8.
-            } else {
-                20.
-            }));
-        }
-        body = body.child(icon(symbol, item.color)).child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .ml(px(7.))
-                .child(item.name.clone()),
-        );
-        if let Some(owner) = &item.owner {
-            body = body.child(
-                div()
-                    .flex_shrink(1.)
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(12.))
-                    .text_color(rgb(style::FG_TERTIARY))
-                    .child(format!(" · {owner}")),
-            );
-        }
-        if let Some(count) = item.count {
-            body = body.child(
-                hint(count.to_string())
-                    .ml(px(4.))
-                    .when(matches!(id.as_str(), "invitations" | "approvals"), |d| {
-                        d.bg(rgb(style::BG_SELECTED)).rounded_md().px(px(5.))
-                    }),
-            );
+        body = Self::row_content(body, item, row.level, expanded, cx);
+        if self.row_editable(id) {
+            body = Self::row_trigger(body, item, &anchor, active || focused, cx);
+        } else if let Some(count) = item.count {
+            body = body.child(Self::row_count(id, count));
         }
         line.child(guides)
             .child(self.tree_actions(body, item, cx).test_support())
+            .on_children_prepainted(move |children, _, _| {
+                anchor.set(children.last().copied().unwrap_or_default());
+            })
+    }
+    fn row_anchor(&self, id: &str) -> super::Anchor {
+        if self.rows.get(self.cursor).is_some_and(|r| r.id == id) {
+            self.tree_anchor.clone()
+        } else {
+            super::Anchor::default()
+        }
+    }
+    fn row_count(id: &str, count: usize) -> Div {
+        hint(count.to_string())
+            .ml(px(4.))
+            .when(matches!(id, "invitations" | "approvals"), |d| {
+                d.bg(rgb(style::BG_SELECTED)).rounded_md().px(px(5.))
+            })
+    }
+    fn owner_text(owner: &str) -> Div {
+        div()
+            .flex_shrink(1.)
+            .min_w_0()
+            .truncate()
+            .text_size(px(12.))
+            .text_color(rgb(style::FG_TERTIARY))
+            .child(format!(" · {owner}"))
     }
     fn tree_actions(
         &self,
@@ -200,18 +248,10 @@ impl Workspace {
         let id = &item.id;
         let editable = crate::active_share::root(id) == self.shared_root() && self.field_access();
         if editable && item.kind.is_some() {
-            let source = id.clone();
-            body = body
-                .on_drag(
-                    super::moves::Drag::tree(id.clone(), item.name.clone()),
-                    |drag, _, _, cx| cx.new(|_| super::moves::Label(drag.label.clone())),
-                )
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |v, _, w, cx| {
-                        v.manage(&source, super::organize::Mode::Edit, None, w, cx);
-                    }),
-                );
+            body = body.on_drag(
+                super::moves::Drag::tree(id.clone(), item.name.clone()),
+                |drag, _, _, cx| cx.new(|_| super::moves::Label(drag.label.clone())),
+            );
         }
         if editable && (id == "root" || item.kind.is_some()) {
             let dest = id.clone();
@@ -313,20 +353,11 @@ impl Workspace {
             .flex()
             .items_center()
             .justify_center()
-            .child(
-                icon(
-                    if expanded {
-                        "ChevronDown"
-                    } else {
-                        "ChevronRight"
-                    },
-                    style::FG_TERTIARY,
-                )
-                .size(px(12.)),
-            )
-            .on_click(cx.listener(move |v, _, _, cx| {
+            .child(super::motion::Mark::Disclosure(expanded))
+            .on_click(cx.listener(move |v, _, w, cx| {
                 cx.stop_propagation();
                 v.keyboard = false;
+                v.sidebar.focus(w, cx);
                 v.nav.fold(&folder);
                 v.rebuild(false);
                 v.cursor = v
@@ -338,6 +369,69 @@ impl Workspace {
                 cx.notify();
             }))
     }
+    fn open_tree_row(&mut self, id: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if id == "activity" {
+            self.open(Dialog::Activity, w, cx);
+            return;
+        }
+        // Footer actions sit outside the tree. A drawer closes on navigation.
+        let layout = self.layout(w.viewport_size().width.into());
+        if layout.drawer || layout.sidebar == 0. || id == "settings" {
+            self.go(id, w, cx);
+        } else if self.catalog.items.contains_key(id) {
+            self.navigate_with_focus(w, cx, |nav| nav.open(id.into()), |v| &v.sidebar);
+        }
+    }
+
+    // Resolve workspace shortcuts first. Unclaimed letters, including J and K,
+    // find names without opening them or changing the active page.
+    pub(super) fn type_in_tree(&mut self, e: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
+        let typed = e.keystroke.key_char.as_deref().unwrap_or(&e.keystroke.key);
+        if typed.chars().count() != 1 || typed.trim().is_empty() {
+            return false;
+        }
+        let now = std::time::Instant::now();
+        let mut prefix = self
+            .tree_prefix
+            .take()
+            .filter(|(at, _)| now.duration_since(*at) < std::time::Duration::from_millis(700))
+            .map_or_else(String::new, |(_, text)| text);
+        prefix.push_str(typed);
+        self.tree_prefix = Some((now, prefix.clone()));
+        if let Some(next) = self.tree_match(&prefix) {
+            self.keyboard = true;
+            self.cursor = next;
+            self.show_cursor();
+            cx.notify();
+        }
+        true
+    }
+
+    fn tree_match(&self, prefix: &str) -> Option<usize> {
+        use tonaris_sync::core::normalize::latin_key;
+        if self.rows.is_empty() {
+            return None;
+        }
+        let mut key = latin_key(prefix);
+        let first = key.chars().next()?;
+        let cycle = key.chars().all(|c| c == first);
+        if cycle {
+            key.truncate(first.len_utf8());
+        }
+        let start = self.cursor + usize::from(cycle);
+        (0..self.rows.len())
+            .map(|i| (start + i) % self.rows.len())
+            .find(|&index| {
+                self.catalog
+                    .items
+                    .get(&self.rows[index].id)
+                    .is_some_and(|item| {
+                        tonaris_sync::core::normalize::SearchText::new(&item.name).tier(&key)
+                            == Some(0)
+                    })
+            })
+    }
+
     fn tree_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
         if e.keystroke.modifiers.modified() || self.dialog.is_some() {
             return;
@@ -387,15 +481,23 @@ impl Workspace {
                 self.rebuild(false);
                 self.save();
             }
-            "right" if !item.children.is_empty() => next = (next + 1).min(last),
-            "enter" => {
-                self.go(&id, w, cx);
-                if w.viewport_size().width >= px(760.) {
-                    self.sidebar.focus(w, cx);
+            "right" => {
+                if self
+                    .rows
+                    .get(next + 1)
+                    .is_some_and(|child| child.level > row.level)
+                {
+                    next += 1;
                 }
+            }
+            "enter" => {
+                self.open_tree_row(&id, w, cx);
+                cx.stop_propagation();
+                return;
             }
             _ => return,
         }
+        self.tree_prefix = None;
         self.cursor = next.min(self.rows.len().saturating_sub(1));
         self.show_cursor();
         cx.stop_propagation();
@@ -479,6 +581,16 @@ pub(super) fn hint(label: impl Into<String>) -> Div {
         .line_height(px(16.))
         .text_color(rgb(style::FG_TERTIARY))
         .child(label.into())
+}
+
+// Keep the icon, label and menu anchor still as keyboard focus moves.
+fn focus_ring() -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded(px(5.))
+        .border_2()
+        .border_color(rgb(style::FOCUS))
 }
 
 fn branches(width: f32, level: usize) -> Div {

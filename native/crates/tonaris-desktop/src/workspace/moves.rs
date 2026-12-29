@@ -1,7 +1,55 @@
-use super::{Dialog, Workspace, content::units, page::Page};
+use super::{Dialog, Workspace, content::units, motion, page::Page};
 use crate::style;
 use gpui_kit::{Div, KeyDownEvent, Stateful, Window, div, point, prelude::*, px, rgb};
 use tonaris_sync::core::wire::SortMode;
+
+// Only animate a confirmed manual drop in its original section. New rows,
+// scrolling, remote changes and keyboard reorders have no pending move.
+pub(super) struct Reorder {
+    from: usize,
+    to: usize,
+    id: String,
+    group: std::ops::Range<usize>,
+    started: std::time::Instant,
+    progress: f32,
+}
+
+impl Reorder {
+    fn previous(&self, index: usize) -> usize {
+        if index == self.to {
+            self.from
+        } else if (self.from..self.to).contains(&index) {
+            index + 1
+        } else if (self.to..=self.from).contains(&index) {
+            index - 1
+        } else {
+            index
+        }
+    }
+
+    pub(super) fn offset(
+        &self,
+        index: usize,
+        columns: usize,
+        width: f32,
+        height: f32,
+    ) -> (f32, f32) {
+        let before = self.previous(index);
+        if before == index || !self.group.contains(&index) {
+            return (0., 0.);
+        }
+        let old = before - self.group.start;
+        let new = index - self.group.start;
+        let remaining = 1. - self.progress;
+        let dx = units(old % columns) - units(new % columns);
+        let dy = units(old / columns) - units(new / columns);
+        // Keep long jumps and wraps local to the destination.
+        (
+            remaining * dx.clamp(-1., 1.) * width,
+            remaining * dy.clamp(-1., 1.) * height,
+        )
+    }
+}
 
 pub(super) struct Drag {
     route: String,
@@ -124,14 +172,44 @@ impl Workspace {
             cx.notify();
         }
     }
+    pub(super) fn sample_reorder(&mut self, p: &Page, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(movement) = &mut self.reorder_motion else {
+            return;
+        };
+        let now = cx.background_executor().now();
+        if cx.reduce_motion()
+            || w.last_input_was_keyboard()
+            || p.sort != SortMode::Manual
+            || p.gatefold
+            || p.group(movement.to).as_ref() != Some(&movement.group)
+            || now.saturating_duration_since(movement.started) > std::time::Duration::from_secs(1)
+        {
+            self.reorder_motion = None;
+        } else if p.order.get(movement.to) == Some(&movement.id) {
+            movement.progress = motion::enter("manual-drop", motion::REORDER, w, cx);
+            if movement.progress >= 1. {
+                self.reorder_motion = None;
+            }
+        } else if movement.progress < 1. {
+            // A second change superseded the drop while the cells were moving.
+            self.reorder_motion = None;
+        }
+    }
     pub(super) fn movable(
         &self,
-        cell: Stateful<Div>,
+        mut cell: Stateful<Div>,
         p: &Page,
         index: usize,
         grid: bool,
+        size: f32,
         cx: &Context<'_, Self>,
     ) -> Stateful<Div> {
+        if let Some(movement) = &self.reorder_motion
+            && let Some(band) = self.metrics.last()
+        {
+            let (dx, dy) = movement.offset(index, self.columns, size + 16., band.height);
+            cell = cell.left(px(dx)).top(px(dy));
+        }
         let id = &p.order[index];
         let label = p
             .albums
@@ -190,6 +268,19 @@ impl Workspace {
                 && page.route == drag.route
                 && let Some(from) = page.order.iter().position(|id| *id == drag.id)
             {
+                if !cx.reduce_motion()
+                    && from != index
+                    && let Some(group) = page.group(from).filter(|group| group.contains(&index))
+                {
+                    v.reorder_motion = Some(Reorder {
+                        from,
+                        to: index,
+                        id: drag.id.clone(),
+                        group,
+                        started: cx.background_executor().now(),
+                        progress: 1.,
+                    });
+                }
                 v.reorder(from, index, from < index, cx);
             }
         }))
@@ -274,5 +365,34 @@ impl Workspace {
             self.choose(to, cx);
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Reorder;
+
+    #[test]
+    fn only_dropped_range_moves_and_wraps_stay_within_a_cell() {
+        let mut motion = Reorder {
+            from: 3,
+            to: 7,
+            id: "album".into(),
+            group: 2..9,
+            progress: 0.5,
+            started: std::time::Instant::now(),
+        };
+        assert_eq!(
+            (2..9).map(|i| motion.previous(i)).collect::<Vec<_>>(),
+            [2, 4, 5, 6, 7, 3, 8]
+        );
+        assert_eq!(motion.offset(1, 3, 180., 240.), (0., 0.));
+        assert_eq!(motion.offset(4, 3, 180., 240.), (-90., 120.));
+        assert_eq!(motion.offset(7, 1, 180., 36.), (0., -18.));
+        std::mem::swap(&mut motion.from, &mut motion.to);
+        assert_eq!(
+            (2..9).map(|i| motion.previous(i)).collect::<Vec<_>>(),
+            [2, 7, 3, 4, 5, 6, 8]
+        );
     }
 }

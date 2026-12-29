@@ -72,6 +72,49 @@ fn sorting(d: &Value, list: bool, cx: &Context<'_, Workspace>) -> Div {
         })
         .child(choices(d, layout, Choices::Layout(list), cx))
 }
+struct ServiceDrag(Service);
+
+fn move_service(defaults: &Value, source: &Service, target: &Service) -> Option<wire::Mutation> {
+    let current: Vec<Service> =
+        serde_json::from_value(defaults["serviceOrder"].clone()).unwrap_or_default();
+    let mut order = services_in_order(&current);
+    let from = order.iter().position(|s| *s == source)?;
+    let to = order.iter().position(|s| *s == target)?;
+    if from == to {
+        return None;
+    }
+    let item = order.remove(from);
+    order.insert(to, item);
+    command(defaults, "serviceOrder", &json!(order))
+}
+
+fn grip(service: &Service) -> impl IntoElement {
+    let name = super::super::service::label(service);
+    let dots = || {
+        column().gap(px(2.)).children((0..3).map(|_| {
+            div()
+                .size(px(3.))
+                .rounded_full()
+                .bg(rgb(style::FG_TERTIARY))
+        }))
+    };
+    line()
+        .id(format!("drag-{}", service.as_str()))
+        .size(px(26.))
+        .gap(px(2.))
+        .justify_center()
+        .rounded(px(5.))
+        .cursor_grab()
+        .hover(|h| h.bg(rgb(style::BG_HOVER)))
+        .tooltip(move |_, cx| gpui_cn::Tooltip::build(format!("Drag to move {name}"), cx))
+        .child(dots())
+        .child(dots())
+        .on_drag(ServiceDrag(service.clone()), move |_, _, _, cx| {
+            cx.new(|_| super::super::moves::Label(name.into()))
+        })
+        .test_support()
+}
+
 fn reorder(
     services: &[&Service],
     i: usize,
@@ -85,9 +128,7 @@ fn reorder(
         i.saturating_sub(1)
     };
     let enabled = i != j;
-    let mut order = services.to_vec();
-    order.swap(i, j);
-    let order = json!(order);
+    let (source, target) = (services[i].clone(), services[j].clone());
     let (direction, icon) = if down {
         ("down", "ArrowDown")
     } else {
@@ -117,7 +158,7 @@ fn reorder(
                 .tooltip(move |_, cx| gpui_cn::Tooltip::build(label.clone(), cx))
                 .on_click(cx.listener(move |v, _, _, _| {
                     if let Some(p) = &v.page {
-                        v.submit(command(&p.defaults, "serviceOrder", &order));
+                        v.submit(move_service(&p.defaults, &source, &target));
                     }
                 }))
         })
@@ -130,9 +171,14 @@ impl Workspace {
         let intro = "Changes save automatically. To restore these settings in a folder or list, open Display and choose Use account defaults.";
         let links=section("Links").child(choices(d,"linkTarget",Choices::Links,cx))
             .child(muted("App opens links in installed streaming apps. YouTube Music always opens in your browser."));
-        let services=section("Streaming services")
-            .child(muted("Move your preferred services to the top. Hiding an empty field keeps saved links visible."))
-            .child(Self::service_fields(d,cx));
+        let modifier = if cfg!(target_os = "macos") {
+            "Option"
+        } else {
+            "Alt"
+        };
+        let services = section("Streaming services")
+            .child(muted(format!("Drag to reorder or press {modifier}+↑ or {modifier}+↓ on a service. Hiding a field keeps saved links visible.")))
+            .child(Self::service_fields(d, cx));
         body.gap(px(30.))
             .max_w(px(384.))
             .child(super::super::content::note(intro).line_height(px(20.)))
@@ -166,15 +212,56 @@ impl Workspace {
             } else {
                 next.push((*s).clone());
             }
+            let target = (*s).clone();
+            let up = services[i.saturating_sub(1)].clone();
+            let down = services[(i + 1).min(services.len() - 1)].clone();
+            let source = target.clone();
             let row = line()
                 .id(format!("service-{}", s.as_str()))
+                .rounded(px(5.))
+                .drag_over::<ServiceDrag>(move |d, drag, _, _| {
+                    if drag.0 == target {
+                        d
+                    } else {
+                        d.bg(rgb(style::BG_SELECTED))
+                    }
+                })
+                .on_drop(cx.listener(move |v, drag: &ServiceDrag, _, cx| {
+                    cx.stop_propagation();
+                    if let Some(p) = &v.page {
+                        v.submit(move_service(&p.defaults, &drag.0, &source));
+                    }
+                }))
+                .on_key_down(cx.listener({
+                    let service = (*s).clone();
+                    move |v, event: &gpui_kit::KeyDownEvent, _, cx| {
+                        let mods = event.keystroke.modifiers;
+                        if !mods.alt || mods.shift || mods.platform || mods.control {
+                            return;
+                        }
+                        let target = match event.keystroke.key.as_str() {
+                            "up" => &up,
+                            "down" => &down,
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        if let Some(p) = &v.page {
+                            v.submit(move_service(&p.defaults, &service, target));
+                        }
+                    }
+                }))
                 .h(px(34.))
                 .gap(px(4.))
+                .child(grip(s))
                 .child(div().flex_1().child(name))
                 .child(
                     div().mr(px(10.)).child(
                         gpui_cn::Switch::new(format!("visibility-{}", s.as_str()))
-                            .accessibility_label(format!("Show {name} field"))
+                            .accessibility_label(format!(
+                                "Show {name} field, position {} of {}",
+                                i + 1,
+                                services.len()
+                            ))
                             .checked(!off)
                             .on_change(cx.listener(move |v, _: &bool, _, _| {
                                 if let Some(p) = &v.page {
@@ -185,7 +272,7 @@ impl Workspace {
                 )
                 .child(reorder(&services, i, false, cx))
                 .child(reorder(&services, i, true, cx));
-            rows = rows.child(row);
+            rows = rows.child(row.test_support());
         }
         rows
     }

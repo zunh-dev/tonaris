@@ -319,7 +319,7 @@ impl Workspace {
                     .truncate()
                     .max_w_full(),
             )
-            .child(Self::services(p, id, width < 580., cx));
+            .child(self.services(p, id, width - 40., cx));
         if let Some(msg) = &self.message {
             main = main.child(note(msg.clone()));
         }

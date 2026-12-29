@@ -39,18 +39,15 @@ impl Workspace {
         }
         let target = info.container_id.clone();
         let m = &self.sharing;
-        let mut roles = line();
-        for edit in [false, true] {
-            let label = if edit { "Can edit" } else { "Can view" };
-            let chosen = m.can_edit == edit;
-            roles = roles.child(
-                press(label, label, cx, move |v, _, _| v.sharing.can_edit = edit)
-                    .aria_selected(chosen)
-                    .when(!chosen, |d| d.bg(rgb(style::BG_RAISED))),
-            );
-        }
+        let roles = crate::workspace::controls::tabs(
+            "share-roles",
+            &["Can view", "Can edit"],
+            usize::from(m.can_edit),
+            cx,
+            |v, index, _| v.sharing.can_edit = index == 1,
+        );
         body = body.child(m.entry("Invite by name or email")).child(
-            roles.child(div().flex_1()).child(press(
+            line().child(roles).child(div().flex_1()).child(press(
                 "share-invite",
                 "Invite",
                 cx,

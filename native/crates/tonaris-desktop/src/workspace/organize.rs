@@ -1,9 +1,11 @@
 //! The inspector, keyboard, tree and drag targets all use the same commands.
+mod picker;
 use super::{
     Dialog, Workspace,
     capture::{command, id},
     content::note,
     editor::input,
+    motion,
     page::edit,
     toolbar::button,
     trash,
@@ -14,7 +16,7 @@ use crate::{
     startup::Action,
     style::{self, icon},
 };
-use gpui_cn::{InputState, TextareaState, Tooltip};
+use gpui_cn::{InputState, TextareaState};
 use gpui_kit::{
     App, Context, Div, Entity, KeyDownEvent, ScrollHandle, Task, TestSupportExt as _, Window, div,
     prelude::*, px, rgb,
@@ -22,9 +24,8 @@ use gpui_kit::{
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use tonaris_sync::core::{
-    icons,
     normalize::{matches, space},
-    tables::{DRAWINGS, MAX_CONTAINER_DEPTH, MAX_CONTAINERS},
+    tables::{MAX_CONTAINER_DEPTH, MAX_CONTAINERS},
     tree::{MoveError, Tree},
     wire::{Container, ContainerColor, ContainerKind, Mutation, TrashUnitKind},
 };
@@ -36,6 +37,7 @@ pub(super) struct Organizer {
     pub operations: Vec<trash::Operation>,
     pub undo: Option<(String, String)>,
     expiry: Option<Task<()>>,
+    notice: Option<String>,
     pub undo_entries: Option<(String, Vec<Mutation>)>,
 }
 
@@ -52,6 +54,19 @@ pub(super) enum Mode {
     Skipped,
 }
 
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum Quick {
+    #[default]
+    Details,
+    Rename,
+    Icon,
+    DraftIcon,
+}
+impl Quick {
+    const fn icons(&self) -> bool {
+        matches!(self, Self::Icon | Self::DraftIcon)
+    }
+}
 pub(super) struct Form {
     pub mode: Mode,
     pub key: String,
@@ -63,7 +78,8 @@ pub(super) struct Form {
     pub ids: Vec<String>,
     color: Option<ContainerColor>,
     symbol: Option<String>,
-    icons: bool,
+    chooser: picker::Chooser,
+    pub quick: Quick,
     pub picking: bool,
     pub error: Option<String>,
     pub effect: Vec<String>,
@@ -122,6 +138,13 @@ impl Form {
         w: &mut Window,
         cx: &mut Context<'_, Workspace>,
     ) -> Self {
+        let query = input(String::new(), w, cx);
+        cx.subscribe(&query, |view, field, event: &gpui_cn::InputEvent, cx| {
+            if matches!(event, gpui_cn::InputEvent::Change) {
+                view.refresh_icons(&field, cx);
+            }
+        })
+        .detach();
         let name = input(base["name"].as_str().unwrap_or_default().into(), w, cx);
         let description = cx.new(|cx| TextareaState::new(w, cx).rows(3));
         description.update(cx, |v, cx| {
@@ -136,13 +159,14 @@ impl Form {
             description,
             mode,
             key,
-            query: input(String::new(), w, cx),
+            query,
             symbol: base["icon"].as_str().map(str::to_owned),
             color: serde_json::from_value(base["color"].clone()).ok(),
             destination: Some(base["parentId"].as_str().unwrap_or("root").to_owned()),
             base,
             ids: vec![],
-            icons: false,
+            quick: Quick::default(),
+            chooser: picker::Chooser::default(),
             picking: false,
             error: None,
             effect: vec![],
@@ -205,7 +229,10 @@ impl Form {
             ("container.setColor", "color", json!(self.color)),
             ("container.setIcon", "icon", json!(self.symbol)),
         ] {
-            if (creating && field == "name") || self.base[field] == next {
+            if (creating && field == "name")
+                || (self.quick == Quick::Rename && field != "name")
+                || self.base[field] == next
+            {
                 continue;
             }
             edits.push(
@@ -238,9 +265,6 @@ impl Form {
 }
 impl Workspace {
     pub(super) fn manage_title(&self) -> &'static str {
-        if self.organize.form.as_ref().is_some_and(|f| f.icons) {
-            return "Choose an icon";
-        }
         match self.organize.form.as_ref().map(|f| f.mode) {
             Some(Mode::List) => "New list",
             Some(Mode::Folder) => "New folder",
@@ -426,8 +450,28 @@ impl Workspace {
         }
         match key {
             "m" => self.manage(&target, Mode::Move, None, w, cx),
+            "f2" if sidebar => self.rename_row(&target, w, cx),
             "f2" => self.manage(&target, Mode::Edit, None, w, cx),
-            "backspace" if sidebar || target != route => {
+            "s" if mods.shift && self.can_share_row(&target) => self.share_target(&target, w, cx),
+            "f10" if sidebar && mods.shift => {
+                self.show_actions(
+                    &target,
+                    self.tree_anchor.get(),
+                    super::tree_menu::Invocation::Keyboard,
+                    w,
+                    cx,
+                );
+            }
+            "contextmenu" | "menu" if sidebar => {
+                self.show_actions(
+                    &target,
+                    self.tree_anchor.get(),
+                    super::tree_menu::Invocation::Keyboard,
+                    w,
+                    cx,
+                );
+            }
+            "backspace" | "delete" if sidebar || target != route => {
                 self.manage(&target, Mode::Remove, None, w, cx);
             }
             _ => return false,
@@ -438,7 +482,7 @@ impl Workspace {
         let Some(f) = &self.organize.form else {
             return;
         };
-        if f.picking || f.icons || f.reading.is_some() {
+        if f.picking || f.quick.icons() || f.reading.is_some() {
             return;
         }
         let result = match f.mode {
@@ -589,10 +633,10 @@ impl Workspace {
         let Some(f) = &mut self.organize.form else {
             return false;
         };
-        if !(f.icons || (f.picking && f.destination.is_some())) {
+        if !(f.quick == Quick::DraftIcon || (f.picking && f.destination.is_some())) {
             return false;
         }
-        f.icons = false;
+        f.quick = Quick::Details;
         f.picking = false;
         self.dialog_scroll = ScrollHandle::new();
         self.dialog_focus.focus(w, cx);
@@ -600,13 +644,36 @@ impl Workspace {
         cx.notify();
         true
     }
-    fn switch_picker(&mut self, icons: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn switch_picker(
+        &mut self,
+        icons: bool,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let chooser = self
+            .organize
+            .form
+            .as_ref()
+            .filter(|_| icons)
+            .map(|f| picker::Chooser::new(f, self.scope(), cx));
         if let Some(f) = &mut self.organize.form {
             f.picking = !icons;
-            f.icons = icons;
+            if icons && f.quick != Quick::Icon {
+                f.quick = Quick::DraftIcon;
+            }
+            f.chooser = chooser.unwrap_or_default();
             f.reading = None;
             f.error = None;
             f.query.update(cx, |v, cx| {
+                v.set_placeholder(
+                    if icons {
+                        "Try a genre, a mood or a thing"
+                    } else {
+                        "Find a folder"
+                    },
+                    w,
+                    cx,
+                );
                 v.set_value("", w, cx);
                 v.focus(w, cx);
             });
@@ -802,100 +869,6 @@ impl Workspace {
         )
     }
 
-    fn symbols(&self, mut body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
-        let path = self
-            .scope()
-            .path(f.destination.as_deref().unwrap_or("root"));
-        let name = f.title(cx);
-        let mut names = path
-            .iter()
-            .skip(1)
-            .map(|p| p.name.as_str())
-            .collect::<Vec<_>>();
-        names.push(&name);
-        let q = f.query.read(cx).value();
-        let all = q.trim().is_empty();
-        let choices = if all {
-            DRAWINGS.iter().map(|d| d.icon).collect::<Vec<_>>()
-        } else {
-            icons::find(&q, icons::guide_for(&names).map(|e| e.shelf))
-        };
-        body = body
-            .child(
-                style::input(&f.query)
-                    .id("symbol-query")
-                    .prefix(icon("Search", style::FG_TERTIARY))
-                    .accessibility_label("Find an icon"),
-            )
-            .child(note("Search by genre, mood, decade or object"));
-        let row = |keys: &[&'static str], prefix: &str| {
-            let mut line = div().flex().gap(px(4.));
-            for &key in keys {
-                let title = DRAWINGS
-                    .iter()
-                    .find(|d| d.icon == key)
-                    .map_or_else(|| key.to_owned(), |d| d.name.join(" "));
-                line = line.child(
-                    div()
-                        .id(format!("{prefix}-{key}"))
-                        .role(gpui_kit::Role::Button)
-                        .aria_label(title.clone())
-                        .size(px(35.))
-                        .rounded_md()
-                        .cursor_pointer()
-                        .focusable()
-                        .tab_stop(true)
-                        .focus_visible(|s| s.border_2().border_color(rgb(style::FOCUS)))
-                        .flex()
-                        .justify_center()
-                        .items_center()
-                        .when(f.symbol.as_deref() == Some(key), |d| {
-                            d.bg(rgb(style::BG_SELECTED))
-                        })
-                        .tooltip(move |_, cx| Tooltip::build(title.clone(), cx))
-                        .hover(|h| h.bg(rgb(style::BG_HOVER)))
-                        .child(icon(key, self.ink(f)).size(px(21.)))
-                        .on_click(cx.listener(move |v, _, w, cx| v.set_symbol(Some(key), w, cx)))
-                        .test_support(),
-                );
-            }
-            line
-        };
-        if all {
-            let suggested = icons::suggestions(&names);
-            if !suggested.is_empty() {
-                body = body
-                    .child(note("Suggested"))
-                    .child(row(&suggested, "suggestion"));
-            }
-        }
-        body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(note(format!("{} icons", choices.len())))
-                .child(
-                    button("Clear icon")
-                        .px(px(8.))
-                        .child("Clear icon")
-                        .on_click(cx.listener(|v, _, w, cx| v.set_symbol(None, w, cx))),
-                ),
-        );
-        for set in choices.chunks(12) {
-            body = body.child(row(set, "icon"));
-        }
-        body
-    }
-    fn set_symbol(&mut self, symbol: Option<&str>, w: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(f) = &mut self.organize.form {
-            f.symbol = symbol.map(str::to_owned);
-            f.icons = false;
-            f.name.update(cx, |i, cx| i.focus(w, cx));
-        }
-        self.dialog_scroll = ScrollHandle::new();
-        cx.notify();
-    }
     fn details_form(&self, body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
         let symbol = f.symbol.as_deref().unwrap_or_else(|| {
             if f.base["kind"] == "folder" {
@@ -945,9 +918,6 @@ impl Workspace {
         };
         if let Some(error) = &f.error {
             body = body.child(note(error.clone()));
-        }
-        if f.icons {
-            return self.symbols(body, f, cx);
         }
         if f.picking {
             return self.destinations(body, f, cx);
@@ -1174,7 +1144,7 @@ impl Workspace {
             });
         }));
     }
-    pub(super) fn undo_notice(&self, cx: &Context<'_, Self>) -> Option<Div> {
+    fn undo_message(&self) -> Option<String> {
         let message = if let Some((id, name)) = &self.organize.undo {
             if self.shared_root().is_none() && !self.catalog.trash.iter().any(|u| u.id == *id) {
                 return None;
@@ -1183,10 +1153,35 @@ impl Workspace {
         } else {
             self.organize.undo_entries.as_ref()?.0.clone()
         };
+        Some(message)
+    }
+    pub(super) fn undo_notice(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<Div> {
+        use gpui_kit::base::{Presence, Transition};
+        let message = self.undo_message();
+        let active = message.is_some();
+        if !active && self.organize.notice.is_none() {
+            return None;
+        }
+        let sample = Presence::new("notice", active)
+            .transition(Transition::new(motion::NOTICE))
+            .sample(w, cx);
+        if !sample.should_render() {
+            self.organize.notice = None;
+            return None;
+        }
+        if active {
+            self.organize.notice = message;
+        }
+        let message = self.organize.notice.clone()?;
         Some(
             div()
                 .absolute()
-                .bottom(px(20.))
+                .opacity(sample.progress)
+                .bottom(px(sample.progress.mul_add(10., 10.)))
                 .left_0()
                 .right_0()
                 .flex()
@@ -1218,6 +1213,7 @@ impl Workspace {
                         )
                         .child(
                             button("Undo")
+                                .tab_stop(active)
                                 .px(px(6.))
                                 .child("Undo")
                                 .on_click(cx.listener(|v, _, w, cx| {
@@ -1241,13 +1237,15 @@ impl Workspace {
                         )
                         .child(
                             button("Dismiss notice")
+                                .tab_stop(active)
                                 .child(icon("X", style::FG_SECONDARY))
                                 .on_click(cx.listener(|v, _, _, cx| {
                                     v.organize.undo = None;
                                     v.organize.undo_entries = None;
                                     cx.notify();
                                 })),
-                        ),
+                        )
+                        .when(!active, |d| d.child(div().absolute().inset_0().occlude())),
                 ),
         )
     }

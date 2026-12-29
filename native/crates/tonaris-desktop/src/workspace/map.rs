@@ -627,6 +627,7 @@ impl Workspace {
         let t = self
             .map
             .start
+            .filter(|_| !cx.reduce_motion())
             .map_or(1., |start| (start.elapsed().as_secs_f32() / 0.18).min(1.));
         let phase = 1. - (1. - t).powi(3);
         let pivot = move |p: Point<Pixels>| {

@@ -10,6 +10,200 @@ fn desktop_tree_and_input(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn desktop_tree_after_click(cx: &mut TestAppContext) {
+    let result = click_then_navigate(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn click_then_navigate(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, _events) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        cx.set_reduce_motion(false);
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        let list = view.nav.current.id.clone();
+        let folder = view.catalog.items[&list].parent.clone().context("folder")?;
+        let sibling = view.catalog.items[&folder].children[1].clone();
+        let cursor = |cx: &gpui_kit::App| {
+            let v = shell.read(cx);
+            v.rows[v.cursor].id.clone()
+        };
+
+        // A click should be enough to start navigating. F6 is optional.
+        w.click(format!("location-{folder}"), cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).nav.current.id, folder);
+        w.press("right", cx);
+        w.render_frame(cx);
+        assert_eq!(cursor(cx), list);
+        assert_eq!(shell.read(cx).nav.current.id, folder);
+        w.press("down", cx);
+        assert_eq!(cursor(cx), sibling);
+        w.press("up", cx);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).nav.current.id, list);
+        assert!(shell.read(cx).sidebar.is_focused(w));
+        w.press("home", cx);
+        w.press("right", cx);
+        assert_eq!(cursor(cx), "root");
+        w.press("down", cx);
+        w.press("down", cx);
+        assert_eq!(cursor(cx), "trash");
+        w.press("down", cx);
+        assert_eq!(cursor(cx), folder);
+
+        w.click(format!("location-{sibling}"), cx);
+        w.render_frame(cx);
+        w.press("up", cx);
+        assert_eq!(cursor(cx), list);
+        w.press("left", cx);
+        assert_eq!(cursor(cx), folder);
+        w.press("left", cx);
+        w.render_frame(cx);
+        assert!(!shell.read(cx).nav.expanded.contains(&folder));
+        assert_eq!(shell.read(cx).nav.current.id, sibling);
+
+        w.press("f6", cx);
+        w.render_frame(cx);
+        w.click(format!("fold-{folder}"), cx);
+        w.render_frame(cx);
+        w.press("down", cx);
+        assert_eq!(cursor(cx), list);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        w.press("f6", cx);
+        assert!(shell.read(cx).focus.is_focused(w));
+        Ok(())
+    })??;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        let second = shell.read(cx).page.as_ref().context("list page")?.order[1].clone();
+        w.press("right", cx);
+        assert_eq!(shell.read(cx).cursor_id.as_ref(), Some(&second));
+        Ok(())
+    })?
+}
+
+#[gpui_kit::test]
+fn keyboard_shortcuts_scroll_in_a_small_window(cx: &mut TestAppContext) {
+    let run = check_shortcuts_scroll(cx);
+    assert!(run.is_ok(), "{run:?}");
+}
+
+fn check_shortcuts_scroll(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, _events) = demo_window_at(cx, false, 760., 560.)?;
+    cx.update_window(window, |_, w, cx| {
+        shell.update(cx, |v, cx| v.open(Dialog::Shortcuts, w, cx));
+        w.render_frame(cx);
+        w.press("end", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog_scroll.offset().y < px(0.));
+        w.press("home", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).dialog_scroll.offset().y, px(0.));
+    })
+}
+
+#[gpui_kit::test]
+fn tree_type_ahead_and_activity_keep_the_current_album(cx: &mut TestAppContext) {
+    let run = check_tree_and_activity(cx);
+    assert!(run.is_ok(), "{run:?}");
+}
+
+fn check_tree_and_activity(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, _events) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        let list = view.nav.current.id.clone();
+        let album = view.page.as_ref().context("list")?.order[0].clone();
+        let cursor = |cx: &gpui_kit::App| {
+            let v = shell.read(cx);
+            v.catalog.items[&v.rows[v.cursor].id].name.clone()
+        };
+        w.click(format!("location-{list}"), cx);
+        w.render_frame(cx);
+        w.press("r", cx);
+        assert_eq!(cursor(cx), "Rainy Sundays");
+        w.press("r", cx);
+        assert_eq!(cursor(cx), "Road trips");
+        w.press("home", cx);
+        w.press("r", cx);
+        w.press("a", cx);
+        assert_eq!(cursor(cx), "Rainy Sundays");
+        w.press("j", cx);
+        assert_eq!(cursor(cx), "Rainy Sundays");
+        w.press("home", cx);
+        w.press("j", cx);
+        assert_eq!(cursor(cx), "Jazz");
+        assert_eq!(shell.read(cx).nav.current.id, list);
+        w.press("f6", cx);
+        shell.update(cx, |v, cx| v.activate(&album, w, cx));
+        w.render_frame(cx);
+        let offset = shell.read(cx).scroll.offset();
+        w.click("location-activity", cx);
+        w.render_frame(cx);
+        let v = shell.read(cx);
+        assert!(v.dialog == Some(Dialog::Activity));
+        assert_eq!(v.nav.current.id, list);
+        assert_eq!(v.nav.current.selection.as_ref(), Some(&album));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        let v = shell.read(cx);
+        assert!(v.dialog.is_none());
+        assert_eq!(v.scroll.offset(), offset);
+        assert_eq!(v.nav.current.selection.as_ref(), Some(&album));
+        Ok(())
+    })?
+}
+
+#[test]
+fn recording_range_and_release_fallback_are_distinct() -> anyhow::Result<()> {
+    let mut album: tonaris_sync::core::wire::Album = serde_json::from_value(serde_json::json!({
+        "id":"a","title":"Concert","artistCredit":"Band","isLive":true,"originalYear":2006,
+        "recordingYearStart":1970,"recordingYearEnd":1971,"releaseType":"album","artworkUrl":null,"description":null
+    }))?;
+    assert_eq!(content::year(&album), "rec. 1970–1971");
+    assert_eq!(content::recording(&album).as_deref(), Some("1970–1971"));
+    album.recording_year_start = None;
+    assert_eq!(content::year(&album), "rel. 2006");
+    assert!(content::sort_hint(false, true).contains("unknown"));
+    album.is_live = Some(false);
+    assert_eq!(content::year(&album), "2006");
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn desktop_tree_drawer_returns_focus(cx: &mut TestAppContext) {
+    let result = drawer_focus(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn drawer_focus(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, _events) = demo_window_at(cx, false, 720., 680.)?;
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.press("f6", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).sidebar.is_focused(w));
+        w.press("up", cx);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert!(!shell.read(cx).drawer);
+        assert!(shell.read(cx).focus.is_focused(w));
+        w.click("Toggle sidebar", cx);
+        w.render_frame(cx);
+        w.click("location-unsorted", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).nav.current.id, "unsorted");
+        assert!(!shell.read(cx).drawer);
+        assert!(shell.read(cx).focus.is_focused(w));
+    })
+}
+
+#[gpui_kit::test]
 fn desktop_accessibility(cx: &mut TestAppContext) {
     let result = check_focus(cx);
     assert!(result.is_ok(), "{result:?}");
@@ -1188,6 +1382,233 @@ fn account_by_keyboard(cx: &mut TestAppContext) -> anyhow::Result<()> {
             view.nav.current.selection.is_some()
         );
         anyhow::ensure!(view.nav.current.selection.is_none());
+        Ok(())
+    })?
+}
+
+#[gpui_kit::test]
+fn desktop_row_actions(cx: &mut TestAppContext) {
+    let result = exercise_row_actions(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn exercise_row_actions(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, mut events) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, _| w.activate_window())?;
+    cx.run_until_parked();
+    let (folder, home) = cx.update_window(window, |_, w, cx| -> anyhow::Result<_> {
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        let home = view.nav.current.id.clone();
+        let folder = view.catalog.items[&home].parent.clone().context("folder")?;
+        let row = format!("location-{folder}");
+        w.right_click(row.clone(), cx);
+        w.render_frame(cx);
+        assert_eq!(w.find_all("tree-actions").len(), 1);
+        assert_eq!(shell.read(cx).nav.current.id, home);
+        w.click("row-Color", cx);
+        w.render_frame(cx);
+        w.click("row-Violet", cx);
+        w.render_frame(cx);
+        let edits = take_edits(&mut events)?;
+        assert_eq!(
+            serde_json::json!(edits[0])["args"],
+            serde_json::json!({"id":folder,"color":"violet"})
+        );
+        w.hover(row.clone(), cx);
+        w.render_frame(cx);
+        w.click(format!("actions-{folder}"), cx);
+        w.render_frame(cx);
+        w.click("row-New list", cx);
+        w.render_frame(cx);
+        assert_eq!(
+            shell
+                .read(cx)
+                .organize
+                .form
+                .as_ref()
+                .and_then(organize::Form::parent),
+            Some(folder.as_str())
+        );
+        w.press("escape", cx);
+        w.render_frame(cx);
+        w.press("shift-f10", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find_all("tree-actions").len(), 1);
+        w.press("f2", cx);
+        w.render_frame(cx);
+        w.input("Free jazz", cx);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        let edits = take_edits(&mut events)?;
+        assert_eq!(edits.len(), 1);
+        assert_eq!(
+            serde_json::json!(edits[0])["args"],
+            serde_json::json!({"id":folder,"name":"Free jazz"})
+        );
+        w.right_click(row, cx);
+        w.render_frame(cx);
+        w.click("row-Icon…", cx);
+        w.render_frame(cx);
+        w.click("Browse by genre", cx);
+        w.render_frame(cx);
+        w.click("Jazz and blues", cx);
+        w.render_frame(cx);
+        w.input("free jazz", cx);
+        Ok((folder, home))
+    })??;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        assert_eq!(w.find_all("suggestion-spiral").len(), 1);
+        // Jazz already uses the saxophone. Eye moves up to the second tile.
+        assert_eq!(
+            w.find_all("suggestion-saxophone")[0].label(),
+            Some("Saxophone, Used by Jazz")
+        );
+        for key in ["down", "right", "enter"] {
+            w.press(key, cx);
+            w.render_frame(cx);
+        }
+        assert!(shell.read(cx).dialog.is_none());
+        let edits = take_edits(&mut events)?;
+        assert_eq!(edits.len(), 1);
+        assert_eq!(
+            serde_json::json!(edits[0])["args"],
+            serde_json::json!({"id":folder,"icon":"eye"})
+        );
+        assert_eq!(shell.read(cx).nav.current.id, home);
+        Ok(())
+    })?
+}
+
+#[gpui_kit::test]
+fn desktop_row_escape(cx: &mut TestAppContext) {
+    let result = row_cancel(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+fn row_cancel(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, mut events) = demo_window_at(cx, true, 960., 680.)?;
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        let list = view.nav.current.id.clone();
+        let parent = view.catalog.items[&list].parent.clone().context("parent")?;
+        let row = format!("location-{list}");
+        w.right_click(row.clone(), cx);
+        w.render_frame(cx);
+        w.click("row-New folder", cx);
+        w.render_frame(cx);
+        let f = shell
+            .read(cx)
+            .organize
+            .form
+            .as_ref()
+            .context("new folder")?;
+        assert!(f.mode == organize::Mode::Folder);
+        assert_eq!(f.parent(), Some(parent.as_str()));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        w.right_click(row, cx);
+        w.render_frame(cx);
+        w.hover("row-Color", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find_all("row-colors").len(), 1);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(w.find_all("row-colors").is_empty());
+        assert_eq!(w.find_all("tree-actions").len(), 1);
+        w.click("row-Icon…", cx);
+        w.render_frame(cx);
+        assert!(w.find_all("No icon").is_empty());
+        w.click("Browse by genre", cx);
+        w.render_frame(cx);
+        assert!(w.find_all("Browse by genre").is_empty());
+        w.press("tab", cx);
+        w.render_frame(cx);
+        w.press("down", cx);
+        w.render_frame(cx);
+        w.press("tab", cx);
+        w.render_frame(cx);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert_eq!(w.find_all("Browse by genre").len(), 1);
+        assert!(shell.read(cx).dialog == Some(Dialog::Manage));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog.is_none());
+        assert!(shell.read(cx).sidebar.is_focused(w));
+        assert!(take_edits(&mut events).is_err());
+        w.right_click(format!("location-{parent}"), cx);
+        w.render_frame(cx);
+        w.click("row-Icon…", cx);
+        w.render_frame(cx);
+        w.click("No icon", cx);
+        w.render_frame(cx);
+        let change = take_edits(&mut events)?;
+        assert_eq!(change.len(), 1);
+        let item = serde_json::json!(change[0]);
+        assert_eq!(item["args"], serde_json::json!({"id":parent,"icon":null}));
+        assert_eq!(item["base"]["icon"], "moon");
+        Ok(())
+    })?
+}
+
+#[gpui_kit::test]
+fn desktop_collection_context(cx: &mut TestAppContext) {
+    let result = collection_context(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn collection_context(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, mut events) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.click("location-root", cx);
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        let id = view
+            .catalog
+            .items
+            .values()
+            .find(|i| i.name == "Jazz")
+            .context("Jazz")?
+            .id
+            .clone();
+        let tile = format!("sleeve-{id}");
+        w.right_click(tile.clone(), cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog == Some(Dialog::Tree));
+        assert_eq!(shell.read(cx).row_menu.target, id);
+        w.click("row-Delete…", cx);
+        w.render_frame(cx);
+        assert!(
+            shell
+                .read(cx)
+                .organize
+                .form
+                .as_ref()
+                .is_some_and(|f| f.key == id && f.mode == organize::Mode::Remove)
+        );
+        w.press("escape", cx);
+        w.render_frame(cx);
+        w.right_click(tile, cx);
+        w.render_frame(cx);
+        w.click("row-Move to…", cx);
+        w.render_frame(cx);
+        assert!(
+            shell
+                .read(cx)
+                .organize
+                .form
+                .as_ref()
+                .is_some_and(|f| f.key == id && f.mode == organize::Mode::Move && f.picking)
+        );
+        assert_eq!(shell.read(cx).nav.current.id, "root");
+        assert!(take_edits(&mut events).is_err());
         Ok(())
     })?
 }

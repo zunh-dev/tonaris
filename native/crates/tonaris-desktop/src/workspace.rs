@@ -19,10 +19,12 @@ mod inspector;
 mod list;
 mod map;
 mod markdown;
+pub mod motion;
 mod moves;
 mod organize;
 mod page;
 mod palette;
+mod panes;
 mod picker;
 mod service;
 pub mod settings;
@@ -32,6 +34,7 @@ mod sidebar;
 mod stress;
 mod toolbar;
 mod trash;
+mod tree_menu;
 
 use crate::{
     menu,
@@ -49,6 +52,8 @@ use tonaris_sync::Device;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dialog {
+    Tree,
+    Activity,
     Sharing,
     Review,
     Shortcuts,
@@ -87,6 +92,7 @@ struct Layout {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Opener {
     Default,
+    Status,
     Sort,
     More,
     Account { from_more: bool },
@@ -114,6 +120,7 @@ pub struct Workspace {
     device: Device,
     rows: Vec<Row>,
     cursor: usize,
+    tree_prefix: Option<(std::time::Instant, String)>,
     tree: UniformListScrollHandle,
     scroll: ScrollHandle,
     focus: FocusHandle,
@@ -125,8 +132,11 @@ pub struct Workspace {
     dialog: Option<Dialog>,
     path_cursor: usize,
     path_bounds: Anchor,
+    tree_anchor: Anchor,
+    row_menu: tree_menu::Menu,
     account_anchor: Anchor,
     display_anchor: Anchor,
+    status_anchor: Anchor,
     sort_anchor: Anchor,
     sections_anchor: Anchor,
     opener: Opener,
@@ -135,8 +145,11 @@ pub struct Workspace {
     scroll_save: Option<Task<()>>,
     drawer: bool,
     drag: Option<Edge>,
+    panes: panes::Panes,
+    service_widths: service::Widths,
     palette: palette::Palette,
     activity: activity::Activity,
+    trash: trash::Filter,
     sharing: sharing::Sharing,
     settings: settings::Settings,
     history: history::Model,
@@ -158,6 +171,7 @@ pub struct Workspace {
     covers: art::Covers,
     header: Option<display::Header>,
     drafts: std::collections::HashMap<String, display::Header>,
+    reorder_motion: Option<moves::Reorder>,
     move_target: Option<(String, String)>,
     collapsed: std::collections::HashSet<&'static str>,
     index: Entity<gpui_cn::InputState>,
@@ -199,6 +213,7 @@ impl Workspace {
             device,
             rows: vec![],
             cursor: 0,
+            tree_prefix: None,
             tree: UniformListScrollHandle::new(),
             scroll: ScrollHandle::new(),
             focus,
@@ -210,7 +225,10 @@ impl Workspace {
             dialog: None,
             path_cursor: 0,
             path_bounds: Anchor::default(),
+            tree_anchor: Anchor::default(),
+            row_menu: tree_menu::Menu::default(),
             account_anchor: Anchor::default(),
+            status_anchor: Anchor::default(),
             sort_anchor: Anchor::default(),
             sections_anchor: Anchor::default(),
             display_anchor: Anchor::default(),
@@ -220,8 +238,11 @@ impl Workspace {
             scroll_save: None,
             drawer: false,
             drag: None,
+            panes: panes::Panes::default(),
+            service_widths: service::Widths::new(w),
             palette,
             activity: activity::Activity::default(),
+            trash: trash::Filter::new(w, cx),
             sharing: sharing::Sharing::new(w, cx),
             settings: settings::Settings::new(w, cx, library.avatar_hue),
             history: history::Model::restore(&library.copy),
@@ -243,6 +264,7 @@ impl Workspace {
             covers: art::Covers::default(),
             header: None,
             drafts: std::collections::HashMap::new(),
+            reorder_motion: None,
             move_target: None,
             collapsed: std::collections::HashSet::default(),
             index,
@@ -606,6 +628,7 @@ impl Workspace {
         };
         if self.page.as_ref().is_none_or(|p| p.route != item.id) {
             self.page = None;
+            self.reorder_motion = None;
             if self
                 .inspector
                 .editor
@@ -749,6 +772,15 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
         change: impl FnOnce(&mut Navigation),
     ) {
+        self.navigate_with_focus(w, cx, change, |v| &v.focus);
+    }
+    fn navigate_with_focus(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut Navigation),
+        focus: fn(&Self) -> &FocusHandle,
+    ) {
         if !self.finish_editor(w, cx) {
             if self.dialog.is_some() {
                 self.close(w, cx);
@@ -761,6 +793,7 @@ impl Workspace {
         ) {
             self.reset_query(w, cx);
         }
+        self.tree_prefix = None;
         self.message = None;
         self.inspector.scroll = gpui_kit::ScrollHandle::new();
         self.inspector.review = false;
@@ -779,7 +812,7 @@ impl Workspace {
         self.refresh_page(cx);
         self.drawer = false;
         self.close(w, cx);
-        self.focus.focus(w, cx);
+        focus(self).focus(w, cx);
         self.save();
         cx.notify();
     }
@@ -947,6 +980,7 @@ impl Workspace {
             Opener::Default
         };
         self.dialog = Some(dialog);
+        self.inspector.service_album = None;
         self.dialog_focus.focus(w, cx);
         if dialog == Dialog::Add {
             self.device.editing = true;
@@ -1098,8 +1132,22 @@ impl Workspace {
             cx.stop_propagation();
         }
     }
+    fn capture_input_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
+        match self.dialog {
+            Some(Dialog::Tree) => self.row_key(e, w, cx),
+            Some(Dialog::Manage) => self.picker_key(e, w, cx),
+            Some(Dialog::Destinations) => self.destination_key(e, w, cx),
+            Some(Dialog::Search) => self.palette_key(e, w, cx),
+            _ => self.map_key(e, w, cx),
+        }
+    }
     fn dialog_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
         let key = e.keystroke.key.as_str();
+        if self.dialog == Some(Dialog::Shortcuts) && self.scroll_shortcuts(key) {
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
 
         if key == "enter" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
             match self.dialog {
@@ -1172,7 +1220,7 @@ impl Workspace {
             .as_ref()
             .is_some_and(editor::Editor::panel)
     }
-    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
+    fn field_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
         let key = e.keystroke.key.as_str();
         if self.dialog.is_none()
             && self.nav.current.id == "settings"
@@ -1180,14 +1228,21 @@ impl Workspace {
             && self.section_key(key, w, cx)
         {
             cx.stop_propagation();
-            return;
+            return true;
+        }
+        if self.dialog.is_none() && self.nav.current.id == "trash" && self.trash_key_input(w, cx) {
+            if key == "escape" {
+                self.focus.focus(w, cx);
+                cx.stop_propagation();
+            }
+            return true;
         }
         if self.dialog.is_none() && (self.settings.focused(w, cx) || self.list_key(e, w, cx)) {
-            return;
+            return true;
         }
         if self.dialog.is_some() {
             self.dialog_key(e, w, cx);
-            return;
+            return true;
         }
         if self
             .inspector
@@ -1201,6 +1256,13 @@ impl Workspace {
             if key == "enter" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
                 self.save_editor(w, cx);
             }
+            return true;
+        }
+        false
+    }
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let key = e.keystroke.key.as_str();
+        if self.field_key(e, w, cx) {
             return;
         }
         if key == "v"
@@ -1248,6 +1310,7 @@ impl Workspace {
             "[" => self.toggle_sidebar(w, cx),
 
             "f6" => {
+                self.tree_prefix = None;
                 self.keyboard = true;
                 if self.sidebar.is_focused(w) {
                     self.focus.focus(w, cx);
@@ -1268,6 +1331,10 @@ impl Workspace {
             "?" => self.open(Dialog::Shortcuts, w, cx),
             "v" => self.open(Dialog::Display, w, cx),
             "c" => self.open(Dialog::Add, w, cx),
+            _ if self.sidebar.is_focused(w) && self.type_in_tree(e, cx) => {
+                cx.stop_propagation();
+                return;
+            }
             _ => return,
         }
         cx.stop_propagation();
@@ -1312,9 +1379,7 @@ impl Render for Workspace {
             .track_focus(&self.focus)
             .key_context("Workspace")
             .capture_action(cx.listener(Self::submit_input))
-            .capture_key_down(cx.listener(Self::destination_key))
-            .capture_key_down(cx.listener(Self::palette_key))
-            .capture_key_down(cx.listener(Self::map_key))
+            .capture_key_down(cx.listener(Self::capture_input_key))
             .on_key_down(cx.listener(Self::key))
             .on_drop(cx.listener(Self::dropped))
             .on_action(cx.listener(|v, _: &menu::Search, w, cx| v.open(Dialog::Search, w, cx)))
@@ -1343,57 +1408,13 @@ impl Render for Workspace {
         self.visit_settings(w, cx);
         frame = frame.child(self.toolbar(width, &layout, w, cx));
         frame = frame.children(self.access_banner(cx));
-        let mut body = workspace_body();
-        if layout.sidebar > 0. && !layout.drawer {
-            body = body.child(self.tree_view(layout.sidebar, cx));
-        }
-        if let Some(page) = self.visible_page() {
-            self.prepare_album(&page, w, cx);
-            self.prepare_list(&page, w, cx);
-            if !self.nav.current.standalone
-                || !self.nav.current.panel
-                || self.nav.current.selection.is_none()
-            {
-                body = body.child(self.center(
-                    width,
-                    w.viewport_size().height.into(),
-                    &layout,
-                    &page,
-                    cx,
-                ));
-            }
-            if layout.panel > 0. {
-                body = body.child(self.panel(&layout, &page, cx));
-            }
-        } else {
-            body = body.child(div().m_auto().child(self.failure.unwrap_or("Opening…")));
-        }
-        if layout.drawer && layout.sidebar > 0. {
-            body = body
-                .child(div().absolute().inset_0().occlude().on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|v, _, w, cx| v.toggle_sidebar(w, cx)),
-                ))
-                .child(
-                    self.tree_view(layout.sidebar, cx)
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .occlude(),
-                );
-        }
-        if layout.sidebar > 0. {
-            body = body.child(Self::divider(Edge::Sidebar, layout.sidebar, cx));
-        }
-        if layout.panel > 0. {
-            body = body.child(Self::divider(Edge::Panel, layout.panel, cx));
-        }
+        let body = self.panes(width, &layout, w, cx);
         frame = frame
             .child(body)
-            .children(self.undo_notice(cx))
+            .children(self.undo_notice(w, cx))
             .child(self.announcements());
         if let Some(dialog) = self.dialog {
-            frame = frame.child(self.popup(dialog, &layout, w.viewport_size(), cx));
+            frame = frame.child(self.popup(dialog, &layout, w, cx));
         }
         self.schedule_art(cx);
         frame
