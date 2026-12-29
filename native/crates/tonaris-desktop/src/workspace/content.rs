@@ -528,6 +528,19 @@ impl Workspace {
         }
         bar
     }
+    fn edit_cell(
+        &mut self,
+        id: &str,
+        key: &'static str,
+        w: &mut gpui_kit::Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.activate(id, w, cx);
+        if self.nav.current.selection.as_deref() == Some(id) {
+            self.start_editor(Some(key), w, cx);
+        }
+    }
+
     fn editable_cell(&self, id: &str, key: &'static str, body: Div, cx: &Context<'_, Self>) -> Div {
         let body = self.activity.field(id, key, body);
         if !self.device.editing || !self.field_access() {
@@ -540,11 +553,16 @@ impl Workspace {
             return editor.inline_field(key);
         }
         let target = id.to_owned();
+        let accessible = target.clone();
+        let view = cx.weak_entity();
         div().min_w_0().child(
             div()
                 .id(format!("cell-{key}-{id}"))
                 .role(gpui_kit::Role::Button)
-                .aria_label(format!("Edit {key}"))
+                .aria_label(format!("Edit {}", super::editor::inline_name(key)))
+                .on_a11y_action(gpui_kit::AccessibleAction::Click, move |_, w, cx| {
+                    let _ = view.update(cx, |v, cx| v.edit_cell(&accessible, key, w, cx));
+                })
                 .min_w_0()
                 .rounded_sm()
                 .hover(|d| d.bg(rgb(style::BG_SELECTED)))
@@ -552,10 +570,7 @@ impl Workspace {
                 .on_click(cx.listener(move |v, event: &gpui_kit::ClickEvent, w, cx| {
                     if event.click_count() > 1 {
                         cx.stop_propagation();
-                        v.activate(&target, w, cx);
-                        if v.nav.current.selection.as_ref() == Some(&target) {
-                            v.start_editor(Some(key), w, cx);
-                        }
+                        v.edit_cell(&target, key, w, cx);
                     }
                 }))
                 .test_support(),

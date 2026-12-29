@@ -79,3 +79,17 @@ pub(super) fn avatar(name: &str, hue: Option<u64>) -> Div {
         .text_color(rgb(style::FG_PRIMARY))
         .child(first.to_uppercase().collect::<String>())
 }
+
+// Keep the live node mounted. AT-SPI announces changes to the node's name
+// even when focus stays in a text field or another part of the window.
+pub(super) fn announcement(id: &'static str, text: impl Into<String>) -> impl IntoElement {
+    use gpui_kit::TestSupportExt as _;
+    div()
+        .id(id)
+        .role(gpui_kit::Role::Status)
+        .aria_label(text.into())
+        .a11y_synthetic_children(|b| b.parent_node().set_live(gpui_kit::accesskit::Live::Polite))
+        .absolute()
+        .size(px(1.))
+        .test_support()
+}

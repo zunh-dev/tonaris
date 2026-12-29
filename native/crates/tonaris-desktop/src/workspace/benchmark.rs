@@ -4,7 +4,7 @@ use crate::{
     startup::Library,
 };
 use anyhow::{Context as _, Result, ensure};
-use gpui_kit::{TestAppContext, point, prelude::*, px, size, test::TestWindowExt as _};
+use gpui_kit::{TestAppContext, point, prelude::*, px, test::TestWindowExt as _};
 use serde_json::json;
 use std::{
     fs::File,
@@ -100,40 +100,27 @@ fn collection_frames() -> Result<()> {
         "Cold snapshot to SQLite {:?}",
         cold.elapsed()
     )?;
-    drop(store);
     drop(bytes);
+    render_collection(store, cold, false)?;
     let warm = Instant::now();
-    let mut store = Store::open(paths, None)?;
+    render_collection(Store::open(paths, None)?, warm, true)
+}
+fn render_collection(mut store: Store, start: Instant, warm: bool) -> Result<()> {
     let (data, lists) = sample(&store)?;
-    let dispatcher = gpui_kit::TestDispatcher::new(0);
-    let scheduler = dispatcher.scheduler().clone();
-    let mut cx = TestAppContext::build(dispatcher, None);
-    cx.update(crate::init)?;
-    let (tx, _) = tokio::sync::mpsc::unbounded_channel();
-    let mut entity = None;
-    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
-        let shell = cx.new(|cx| Workspace::new(data.clone(), tx, w, cx));
-        entity = Some(shell.clone());
-        gpui_kit::base::Root::new(shell, w, cx)
-    });
-    let shell = entity.context("shell")?;
-    cx.run_until_parked();
-    ensure!(cx.update(|a| shell.read(a).page.is_some()), "first page");
-    writeln!(
-        std::io::stdout(),
-        "Reopen to first list through idle {:?}",
-        warm.elapsed()
-    )?;
-    measure(&mut cx, window.into(), &shell, data, &lists, &mut store)?;
-    cx.run_until_parked();
-    cx.update(|app| {
-        app.background_executor().forbid_parking();
-        app.quit();
-    });
-    cx.run_until_parked();
-    drop(cx);
-    scheduler.end_test();
-    Ok(())
+    super::tests::with_window(data.clone(), 1280., 800., |cx, window, shell| {
+        ensure!(cx.update(|a| shell.read(a).page.is_some()), "first page");
+        cx.update_window(window, |_, w, cx| w.render_frame(cx))?;
+        let label = if warm { "Reopen" } else { "Cold snapshot" };
+        writeln!(
+            std::io::stdout(),
+            "{label} to first list through idle {:?}",
+            start.elapsed()
+        )?;
+        if warm {
+            measure(cx, window, shell, data, &lists, &mut store)?;
+        }
+        Ok(())
+    })
 }
 fn measure(
     cx: &mut TestAppContext,

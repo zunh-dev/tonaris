@@ -210,6 +210,30 @@ impl Workspace {
         view.receive(library, cx);
         view
     }
+    fn announcements(&self) -> gpui_kit::Div {
+        use controls::announcement;
+        let mode = if self.device.editing {
+            "Edit mode"
+        } else {
+            "View mode"
+        };
+        let message = self
+            .failure
+            .or(self.share_notice)
+            .or(self.message.as_deref())
+            .unwrap_or_default();
+        div()
+            .absolute()
+            .size(px(1.))
+            .child(announcement("workspace-mode", mode))
+            .child(announcement("connection-state", self.status().0))
+            .child(announcement(
+                "save-progress",
+                self.activity.announcement.clone(),
+            ))
+            .child(announcement("workspace-update", message))
+    }
+
     pub const fn ready(&self) -> bool {
         self.page.is_some()
     }
@@ -1204,7 +1228,10 @@ impl Render for Workspace {
         if layout.panel > 0. {
             body = body.child(Self::divider(Edge::Panel, layout.panel, cx));
         }
-        frame = frame.child(body).children(self.undo_notice(cx));
+        frame = frame
+            .child(body)
+            .children(self.undo_notice(cx))
+            .child(self.announcements());
         if let Some(dialog) = self.dialog {
             frame = frame.child(self.popup(dialog, cx));
         }

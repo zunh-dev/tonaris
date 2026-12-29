@@ -217,7 +217,11 @@ mod tests {
             Ok::<_, anyhow::Error>(())
         };
         let (finished, response, exchange) = timeout(Duration::from_secs(5), async {
-            tokio::join!(login.finish(&auth, &cancel), reqwest::get(callback), server)
+            tokio::join!(
+                Box::pin(login.finish(&auth, &cancel)),
+                reqwest::get(callback),
+                server
+            )
         })
         .await?;
         exchange?;

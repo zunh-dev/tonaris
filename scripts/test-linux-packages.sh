@@ -8,8 +8,12 @@ fi
 shift
 arch="$(dpkg --print-architecture)"
 work="$(mktemp -d)"
+compositor=
 cleanup() {
-    if [[ -n "${compositor:-}" ]]; then kill "$compositor" 2>/dev/null || true; fi
+    if [[ -n "$compositor" ]]; then
+        kill "$compositor" 2>/dev/null || true
+        wait "$compositor" || true
+    fi
     rm -rf -- "$work"
 }
 trap cleanup EXIT

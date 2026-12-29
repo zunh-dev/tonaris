@@ -16,6 +16,17 @@ on:
       - apps/web/scripts/native-tables.ts
       - apps/web/public/art/sleeves/**
       - apps/web/public/favicon.svg
+      - apps/web/src/features/collection/container-drawings.ts
+      - apps/web/src/features/collection/container-glyphs.tsx
+      - apps/web/src/features/collection/icon-guide.ts
+      - apps/web/src/features/legal/texts.tsx
+      - packages/ui/src/components/logo.tsx
+      - packages/domain/src/accounts.ts
+      - packages/domain/src/containers.ts
+      - packages/domain/src/limits.ts
+      - packages/domain/src/normalize.ts
+      - packages/domain/src/spellings.ts
+      - bun.lock
       - packages/domain/fixtures/**
   workflow_dispatch:
   release:

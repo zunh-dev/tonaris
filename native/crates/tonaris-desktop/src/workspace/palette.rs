@@ -450,7 +450,18 @@ impl Workspace {
         } else {
             "↑ ↓   Choose      Enter   Open      Esc   Close"
         };
+        let selected = p.target(p.cursor).map_or_else(
+            || {
+                if p.local.is_none() && p.remote.is_none() {
+                    "No results".into()
+                } else {
+                    String::new()
+                }
+            },
+            |t| self.label(t),
+        );
         body.child(note(info).text_size(px(12.)))
+            .child(super::controls::announcement("search-selection", selected))
     }
     fn result(&self, index: usize, cx: &Context<'_, Self>) -> Div {
         let row = div().w_full().h(px(42.)).flex().items_center();
@@ -474,11 +485,6 @@ impl Workspace {
             .role(gpui_kit::Role::ListBoxOption)
             .aria_label(self.label(target))
             .aria_selected(index == p.cursor)
-            .when(index == p.cursor, |d| {
-                d.aria_active_descendant().a11y_synthetic_children(|b| {
-                    b.parent_node().set_live(gpui_kit::accesskit::Live::Polite);
-                })
-            })
             .cursor_pointer()
             .rounded_md()
             .px(px(8.))
@@ -720,6 +726,19 @@ mod tests {
         })?;
         Ok(())
     }
+    fn check_selection(w: &mut Window, cx: &mut gpui_kit::App) {
+        let selection = |w: &Window| {
+            w.find_all("search-selection")
+                .first()
+                .and_then(|item| item.label())
+                .map(str::to_owned)
+        };
+        let before = selection(w);
+        w.press("up", cx);
+        w.render_frame(cx);
+        let last = selection(w);
+        assert!(last.is_some() && last != before);
+    }
     fn exercise(cx: &mut TestAppContext) -> anyhow::Result<()> {
         let (shell, window, _events) = demo_window(cx, true)?;
         cx.update_window(window, |_, w, cx| {
@@ -743,7 +762,7 @@ mod tests {
             assert!(p.offline && p.shared.is_empty() && p.remote.is_none());
             let n = p.rows.len();
             assert!(n > 10, "{} rows for {:?}", n, p.query);
-            w.press("up", cx);
+            check_selection(w, cx);
             assert_eq!(shell.read(cx).palette.cursor, n - 1);
             w.press("down", cx);
             assert_eq!(shell.read(cx).palette.cursor, 1);

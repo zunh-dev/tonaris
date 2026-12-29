@@ -456,6 +456,14 @@ impl Workspace {
                     if let Some(parent) = f.parent() {
                         self.nav.expanded.insert(self.route_in_scope(parent));
                     }
+                    if f.mode == Mode::Move {
+                        let name = f.title(cx);
+                        let place = f
+                            .parent()
+                            .and_then(|id| self.scope().items.get(id))
+                            .map_or("Collection", |item| item.name.as_str());
+                        self.message = Some(format!("Moved {name} to {place}"));
+                    }
                     self.content_action(Action::Edit(items));
                 }
                 self.close(w, cx);
@@ -1201,7 +1209,18 @@ impl Workspace {
                         .shadow_md()
                         .border_1()
                         .border_color(rgb(style::BORDER_SUBTLE))
-                        .child(div().max_w(px(310.)).truncate().child(message))
+                        .child(
+                            div()
+                                .id("undo-message")
+                                .role(gpui_kit::Role::Status)
+                                .aria_label(message.clone())
+                                .a11y_synthetic_children(|b| {
+                                    b.parent_node().set_live(gpui_kit::accesskit::Live::Polite);
+                                })
+                                .max_w(px(310.))
+                                .truncate()
+                                .child(message),
+                        )
                         .child(
                             button("Undo")
                                 .px(px(6.))

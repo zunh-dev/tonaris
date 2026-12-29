@@ -246,7 +246,8 @@ impl Workspace {
                 self.open(Dialog::Services, w, cx);
                 return true;
             }
-            "enter" => {
+            // A tabbed button handles Enter on key-up. Don't move its focus first.
+            "enter" if self.focus.is_focused(w) => {
                 let target = p.order[at].clone();
                 let edit = self.device.editing && p.albums.contains_key(&target);
                 self.activate(&target, w, cx);

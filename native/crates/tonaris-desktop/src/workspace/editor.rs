@@ -456,6 +456,14 @@ impl Editor {
     }
 }
 
+pub(super) fn inline_name(key: &str) -> &'static str {
+    match key {
+        "title" => "Title",
+        "artistCredit" => "Artist",
+        "recordingYearStart" => "Recording year",
+        _ => "Original year",
+    }
+}
 fn caption(text: impl Into<String>) -> Div {
     note(text).text_size(px(12.)).line_height(px(17.))
 }
@@ -594,12 +602,7 @@ impl Editor {
         if let Some(key) = self.inline
             && !self.detached
         {
-            let name = match key {
-                "title" => "Title",
-                "artistCredit" => "Artist",
-                "recordingYearStart" => "Recording year",
-                _ => "Original year",
-            };
+            let name = inline_name(key);
             return form
                 .child(caption(format!("Editing {name}")))
                 .child(note(self.value(key, cx)));

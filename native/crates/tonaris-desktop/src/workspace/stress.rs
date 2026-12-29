@@ -1,8 +1,8 @@
 //! Run inside the disposable two-session browser handoff. No test-only database inserts.
-use super::{Workspace, page, tests::commit};
+use super::{page, tests::commit};
 use crate::startup::Library;
 use anyhow::{Context as _, Result, ensure};
-use gpui_kit::{TestAppContext, prelude::*, px, size, test::TestWindowExt as _};
+use gpui_kit::{prelude::*, px, test::TestWindowExt as _};
 use serde_json::{Value, json};
 use tonaris_sync::{
     Session,
@@ -28,7 +28,7 @@ pub(super) async fn exercise(session: &Session, reader: &Session, data: &Library
     };
     let lists = [next()?, next()?, next()?];
     let long = full(
-        "Best of 2026 · vinyl only (ask about the Japanese pressings) · ",
+        "深夜 · Βράδυ · مساء · Вечер · vinyl only (ask about the Japanese pressings) · ",
         MAX_NAME_LENGTH,
     );
     let mut edits = vec![];
@@ -101,26 +101,13 @@ fn check(
     height: f32,
     gatefold: bool,
 ) -> Result<()> {
-    let dispatcher = gpui_kit::TestDispatcher::new(0);
-    let scheduler = dispatcher.scheduler().clone();
-    let mut cx = TestAppContext::build(dispatcher, None);
-    cx.update(crate::init)?;
-    let (actions, _) = tokio::sync::mpsc::unbounded_channel();
-    let mut entity = None;
-    let window = cx.open_window(size(px(width), px(height)), |w, cx| {
-        let shell = cx.new(|cx| Workspace::new(data.clone(), actions, w, cx));
-        entity = Some(shell.clone());
-        gpui_kit::base::Root::new(shell, w, cx)
-    });
-    let shell = entity.context("shell")?;
-    cx.run_until_parked();
-    let result = (|| -> Result<()> {
+    super::tests::with_window(data.clone(), width, height, |cx, window, shell| {
         for (list, count) in lists.iter().zip([0, 1, 8]) {
-            cx.update_window(window.into(), |_, w, cx| {
+            cx.update_window(window, |_, w, cx| {
                 shell.update(cx, |v, cx| v.go(list, w, cx));
             })?;
             cx.run_until_parked();
-            cx.update_window(window.into(), |_, w, cx| -> Result<()> {
+            cx.update_window(window, |_, w, cx| -> Result<()> {
                 w.render_frame(cx);
                 let view = shell.read(cx);
                 let page = view.page.as_ref().context("missing page")?;
@@ -132,25 +119,31 @@ fn check(
                 if count != 8 {
                     return Ok(());
                 }
-                let first = page.order.first().context("missing first")?.clone();
                 ensure!(page.gatefold == gatefold);
-                let id = if gatefold {
-                    "active-sleeve".to_owned()
-                } else {
-                    format!("sleeve-{first}")
-                };
-                let elements = w.find_all(id);
-                let first_tile = elements.first().context("album offscreen")?;
-                ensure!(
-                    first_tile.bounds().right() <= px(width)
-                        && first_tile.bounds().left() >= px(0.)
-                );
-                ensure!(
-                    first_tile
-                        .label()
-                        .is_some_and(|s| s.contains(&page.albums[&first].title)),
-                    "missing accessible title"
-                );
+                let name = &view.catalog.items[list].name;
+                ensure!(name.starts_with("深夜") && name.contains("مساء"));
+                let page = page.clone();
+                for (i, key) in page.order.iter().enumerate() {
+                    shell.update(cx, |v, cx| v.choose(i, cx));
+                    w.render_frame(cx);
+                    let id = if gatefold {
+                        "active-sleeve".to_owned()
+                    } else {
+                        format!("sleeve-{key}")
+                    };
+                    let elements = w.find_all(id);
+                    let tile = elements.first().context("album offscreen")?;
+                    ensure!(tile.bounds().right() <= px(width) && tile.bounds().left() >= px(0.));
+                    let album = &page.albums[key];
+                    ensure!(
+                        tile.label().is_some_and(
+                            |s| s.contains(&album.title) && s.contains(&album.artist_credit)
+                        ),
+                        "missing accessible title or artist at {i}"
+                    );
+                }
+                let first = page.order.first().context("missing first")?.clone();
+                shell.update(cx, |v, cx| v.choose(0, cx));
                 shell.update(cx, |v, cx| v.activate(&first, w, cx));
                 w.render_frame(cx);
                 ensure!(shell.read(cx).nav.current.selection.as_ref() == Some(&first));
@@ -159,15 +152,5 @@ fn check(
             })??;
         }
         Ok(())
-    })();
-    drop(shell);
-    cx.run_until_parked();
-    cx.update(|app| {
-        app.background_executor().forbid_parking();
-        app.quit();
-    });
-    cx.run_until_parked();
-    drop(cx);
-    scheduler.end_test();
-    result
+    })
 }
