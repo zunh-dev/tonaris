@@ -727,6 +727,15 @@ impl Workspace {
             cx.notify();
             return false;
         }
+        if !editor.album
+            && let Err(problem) =
+                super::organize::rename_check(&self.catalog, &editor.id, &editor.value("name", cx))
+        {
+            editor.error = Some(("name", problem));
+            editor.focus("name", w, cx);
+            cx.notify();
+            return false;
+        }
         match editor.edits(cx) {
             Ok(edits) => {
                 if !edits.is_empty() {

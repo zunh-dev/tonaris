@@ -113,6 +113,22 @@ impl Workspace {
                     .test_support(),
             );
         }
+        if self.catalog.items[&p.route].kind.is_some() && !p.route.starts_with("shared/") {
+            body = body.child(
+                button("Organize")
+                    .child("Color, icon and location…")
+                    .on_click(cx.listener(|v, _, w, cx| {
+                        v.manage(
+                            &v.nav.current.id.clone(),
+                            super::organize::Mode::Edit,
+                            None,
+                            w,
+                            cx,
+                        );
+                    }))
+                    .test_support(),
+            );
+        }
         if !p.gatefold {
             body = body.child(button("Header").child("Edit header").on_click(cx.listener(
                 |v, _, _, cx| {
@@ -291,6 +307,12 @@ impl Workspace {
                     .bg(rgb(style::BG_SELECTED))
                     .child("Edit album")
                     .on_click(cx.listener(|v, _, w, cx| v.start_editor(None, w, cx)))
+                    .test_support(),
+            );
+            body = body.child(
+                button("Delete album from collection")
+                    .child("Delete album from collection…")
+                    .on_click(cx.listener(|v, _, w, cx| v.ask_album(w, cx)))
                     .test_support(),
             );
             if a.artwork_url.is_some() {

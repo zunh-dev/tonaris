@@ -22,7 +22,7 @@ pub fn case_fold(text: &str) -> String {
 }
 
 // ECMAScript whitespace includes the BOM and excludes NEXT LINE.
-pub(crate) const fn space(c: char) -> bool {
+pub const fn space(c: char) -> bool {
     c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
 }
 fn category(c: char) -> GeneralCategory {

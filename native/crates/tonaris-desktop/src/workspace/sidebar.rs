@@ -163,7 +163,38 @@ impl Workspace {
                     }),
             );
         }
-        line.child(guides).child(body.test_support())
+        line.child(guides)
+            .child(Self::tree_actions(body, item, cx).test_support())
+    }
+    fn tree_actions(
+        mut body: Stateful<Div>,
+        item: &crate::navigation::Item,
+        cx: &Context<'_, Self>,
+    ) -> Stateful<Div> {
+        let id = &item.id;
+        if !id.starts_with("shared/") && item.kind.is_some() {
+            let source = id.clone();
+            body = body
+                .on_drag(
+                    super::moves::Drag::tree(id.clone(), item.name.clone()),
+                    |drag, _, _, cx| cx.new(|_| super::moves::Label(drag.label.clone())),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |v, _, w, cx| {
+                        v.manage(&source, super::organize::Mode::Edit, None, w, cx);
+                    }),
+                );
+        }
+        if !id.starts_with("shared/") && (id == "root" || item.kind.is_some()) {
+            let dest = id.clone();
+            body = body
+                .drag_over::<super::moves::Drag>(|d, _, _, _| d.bg(rgb(style::BG_SELECTED)))
+                .on_drop(cx.listener(move |v, drag: &super::moves::Drag, w, cx| {
+                    v.tree_drop(&drag.id, &dest, w, cx);
+                }));
+        }
+        body
     }
 
     fn brand(&self, cx: &Context<'_, Self>) -> Div {

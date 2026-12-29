@@ -608,6 +608,7 @@ async fn sync_positions(
     assert_eq!(updated.albums[id].artwork_url.as_ref(), Some(&cover));
     assert_eq!(updated.albums[id].recording_year_start, Some(2001));
     assert_eq!(updated.links[id].len(), 1);
+    super::trash::live(session, &reader, api).await?;
     reader.stop().await;
     Ok(())
 }
@@ -971,4 +972,50 @@ fn preserve_draft(cx: &mut TestAppContext) -> anyhow::Result<()> {
     assert_eq!(serde_json::to_value(&edits[0])?["name"], "album.setArtwork");
     assert!(take_edits(&mut events).is_err());
     Ok(())
+}
+
+/// Submit to the disposable API. Wait for the stream to commit the result in both copies.
+pub(super) async fn commit(
+    session: &tonaris_sync::Session,
+    reader: &tonaris_sync::Session,
+    items: Vec<tonaris_sync::core::wire::Mutation>,
+) -> anyhow::Result<Vec<serde_json::Value>> {
+    use tokio::time::{Duration, timeout};
+    use tonaris_sync::Stage;
+    let ids = items
+        .iter()
+        .map(|m| m.mutation_id.clone())
+        .collect::<Vec<_>>();
+    session.local(move |s| s.enqueue(&items)).await?;
+    let mut watch = session.subscribe();
+    timeout(Duration::from_secs(12), async {
+        loop {
+            let saves = watch.borrow_and_update().saves()?;
+            let batch = saves
+                .iter()
+                .filter(|s| ids.contains(&s.mutation.mutation_id))
+                .collect::<Vec<_>>();
+            if batch.len() == ids.len()
+                && batch.iter().all(|s| {
+                    !matches!(
+                        s.stage,
+                        Stage::Pending | Stage::Unconfirmed | Stage::Waiting
+                    )
+                })
+            {
+                let mut results = vec![];
+                for item in batch {
+                    let answer = serde_json::json!(item.outcome);
+                    anyhow::ensure!(item.stage == Stage::Confirmed, "Unexpected {answer}");
+                    reader
+                        .await_seq(answer["seq"].as_u64().context("missing seq")?)
+                        .await?;
+                    results.push(answer["result"].clone());
+                }
+                return anyhow::Ok(results);
+            }
+            watch.changed().await?;
+        }
+    })
+    .await?
 }

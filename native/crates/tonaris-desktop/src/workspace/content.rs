@@ -50,10 +50,7 @@ impl Workspace {
             "invitations" | "approvals" => {
                 body.child(note(format!("{} pending", item.count.unwrap_or_default())))
             }
-            "trash" => body.child(note(format!(
-                "{} items in Trash",
-                item.count.unwrap_or_default()
-            ))),
+            "trash" => self.trash_body(body, cx),
             "shared" if self.library.offline => body.child(note("Reconnect to see shared lists.")),
             "shared" if self.library.inbox.is_none() => body.child(note("Checking shared access…")),
             "shared" if item.children.is_empty() => body.child(note("No shared folders or lists.")),
@@ -186,6 +183,21 @@ impl Workspace {
             .child(book(if height <= 96. { 34. } else { 42. }).child(item.name.clone()))
             .child(details)
     }
+    fn creation_tools(cx: &Context<'_, Self>) -> Div {
+        let mut tools = div().flex().gap(px(4.));
+        for (folder, title) in [(false, "New list"), (true, "New folder")] {
+            tools = tools.child(
+                button(title)
+                    .px(px(6.))
+                    .child(title)
+                    .on_click(cx.listener(move |v, _, w, cx| {
+                        v.new_container(folder, &v.nav.current.id.clone(), w, cx);
+                    }))
+                    .test_support(),
+            );
+        }
+        tools
+    }
     fn strip(&self, p: &Page, cx: &Context<'_, Self>) -> Div {
         let label = match p.sort.as_str() {
             "manual" => "Manual",
@@ -221,6 +233,21 @@ impl Workspace {
                         cx.notify();
                     }))
                     .test_support(),
+            );
+        }
+        if (p.route == "root" || self.catalog.items[&p.route].folder())
+            && !p.route.starts_with("shared/")
+        {
+            row = row.child(Self::creation_tools(cx));
+        }
+        if let Some((id, _)) = &self.organize.undo
+            && self.catalog.trash.iter().any(|u| u.id == *id)
+        {
+            let undo = id.clone();
+            row = row.child(
+                button("Undo list deletion")
+                    .child("Undo")
+                    .on_click(cx.listener(move |v, _, w, cx| v.restore(&undo, w, cx))),
             );
         }
         if let Some(msg) = &self.message {
@@ -738,6 +765,17 @@ impl Workspace {
         }
         if self.device.editing && p.sort.as_str() == "manual" {
             cell = self.movable(cell, p, index, grid, cx);
+        } else if self.device.editing && !p.route.starts_with("shared") {
+            let label = p
+                .albums
+                .get(id)
+                .map(|a| a.title.clone())
+                .or_else(|| self.catalog.items.get(id).map(|i| i.name.clone()))
+                .unwrap_or_default();
+            cell = cell.on_drag(
+                super::moves::Drag::tree(id.clone(), label),
+                |drag, _, _, cx| cx.new(|_| super::moves::Label(drag.label.clone())),
+            );
         }
         let target = id.clone();
         cell.on_click(cx.listener(move |v, _, w, cx| v.activate(&target, w, cx)))
