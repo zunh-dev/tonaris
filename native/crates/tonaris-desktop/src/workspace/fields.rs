@@ -732,9 +732,7 @@ impl Workspace {
             .flex()
             .gap(px(6.))
             .child(note(f.name.clone()).text_size(px(12.)))
-            .when(!self.nav.current.id.starts_with("shared/"), |d| {
-                d.children(self.activity.marker(&format!("{album}:{}", f.id), false))
-            })
+            .children(self.activity.marker(&format!("{album}:{}", f.id), false))
     }
     pub(super) fn album_fields(&self, mut body: Div, album: &str, cx: &Context<'_, Self>) -> Div {
         let Some(definitions) = self.visible_definitions() else {

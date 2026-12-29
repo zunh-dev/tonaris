@@ -5,7 +5,7 @@ use crate::{
     store::{identity, put, text, value},
 };
 use anyhow::{Context, Result};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension as _, params};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -381,10 +381,43 @@ pub enum Retry {
     Unchanged,
     New(Value),
 }
+// A conflict can win the race with its change event. Keep the server’s
+// field values until the same record is delivered by the stream.
+pub fn note_conflict(db: &Connection, account: &str, id: &str, body: &Value) -> Result<()> {
+    let raw: String = db.query_row("SELECT envelope FROM saves WHERE id=?", [id], |r| r.get(0))?;
+    let item: Value = serde_json::from_str(&raw)?;
+    let args = &item["args"];
+    let name = text(&item, "name")?;
+    for field in body["conflicts"].as_array().into_iter().flatten() {
+        let key = text(field, "field")?;
+        let (kind, record) = if name == "order.set" {
+            (
+                "position".into(),
+                format!("{}:{key}", text(args, "viewKey")?),
+            )
+        } else {
+            target(name, args, account)?
+        };
+        db.execute(
+            "INSERT OR REPLACE INTO conflict_values VALUES(?,?,?,?,?)",
+            params![id, kind, record, key, field["current"].to_string()],
+        )?;
+    }
+    Ok(())
+}
+fn saved(db: &Connection, kind: &str, id: &str) -> Result<Value> {
+    let raw: Option<String> = db
+        .prepare_cached("SELECT body FROM records WHERE kind=? AND id=?")?
+        .query_row([kind, id], |row| row.get(0))
+        .optional()?
+        .flatten();
+    Ok(serde_json::from_str(raw.as_deref().unwrap_or("null"))?)
+}
+
 fn remaining(db: &Connection, args: &Value) -> Result<Vec<Value>> {
     let mut ids = Vec::new();
     for id in args["unitIds"].as_array().context("unitIds")? {
-        if !value(db, "trashUnit", id.as_str().context("unit")?)?.is_null() {
+        if !saved(db, "trashUnit", id.as_str().context("unit")?)?.is_null() {
             ids.push(id.clone());
         }
     }
@@ -438,15 +471,50 @@ fn retry_fields(message: &mut Value, current: &Value) -> Result<bool> {
     Ok(changed)
 }
 
+fn order_retry(
+    db: &Connection,
+    mut message: Value,
+    known: &HashMap<String, Value>,
+) -> Result<Retry> {
+    let args = &message["args"];
+    let view = text(args, "viewKey")?;
+    let mut keys = json!({});
+    let mut base = json!({});
+    for (id, key) in args["keys"].as_object().context("keys")? {
+        let current = saved(db, "position", &format!("{view}:{id}"))?;
+        let latest = known.get(id).unwrap_or_else(|| &current["key"]);
+        if latest != key {
+            base[id] = latest.clone();
+            keys[id] = key.clone();
+        }
+    }
+    if keys == json!({}) {
+        return Ok(Retry::Unchanged);
+    }
+    message["args"]["keys"] = keys;
+    message["base"] = base;
+    Ok(Retry::New(message))
+}
+
 pub fn refresh(db: &Connection, account: &str, mut message: Value) -> Result<Retry> {
     let name = text(&message, "name")?.to_owned();
     let args = &message["args"];
     if online(&name) {
         return Ok(Retry::Unchanged);
     }
+    let mut statement =
+        db.prepare_cached("SELECT field,current FROM conflict_values WHERE save=?")?;
+    let mut fields = statement.query([text(&message, "mutationId")?])?;
+    let mut known = HashMap::<String, Value>::new();
+    while let Some(row) = fields.next()? {
+        known.insert(
+            row.get(0)?,
+            serde_json::from_slice(row.get_ref(1)?.as_bytes()?)?,
+        );
+    }
     // A view may refer to a shared descendant absent from the owned collection.
     // Only the server can decide whether that view still exists.
-    if name.starts_with("fieldValue.") && value(db, "field", text(args, "fieldId")?)?.is_null() {
+    if name.starts_with("fieldValue.") && saved(db, "field", text(args, "fieldId")?)?.is_null() {
         return Ok(Retry::Gone);
     }
     if name == "trash.purge" {
@@ -456,32 +524,31 @@ pub fn refresh(db: &Connection, account: &str, mut message: Value) -> Result<Ret
         }
         message["args"]["unitIds"] = Value::Array(left);
     } else if name == "trash.recover" {
-        if value(db, "trashUnit", text(args, "unitId")?)?.is_null() {
+        if saved(db, "trashUnit", text(args, "unitId")?)?.is_null() {
             return Ok(Retry::Unchanged);
         }
     } else if name == "order.set" {
-        let view = text(args, "viewKey")?;
-        let mut keys = json!({});
-        let mut base = json!({});
-        for (id, key) in args["keys"].as_object().context("keys")? {
-            let current = value(db, "position", &format!("{view}:{id}"))?;
-            if current["key"] != *key {
-                base[id] = current["key"].clone();
-                keys[id] = key.clone();
-            }
-        }
-        if keys == json!({}) {
-            return Ok(Retry::Unchanged);
-        }
-        message["args"]["keys"] = keys;
-        message["base"] = base;
+        return order_retry(db, message, &known);
     } else {
         let (kind, id) = target(&name, args, account)?;
-        let mut current = value(db, &kind, &id)?;
+        let mut current = saved(db, &kind, &id)?;
         if matches!(kind.as_str(), "link" | "fieldValue")
-            && value(db, "album", text(args, "albumId")?)?.is_null()
+            && saved(db, "album", text(args, "albumId")?)?.is_null()
         {
             return Ok(Retry::Gone);
+        }
+        if name == "field.renameOption" {
+            if let Some(label) = known.get("label")
+                && let Some(o) = current["options"]
+                    .as_array_mut()
+                    .and_then(|items| items.iter_mut().find(|o| o["id"] == args["optionId"]))
+            {
+                o["label"] = label.clone();
+            }
+        } else if current.is_object() || matches!(name.as_str(), "view.set" | "link.set") {
+            for (field, latest) in known {
+                current[field] = latest;
+            }
         }
         match name.as_str() {
             "album.create" | "album.capture" | "album.import" | "field.create"

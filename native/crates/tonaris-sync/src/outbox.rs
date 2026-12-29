@@ -229,7 +229,7 @@ fn add(db: &Connection, ids: &mut Ids, items: &[Mutation], share: bool) -> Resul
     Ok(())
 }
 
-fn answer(db: &Connection, result: &MutationResult) -> Result<()> {
+fn answer(db: &Connection, account: &str, result: &MutationResult) -> Result<()> {
     let body = serde_json::to_value(&result.outcome)?;
     let mut stage = crate::store::text(&body, "status")?;
     let wait = match &result.outcome {
@@ -243,6 +243,9 @@ fn answer(db: &Connection, result: &MutationResult) -> Result<()> {
             None
         }
     };
+    if stage == "conflict" {
+        edits::note_conflict(db, account, &result.mutation_id, &body)?;
+    }
     ensure!(db.execute("UPDATE saves SET stage=?,answer=?,wait_for=? WHERE id=? AND stage IN ('pending','unconfirmed')",
         params![stage,body.to_string(),wait,result.mutation_id])?==1,"unexpected answer");
     Ok(())
@@ -360,7 +363,7 @@ impl Store {
             {
                 continue;
             }
-            answer(&tx, result)?;
+            answer(&tx, &self.paths.account, result)?;
         }
         let mut dirty = Dirty::default();
         if let Some(seq) = cursor(&tx)? {
@@ -648,10 +651,16 @@ impl Store {
                     ready = false;
                 }
             }
-            if !ready {
+            let mut item: Mutation = serde_json::from_slice(row.get_ref(2)?.as_bytes()?)?;
+            if !ready || !can_retry(&item) {
+                // A second prerequisite can still be unresolved. Keep the
+                // replacements that did succeed for a later retry.
+                tx.execute(
+                    "UPDATE saves SET dependencies=? WHERE id=?",
+                    params![serde_json::to_string(&deps)?, old],
+                )?;
                 continue;
             }
-            let mut item: Mutation = serde_json::from_slice(row.get_ref(2)?.as_bytes()?)?;
             item.mutation_id = new_id(&mut self.ids)?;
             mapping.insert(old, item.mutation_id.clone());
             next.push(item);
@@ -702,4 +711,20 @@ fn reconnect_skipped(db: &Connection, original: &str, fresh: &str) -> Result<()>
         )?;
     }
     Ok(())
+}
+
+/// Operations with a potentially broader scope must be confirmed again
+/// from their original screens before submitting a fresh request.
+#[must_use]
+pub const fn can_retry(item: &Mutation) -> bool {
+    !matches!(
+        item.command,
+        Command::ContainerDelete(_)
+            | Command::AlbumDelete(_)
+            | Command::TrashPurge(_)
+            | Command::FieldDelete(_)
+            | Command::FieldRemoveOption(_)
+            | Command::ContainerMove(_)
+            | Command::TrashRecover(_)
+    )
 }

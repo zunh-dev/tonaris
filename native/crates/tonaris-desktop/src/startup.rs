@@ -131,6 +131,12 @@ pub enum Action {
     Download,
     Help,
     Edit(Vec<Mutation>),
+    RecordUndo(serde_json::Value, bool, mpsc::UnboundedSender<bool>),
+    ResolveShare(
+        String,
+        tonaris_sync::Resolution,
+        mpsc::UnboundedSender<bool>,
+    ),
     Resolve(tonaris_sync::Resolution, mpsc::UnboundedSender<bool>),
     ReplaceAttempt(String, Option<Vec<Mutation>>),
     CaptureAnswer(String, Box<Mutation>),
@@ -449,6 +455,8 @@ impl Controller {
             tokio::select! {
                 action=self.next()=>match action{
                     Some(choice @ (Action::SignOut|Action::SignOutWithDraft)) if self.confirm(account,matches!(choice,Action::SignOutWithDraft)).await?=>return Ok(true),
+                    Some(Action::RecordUndo(body,done,reply))=>{let _=reply.send(backend.record_undo(body,done).await.is_ok());},
+                    Some(Action::ResolveShare(root,choice,reply))=>if let Some(a)=&active {let _=reply.send(a.resolve(&root,choice).await.unwrap_or(false));},
                     Some(Action::Resolve(choice,reply))=>{let _=reply.send(backend.resolve(choice).await.unwrap_or(false));},
                     Some(Action::ReplaceAttempt(old,items))=>backend.replace_attempt(old,items).await.map_err(|_|Fault::Local)?,
                     Some(Action::CaptureAnswer(old,next))=>backend.capture_answer(old,*next).await.map_err(|_|Fault::Local)?,

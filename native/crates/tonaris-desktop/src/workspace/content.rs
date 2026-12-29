@@ -526,11 +526,7 @@ impl Workspace {
         bar
     }
     fn editable_cell(&self, id: &str, key: &'static str, body: Div, cx: &Context<'_, Self>) -> Div {
-        let body = if self.nav.current.id.starts_with("shared/") {
-            body
-        } else {
-            self.activity.field(id, key, body)
-        };
+        let body = self.activity.field(id, key, body);
         if !self.device.editing || self.nav.current.id.starts_with("shared/") {
             return body;
         }
@@ -751,14 +747,12 @@ impl Workspace {
         } else {
             cell = cell.child(self.child_cell(id, grid));
         }
-        if !p.route.starts_with("shared/") {
-            cell = cell
-                .when(
-                    !p.albums.contains_key(id) && self.activity.highlight(id),
-                    |d| d.bg(rgb(style::BG_SELECTED)),
-                )
-                .children(self.activity.marker(id, grid));
-        }
+        cell = cell
+            .when(
+                !p.albums.contains_key(id) && self.activity.highlight(id),
+                |d| d.bg(rgb(style::BG_SELECTED)),
+            )
+            .children(self.activity.marker(id, grid));
         if self.device.editing && p.sort.as_str() == "manual" {
             cell = self.movable(cell, p, index, grid, cx);
         } else if self.device.editing && !p.route.starts_with("shared") {

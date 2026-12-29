@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS saves (
 );
 CREATE INDEX IF NOT EXISTS by_stage ON saves(stage,clock);
 CREATE INDEX IF NOT EXISTS by_batch ON saves(batch,clock);
+CREATE TABLE IF NOT EXISTS conflict_values (
+    save TEXT NOT NULL REFERENCES saves(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, record TEXT NOT NULL, field TEXT NOT NULL, current TEXT NOT NULL,
+    PRIMARY KEY(save,field)
+);
+CREATE INDEX IF NOT EXISTS conflict_target ON conflict_values(kind,record);
 CREATE TABLE IF NOT EXISTS drafts (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, input TEXT NOT NULL
 );

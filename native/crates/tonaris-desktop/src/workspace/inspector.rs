@@ -273,29 +273,22 @@ impl Workspace {
         }
         body
     }
-    fn album_header(&self, a: &Album, p: &Page, width: f32) -> Div {
-        let owned = !p.route.starts_with("shared/");
-        let field = |key, d| {
-            if owned {
-                self.activity.field(&a.id, key, d)
-            } else {
-                d
-            }
-        };
+    fn album_header(&self, a: &Album, width: f32) -> Div {
+        let field = |key, d| self.activity.field(&a.id, key, d);
         let standalone = self.nav.current.standalone && width > 610.;
         let mut details = div()
             .flex()
             .flex_col()
             .min_w_0()
             .gap(px(9.))
-            .flex_1()
+            .when(standalone, gpui_kit::Styled::flex_1)
             .child(field(
                 "title",
                 heading(a.title.clone())
                     .when(standalone, |d| d.text_size(px(24.)).line_height(px(30.))),
             ))
             .child(field("artistCredit", note(a.artist_credit.clone())))
-            .when(owned, |d| d.children(self.activity.marker(&a.id, false)));
+            .children(self.activity.marker(&a.id, false));
         let kind = a
             .release_type
             .as_ref()
@@ -338,7 +331,7 @@ impl Workspace {
             .gap(px(9.))
             .w_full()
             .max_w(px(940.))
-            .child(self.album_header(a, p, width));
+            .child(self.album_header(a, width));
         if self.device.editing && !p.route.starts_with("shared/") {
             body = body.child(
                 button("Edit album")

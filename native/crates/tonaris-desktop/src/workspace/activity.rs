@@ -38,6 +38,10 @@ struct Attempt {
     data: Value,
     answer: Value,
     compare: Option<Comparison>,
+    prerequisite: Option<String>,
+    share: Option<String>,
+    retryable: bool,
+    names: HashMap<String, String>,
 }
 fn text(value: &Value) -> String {
     match value {
@@ -48,15 +52,64 @@ fn text(value: &Value) -> String {
         _ => value.to_string(),
     }
 }
-const fn state(stage: Stage) -> (u8, &'static str, u32) {
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Group {
+    Review,
+    Failed,
+    Skipped,
+    Unconfirmed,
+    Pending,
+    Completed,
+}
+impl Group {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Review => "need you",
+            Self::Failed => "failed",
+            Self::Skipped => "skipped",
+            Self::Unconfirmed => "unconfirmed",
+            Self::Pending => "pending",
+            Self::Completed => "completed",
+        }
+    }
+}
+const fn state(stage: Stage) -> (Group, &'static str, u32) {
     match stage {
-        Stage::Conflict => (0, "Conflict", style::WARNING),
-        Stage::NeedsInput | Stage::NeedsApproval => (0, "Needs you", style::WARNING),
-        Stage::Failed => (1, "Failed", style::DANGER),
-        Stage::Skipped => (2, "Skipped", style::FG_TERTIARY),
-        Stage::Unconfirmed => (3, "Unconfirmed", style::WARNING),
-        Stage::Pending | Stage::Waiting => (4, "Pending", style::INFO),
-        Stage::Confirmed => (5, "Completed", style::SUCCESS),
+        Stage::Conflict => (Group::Review, "Conflict", style::WARNING),
+        Stage::NeedsInput | Stage::NeedsApproval => (Group::Review, "Needs you", style::WARNING),
+        Stage::Failed => (Group::Failed, "Failed", style::DANGER),
+        Stage::Skipped => (Group::Skipped, "Skipped", style::FG_TERTIARY),
+        Stage::Unconfirmed => (Group::Unconfirmed, "Unconfirmed", style::WARNING),
+        Stage::Pending | Stage::Waiting => (Group::Pending, "Pending", style::INFO),
+        Stage::Confirmed => (Group::Completed, "Completed", style::SUCCESS),
+    }
+}
+fn caption(key: &str) -> String {
+    match key {
+        "artistCredit" => "Artist".into(),
+        "originalYear" => "Original year".into(),
+        "recordingYearStart" => "Recording year".into(),
+        "recordingYearEnd" => "Ending year".into(),
+        "releaseType" => "Release type".into(),
+        "isLive" => "Live".into(),
+        "artworkUrl" => "Cover image".into(),
+        "parentId" => "Parent folder".into(),
+        "keys" => "Positions".into(),
+        "url" => "URL".into(),
+        _ => {
+            let mut s = String::new();
+            for c in key.chars() {
+                if s.is_empty() {
+                    s.extend(c.to_uppercase());
+                } else if c.is_uppercase() {
+                    s.push(' ');
+                    s.extend(c.to_lowercase());
+                } else {
+                    s.push(c);
+                }
+            }
+            s
+        }
     }
 }
 fn label(name: &str) -> String {
@@ -93,6 +146,13 @@ fn targets(args: &Value) -> Vec<String> {
     }
     if let (Some(a), Some(f)) = (args["albumId"].as_str(), args["fieldId"].as_str()) {
         keys.push(format!("{a}:{f}"));
+    }
+    if let (Some(a), Some(row)) = (args["id"].as_str(), args.as_object()) {
+        keys.extend(
+            row.keys()
+                .filter(|k| k.as_str() != "id")
+                .map(|k| format!("{a}:{k}")),
+        );
     }
     if let Some(items) = args["keys"].as_object() {
         keys.extend(items.keys().cloned());
@@ -152,6 +212,19 @@ impl Queue {
             let compare = (stage == Stage::Conflict)
                 .then(|| copy.comparison(save).ok())
                 .flatten();
+            let mut names = HashMap::new();
+            if let Some(keys) = args["keys"].as_object() {
+                for key in keys.keys() {
+                    let value = [("album", "title"), ("container", "name")]
+                        .into_iter()
+                        .find_map(|(kind, field)| {
+                            copy.record::<Value>(kind, key).ok().flatten()?[field]
+                                .as_str()
+                                .map(str::to_owned)
+                        });
+                    names.insert(key.clone(), value.unwrap_or_else(|| "Item position".into()));
+                }
+            }
             let answer = serde_json::to_value(&save.outcome).unwrap_or_default();
             queue
                 .groups
@@ -165,12 +238,34 @@ impl Queue {
                     data,
                     answer,
                     compare,
+                    names,
+                    share: None,
+                    prerequisite: None,
+                    retryable: tonaris_sync::can_retry(&save.mutation),
                 });
         }
+        let labels = queue
+            .items()
+            .map(|r| (r.id.clone(), r.what.clone()))
+            .collect::<HashMap<_, _>>();
         for rows in queue.groups.values_mut() {
+            for item in rows.iter_mut() {
+                if let Some(dep) = item.answer["dependsOn"].as_str() {
+                    item.prerequisite = labels.get(dep).cloned();
+                }
+            }
             rows.sort_by_key(|row| state(row.stage).0);
         }
         queue
+    }
+    pub fn include(&mut self, root: &str, mut shared: Self) {
+        for row in shared.groups.values_mut().flatten() {
+            row.share = Some(root.into());
+            row.what = format!("Shared · {}", row.what);
+        }
+        self.markers.extend(shared.markers);
+        self.groups.extend(shared.groups);
+        self.changed.extend(shared.changed);
     }
     pub fn changes(&mut self, old: &CollectionSnapshot, new: &CollectionSnapshot) {
         if old.seq == new.seq {
@@ -217,12 +312,16 @@ impl Attempt {
                 .into(),
             Stage::Conflict => "A saved value changed while you were editing.".into(),
             Stage::Skipped => format!(
-                "A required step was {}. Resolve it before retrying.",
+                "{} was {}. Resolve it before retrying.",
+                self.prerequisite.as_deref().unwrap_or("A required step"),
                 a["because"]
                     .as_str()
                     .unwrap_or("incomplete")
                     .replace('_', " ")
             ),
+            Stage::NeedsInput if self.name == "trash.recover" => {
+                "Review the restore in Trash.".into()
+            }
             Stage::NeedsInput => "Choose a match or enter details in Add albums.".into(),
             Stage::NeedsApproval => "Review the request in Pending approvals.".into(),
             Stage::Unconfirmed => {
@@ -274,7 +373,12 @@ impl Attempt {
                 .get(&key)
                 .or_else(|| original.map(|v| &v["base"]))
                 .unwrap_or(&Value::Null);
-            let mut field = block().child(title(key));
+            let mut field = block().child(title(
+                self.names
+                    .get(&key)
+                    .cloned()
+                    .unwrap_or_else(|| caption(&key)),
+            ));
             for (label, value) in [
                 ("Original", before),
                 ("Current", saved),
@@ -297,10 +401,25 @@ impl Activity {
         self.recent.contains_key(id)
     }
     pub fn field(&self, id: &str, key: &str, d: Div) -> Div {
-        d.when(
-            !self.recent.is_empty() && self.highlight(&format!("{id}:{key}")),
-            |v| v.bg(rgb(style::BG_SELECTED)).rounded_sm(),
-        )
+        if self.recent.is_empty() && self.queue.markers.is_empty() {
+            return d;
+        }
+        let paired = match key {
+            "releaseType" => Some("isLive"),
+            "recordingYearStart" => Some("recordingYearEnd"),
+            _ => None,
+        };
+        let keys = std::iter::once(key)
+            .chain(paired)
+            .map(|k| format!("{id}:{k}"))
+            .collect::<Vec<_>>();
+        let mut d = d.when(keys.iter().any(|k| self.highlight(k)), |v| {
+            v.bg(rgb(style::BG_SELECTED)).rounded_sm()
+        });
+        if let Some(marker) = keys.iter().find_map(|k| self.marker(k, false)) {
+            d = d.flex().items_center().gap(px(4.)).child(marker);
+        }
+        d
     }
     pub fn indicator(&self, connection: (String, u32)) -> (String, u32) {
         let Some(row) = self.queue.items().min_by_key(|s| state(s.stage).0) else {
@@ -310,7 +429,7 @@ impl Activity {
         if connection.0 != "Live" {
             return connection;
         }
-        if rank <= 3 {
+        if rank <= Group::Unconfirmed {
             (label.into(), color)
         } else {
             ("Saving…".into(), style::INFO)
@@ -323,9 +442,9 @@ impl Activity {
         }
         let (rank, label, color) = state(*stage);
         let symbol = match rank {
-            3 => "?",
-            4 => "◷",
-            2 => "–",
+            Group::Unconfirmed => "?",
+            Group::Pending => "◷",
+            Group::Skipped => "–",
             _ => "!",
         };
         Some(
@@ -350,17 +469,22 @@ impl Workspace {
         let a = &mut self.activity;
         let now = Instant::now();
         let mut wake = [false; 2];
-        a.pending
-            .retain(|id, _| queue.items().any(|r| &r.id == id && state(r.stage).0 == 4));
-        for row in queue.items().filter(|r| state(r.stage).0 == 4) {
-            if !a
-                .queue
-                .items()
-                .any(|r| r.id == row.id && state(r.stage).0 == 4)
-            {
-                a.pending.insert(row.id.clone(), now);
-                wake[0] = true;
-            }
+        let waiting = |r: &&Attempt| state(r.stage).0 == Group::Pending;
+        let old = a
+            .queue
+            .items()
+            .filter(waiting)
+            .map(|r| &r.id)
+            .collect::<HashSet<_>>();
+        let pending = queue
+            .items()
+            .filter(waiting)
+            .map(|r| &r.id)
+            .collect::<HashSet<_>>();
+        a.pending.retain(|id, _| pending.contains(id));
+        for id in pending.difference(&old) {
+            a.pending.insert((*id).clone(), now);
+            wake[0] = true;
         }
         a.visible.retain(|key, _| queue.groups.contains_key(key));
         for key in queue.changed.drain() {
@@ -392,7 +516,18 @@ impl Workspace {
             return;
         }
         let (reply, mut status) = tokio::sync::mpsc::unbounded_channel();
-        self.send(Action::Resolve(choice, reply));
+        let id = match &choice {
+            Resolution::Dismiss(id) | Resolution::Apply(id, _) => Some(id),
+            Resolution::Retry(ids) => ids.first(),
+        };
+        let Some(row) = self.activity.queue.items().find(|r| Some(&r.id) == id) else {
+            return;
+        };
+        if let Some(root) = &row.share {
+            self.send(Action::ResolveShare(root.clone(), choice, reply));
+        } else {
+            self.send(Action::Resolve(choice, reply));
+        }
         self.activity.notice = None;
         self.activity.decision = Some(cx.spawn(async move |view, cx| {
             let ok = status.recv().await == Some(true);
@@ -423,6 +558,7 @@ impl Workspace {
         let keep = id.clone();
         let mut buttons = line().child(
             action("keep", "Keep current")
+                .h(px(32.))
                 .on_click(cx.listener(move |v, _, w, cx| {
                     v.resolve(Resolution::Dismiss(keep.clone()), cx);
                     v.close(w, cx);
@@ -435,6 +571,7 @@ impl Workspace {
                 let expected = expected.clone();
                 buttons = buttons.child(
                     action("apply", "Apply mine")
+                        .h(px(32.))
                         .on_click(cx.listener(move |v, _, w, cx| {
                             v.resolve(Resolution::Apply(key.clone(), expected.clone()), cx);
                             v.close(w, cx);
@@ -446,6 +583,7 @@ impl Workspace {
                 body = body.child(muted("This changed again. Check the latest values."));
                 buttons = buttons.child(
                     action("review-again", "Review again")
+                        .h(px(32.))
                         .on_click(cx.listener(move |v, _, _, cx| {
                             if let Some(row) = v.activity.queue.items().find(|r| r.id == key) {
                                 v.activity.review = Some((key.clone(), row.compare.clone()));
@@ -493,25 +631,13 @@ impl Workspace {
                 }
                 let counts = groups
                     .into_iter()
-                    .map(|(i, n)| {
-                        format!(
-                            "{n} {}",
-                            [
-                                "need you",
-                                "failed",
-                                "skipped",
-                                "unconfirmed",
-                                "pending",
-                                "completed"
-                            ][usize::from(i)]
-                        )
-                    })
+                    .map(|(i, n)| format!("{n} {}", i.label()))
                     .collect::<Vec<_>>()
                     .join(" · ");
                 let mut heading = line().mt(px(12.)).child(title(counts).flex_1());
                 let ids = rows
                     .iter()
-                    .filter(|r| matches!(r.stage, Stage::Failed | Stage::Skipped))
+                    .filter(|r| r.retryable && matches!(r.stage, Stage::Failed | Stage::Skipped))
                     .map(|r| r.id.clone())
                     .collect::<Vec<_>>();
                 if !ids.is_empty() {
@@ -560,6 +686,9 @@ impl Workspace {
             .child(title(&row.what).flex_1().truncate());
         let target = id.clone();
         match row.stage {
+            Stage::Failed | Stage::Skipped if !row.retryable => {
+                head = head.child(muted("Review the current scope before trying again."));
+            }
             Stage::Failed | Stage::Skipped => {
                 head = head.child(
                     action(format!("retry-{id}"), "Retry")
@@ -581,9 +710,19 @@ impl Workspace {
                     .child(muted(row.reason()));
             }
             Stage::NeedsInput => {
+                let unit = (row.name == "trash.recover")
+                    .then(|| row.data["args"]["unitId"].as_str().map(str::to_owned))
+                    .flatten();
                 head = head.child(
                     action(format!("input-{id}"), "Decide")
-                        .on_click(cx.listener(|v, _, w, cx| v.show_results(w, cx)))
+                        .on_click(cx.listener(move |v, _, w, cx| {
+                            if let Some(unit) = &unit {
+                                v.go("trash", w, cx);
+                                v.restore(unit, w, cx);
+                            } else {
+                                v.show_results(w, cx);
+                            }
+                        }))
                         .test_support(),
                 );
             }
@@ -597,6 +736,10 @@ impl Workspace {
             Stage::Confirmed => return block().child(head),
             _ => return block().child(head).child(muted(row.reason())),
         }
+        self.attempt_details(head, row, cx)
+    }
+    fn attempt_details(&self, head: Div, row: &Attempt, cx: &Context<'_, Self>) -> Div {
+        let id = row.id.clone();
         let open = self.activity.expanded.contains(&id);
         let toggle = id.clone();
         let mut body = block()
@@ -629,7 +772,7 @@ impl Workspace {
                 body = body.child(
                     line()
                         .items_start()
-                        .child(muted(key).w(px(128.)))
+                        .child(muted(caption(key)).w(px(128.)))
                         .child(div().flex_1().min_w_0().child(text(value))),
                 );
             }
@@ -686,7 +829,7 @@ pub(super) async fn live(
                     .any(|r| r.mutation.mutation_id == id && r.stage == Stage::Conflict)
                     && s.iter()
                         .any(|r| r.mutation.mutation_id == failure && r.stage == Stage::Failed)
-                    && s.iter().all(|r| state(r.stage).0 != 4)
+                    && s.iter().all(|r| state(r.stage).0 != Group::Pending)
             })
         }),
     )
@@ -765,6 +908,9 @@ mod tests {
         let report = snapshot.reports()?.remove(0);
         let batch = report.batch;
         let queue = Queue::read(&snapshot, &report.items);
+        assert!(
+            matches!(&queue.items().next().context("missing conflict")?.compare,Some(Comparison::New(next)) if next["base"]["title"]=="Morning")
+        );
         cx.update_window(window, |_, w, cx| {
             shell.update(cx, |v, cx| {
                 v.library.demo = None;

@@ -58,6 +58,25 @@ impl Active {
             a.session.stop().await;
         }
     }
+    pub async fn resolve(
+        &self,
+        root: &str,
+        choice: tonaris_sync::Resolution,
+    ) -> anyhow::Result<bool> {
+        if root != self.root {
+            return Ok(false);
+        }
+        self.session
+            .local(move |store| {
+                let current = store.snapshot();
+                if current.access == Access::Edit && current.status == Status::Live {
+                    store.resolve(choice)
+                } else {
+                    Ok(false)
+                }
+            })
+            .await
+    }
     pub async fn edit(&self, root: &str, items: Vec<Mutation>) -> anyhow::Result<()> {
         if root != self.root {
             return Ok(());

@@ -165,7 +165,7 @@ impl Workspace {
             drag: None,
             palette,
             activity: activity::Activity::default(),
-            history: history::Model::default(),
+            history: history::Model::restore(&library.copy),
             map: map::Map::new(w, cx),
             load: None,
             pending_share: None,
@@ -196,10 +196,18 @@ impl Workspace {
     fn send(&self, action: Action) {
         let _ = self.actions.send(action);
     }
-    pub fn receive(&mut self, library: Library, cx: &mut Context<'_, Self>) {
-        let current = &self.nav.current.id;
-        let old = self.library.shared(current);
-        let fresh = library.shared(current);
+    fn change_share(&mut self, library: &Library) -> bool {
+        let old = self
+            .library
+            .share
+            .as_ref()
+            .filter(|s| s.readable())
+            .map(|s| &s.copy);
+        let fresh = library
+            .share
+            .as_ref()
+            .filter(|s| s.readable())
+            .map(|s| &s.copy);
         let changed = match (old, fresh) {
             (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
             (None, None) => false,
@@ -213,7 +221,10 @@ impl Workspace {
                         !matches!(s.record::<serde_json::Value>("album", id), Ok(Some(_)))
                     })
                 }));
-        if removed {
+        if removed
+            && (self.nav.current.id.starts_with("shared/") || self.nav.current.id == "activity")
+        {
+            self.activity = activity::Activity::default();
             self.page = None;
             self.page_load = None;
             self.dialog = None;
@@ -221,7 +232,11 @@ impl Workspace {
             self.inspector = inspector::Inspector::default();
             self.covers = art::Covers::default();
         }
-        let changed = changed
+        changed
+    }
+    pub fn receive(&mut self, library: Library, cx: &mut Context<'_, Self>) {
+        let previous_share = self.library.share.as_ref().map(|s| s.copy.clone());
+        let changed = self.change_share(&library)
             || self.library.offline != library.offline
             || !Arc::ptr_eq(&self.library.copy, &library.copy)
             || match (&self.library.inbox, &library.inbox) {
@@ -258,6 +273,18 @@ impl Workspace {
             let saves = library.copy.saves().unwrap_or_default();
             let mut activity = activity::Queue::read(&library.copy, &saves);
             activity.changes(&previous, &library.copy);
+            if let Some(share) = library
+                .share
+                .as_ref()
+                .filter(|s| s.readable() && s.copy.access == tonaris_sync::Access::Edit)
+            {
+                let mut queue =
+                    activity::Queue::read(&share.copy, &share.copy.saves().unwrap_or_default());
+                if let Some(old) = previous_share {
+                    queue.changes(&old, &share.copy);
+                }
+                activity.include(&share.root, queue);
+            }
             let results = capture::ResultRow::rows(&saves);
             let operations = trash::operations(&saves);
             let fields = fields::Definitions::read(&library.copy, library.demo.is_some(), &saves)?;
@@ -328,7 +355,11 @@ impl Workspace {
         self.check_fields(cx);
         self.check_history(cx);
         self.map_update(self.page.as_ref().is_none_or(|p| p.route != "map"), cx);
-        let root = crate::active_share::root(&self.nav.current.id);
+        let root = if self.nav.current.id == "activity" {
+            self.watching.as_deref()
+        } else {
+            crate::active_share::root(&self.nav.current.id)
+        };
         if self.library.demo.is_none() && self.watching.as_deref() != root {
             self.watching = root.map(str::to_owned);
             self.send(Action::OpenShare(self.watching.clone()));

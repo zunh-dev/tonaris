@@ -11,7 +11,7 @@ use gpui_kit::TestSupportExt as _;
 use gpui_kit::{Div, Task, div, prelude::*, px, rgb};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use tonaris_sync::core::{
     tables::MAX_BATCH_ITEMS,
     wire::{History, HistoryItemsItem as Change, Organization},
@@ -22,6 +22,7 @@ pub(super) struct Model {
     rows: Vec<Change>,
     next: Option<u64>,
     past: bool,
+    shown: usize,
     organization: Option<Organization>,
     open: bool,
     checked: BTreeSet<u64>,
@@ -39,6 +40,22 @@ struct Answer {
     message: String,
 }
 impl Model {
+    pub fn restore(copy: &tonaris_sync::CollectionSnapshot) -> Self {
+        let attempt = copy
+            .interrupted()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|d| d.name == "history.undo")
+            .map(|d| d.input);
+        Self {
+            error: attempt.as_ref().map(|_| {
+                "An undo is still unconfirmed. Retry to check the original request.".into()
+            }),
+            preview: attempt.is_some(),
+            attempt,
+            ..Self::default()
+        }
+    }
     const fn locked(&self) -> bool {
         self.sending.is_some() || self.attempt.is_some() || self.loading.is_some()
     }
@@ -87,13 +104,39 @@ impl Model {
                     .rows
                     .iter()
                     .find(|r| r.seq == a.seq)
-                    .map_or("Item", |r| r.target.as_str());
+                    .map(|r| r.target.as_str())
+                    .or_else(|| {
+                        self.attempt.as_ref()?["selected"]
+                            .as_array()?
+                            .iter()
+                            .find(|r| r["seq"] == a.seq)?["target"]
+                            .as_str()
+                    })
+                    .unwrap_or("Item");
                 (a.saved, format!("{label} · {}", a.message))
             })
             .collect();
         self.attempt = None;
         self.checked.clear();
         self.preview = false;
+    }
+}
+async fn record(
+    tx: &tokio::sync::mpsc::UnboundedSender<crate::startup::Action>,
+    body: &Value,
+    done: bool,
+) -> Result<(), ReplyError> {
+    let (reply, mut status) = tokio::sync::mpsc::unbounded_channel();
+    tx.send(crate::startup::Action::RecordUndo(
+        body.clone(),
+        done,
+        reply,
+    ))
+    .map_err(|_| ReplyError::Unconfirmed)?;
+    if status.recv().await == Some(true) {
+        Ok(())
+    } else {
+        Err(ReplyError::Unconfirmed)
     }
 }
 enum Content {
@@ -137,6 +180,7 @@ impl Workspace {
             m.organization = None;
         }
         m.past = past;
+        m.shown = 100;
         m.error = None;
         let job = remote.runtime.spawn(async move {
             if past {
@@ -189,8 +233,14 @@ impl Workspace {
         m.attempt = Some(body.clone());
         m.error = None;
         m.outcomes.clear();
+        let tx = self.actions.clone();
         let reply = remote.runtime.spawn(async move {
-            backend::post::<Vec<Answer>>(&remote.api, "/v1/history/undo", &body).await
+            record(&tx, &body, false).await?;
+            let result = backend::post::<Vec<Answer>>(&remote.api, "/v1/history/undo", &body).await;
+            if !matches!(result, Err(ReplyError::Unconfirmed)) {
+                record(&tx, &body, true).await?;
+            }
+            result
         });
         m.sending = Some(cx.spawn(async move |view, cx| {
             let result = reply.await;
@@ -250,6 +300,43 @@ impl Workspace {
         }
         tabs
     }
+    fn organization(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
+        let m = &self.history;
+        if let Some(org) = &m.organization {
+            body = body.child(muted(format!("Folders and lists · {}", date(&org.at))));
+            if org.partial {
+                body = body.child(muted(
+                    "There are gaps in this snapshot. Some paths or sizes may be missing.",
+                ));
+            }
+            if org.items.is_empty() {
+                body = body.child(muted("No folders or lists at this time."));
+            }
+            if org.items.len() > m.shown {
+                body = body.child(
+                    action("More folders", "Show 100 more")
+                        .on_click(cx.listener(|v, _, _, cx| {
+                            v.history.shown += 100;
+                            cx.notify();
+                        }))
+                        .test_support(),
+                );
+            }
+            for entry in org.items.iter().take(m.shown) {
+                let n = entry.count.map_or_else(
+                    || "Folder".to_owned(),
+                    |n| format!("{n} album{}", if n == 1 { "" } else { "s" }),
+                );
+                body = body.child(
+                    line()
+                        .child(div().flex_1().child(entry.path.clone()))
+                        .child(muted(n)),
+                );
+            }
+        }
+
+        body
+    }
     pub(super) fn history_page(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         if self.library.demo.is_some() {
             return body.child(muted(
@@ -265,28 +352,7 @@ impl Workspace {
             body = body.child(muted(error));
         }
         if m.past {
-            if let Some(org) = &m.organization {
-                body = body.child(muted(format!("Folders and lists · {}", date(&org.at))));
-                if org.partial {
-                    body = body.child(muted(
-                        "There are gaps in this snapshot. Some paths or sizes may be missing.",
-                    ));
-                }
-                if org.items.is_empty() {
-                    body = body.child(muted("No folders or lists at this time."));
-                }
-                for entry in &org.items {
-                    let n = entry.count.map_or_else(
-                        || "Folder".to_owned(),
-                        |n| format!("{n} album{}", if n == 1 { "" } else { "s" }),
-                    );
-                    body = body.child(
-                        line()
-                            .child(div().flex_1().child(entry.path.clone()))
-                            .child(muted(n)),
-                    );
-                }
-            }
+            body = self.organization(body, cx);
         } else {
             for (saved, text) in &m.outcomes {
                 body = body.child(
@@ -317,14 +383,19 @@ impl Workspace {
             if m.rows.is_empty() && m.loading.is_none() && m.error.is_none() {
                 body = body.child(muted("No recent changes."));
             }
-            let mut seen = HashSet::new();
+            let active = m.selected().next().map(|r| &r.batch);
+            let mut groups = HashMap::<_, Vec<&Change>>::new();
             for entry in &m.rows {
-                if !seen.insert(&entry.batch) {
+                groups.entry(&entry.batch).or_default().push(entry);
+            }
+            for entry in &m.rows {
+                let Some(rows) = groups.remove(&entry.batch) else {
                     continue;
-                }
+                };
                 let mut group = block().child(muted(date(&entry.at)));
-                for r in m.rows.iter().filter(|r| r.batch == entry.batch) {
-                    group = group.child(self.history_row(r, cx));
+                for r in rows {
+                    let enabled = active.is_none_or(|key| key == &r.batch) && r.reason.is_none();
+                    group = group.child(self.history_row(r, enabled, cx));
                 }
                 body = body.child(group);
             }
@@ -346,7 +417,7 @@ impl Workspace {
         }
         body
     }
-    fn history_row(&self, row: &Change, cx: &Context<'_, Self>) -> Div {
+    fn history_row(&self, row: &Change, enabled: bool, cx: &Context<'_, Self>) -> Div {
         let seq = row.seq;
         let selected = self.history.checked.contains(&seq);
         let mut copy = column().flex_1().child(title(&row.target));
@@ -357,7 +428,7 @@ impl Workspace {
             copy = copy.child(muted(reason));
         }
         let mut entry = line().items_start();
-        if !self.history.preview && self.history.eligible(seq) && !self.history.locked() {
+        if !self.history.preview && enabled && !self.history.locked() {
             entry = entry.child(
                 action(format!("select-{seq}"), if selected { "✓" } else { " " })
                     .aria_label(format!("Undo {}", row.target))
@@ -381,7 +452,14 @@ impl Workspace {
             "Tonaris will skip changes that can no longer be undone.",
         ));
         for row in self.history.selected() {
-            body = body.child(self.history_row(row, cx));
+            body = body.child(self.history_row(row, false, cx));
+        }
+        if self.history.checked.is_empty()
+            && let Some(request) = &self.history.attempt
+        {
+            for target in request["selected"].as_array().into_iter().flatten() {
+                body = body.child(title(target["target"].as_str().unwrap_or("Item")));
+            }
         }
         if self.history.sending.is_some() {
             return body.child(muted("Checking changes…"));
@@ -467,10 +545,25 @@ pub(super) async fn live(
     )
     .context("edit")?;
     commit(reader, session, vec![conflict]).await?;
-    for _ in 0..2 {
+    let dir = tempfile::tempdir()?;
+    let disk = tonaris_sync::Paths::at(dir.path(), dir.path(), "https://history.test", "local")?;
+    let mut body = body;
+    for pass in 0..2 {
+        let saved = tonaris_sync::Store::open(disk.clone(), None)?;
+        if pass == 1 {
+            let recovered = Model::restore(&saved.snapshot());
+            assert!(recovered.preview);
+            let restored = recovered.attempt.context("lost undo")?;
+            assert_eq!(restored, body);
+            body = restored;
+        }
+        saved.record_undo(&body, false)?;
         let results = backend::post::<Vec<Answer>>(api, "/v1/history/undo", &body)
             .await
             .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        if pass == 1 {
+            saved.record_undo(&body, true)?;
+        }
         assert_eq!(results.len(), 2);
         assert_eq!(results.iter().filter(|a| a.saved).count(), 1);
     }

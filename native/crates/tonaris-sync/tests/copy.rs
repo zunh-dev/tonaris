@@ -566,6 +566,16 @@ fn apply_mine_requires_the_same_comparison_after_a_new_edit() -> Result<()> {
     let Comparison::New(preview) = snap.comparison(&save)? else {
         anyhow::bail!("missing comparison");
     };
+    assert_eq!(preview["base"]["title"], "Morning");
+    let mut duplicate = save.mutation.clone();
+    duplicate.mutation_id = "second".into();
+    store.enqueue(&[duplicate])?;
+    assert_eq!(
+        store.snapshot().comparison(&save)?,
+        Comparison::New(preview.clone())
+    );
+    store.answered(&[serde_json::from_value(json!({"mutationId":"second","outcome":{"status":"failed","code":"denied","problem":{"status":403,"title":"Denied","code":"denied","type":"about:blank"}}}))?])?;
+    store.dismiss("second")?;
     store.apply(&serde_json::from_value::<Vec<_>>(
         trace["streams"][0]["changes"].clone(),
     )?)?;
@@ -575,5 +585,60 @@ fn apply_mine_requires_the_same_comparison_after_a_new_edit() -> Result<()> {
     assert!(store.resolve(Resolution::Dismiss(id))?);
     assert!(store.snapshot().saves()?.is_empty());
     assert_eq!(store.snapshot().all("album")?[0]["title"], "Shore");
+    Ok(())
+}
+
+#[test]
+fn retry_each_required_creation_separately() -> Result<()> {
+    use tonaris_sync::Resolution;
+    let (_dir, _, mut store, _) = setup()?;
+    let a: Mutation = serde_json::from_value(
+        json!({"name":"container.create","mutationId":"a","args":{"kind":"list","id":"one","name":"Folder","parentId":null}}),
+    )?;
+    let b: Mutation = serde_json::from_value(
+        json!({"name":"album.create","mutationId":"b","args":{"id":"two","artistCredit":"One","title":"Other","listId":null,"isLive":null,"releaseType":null,"originalYear":null,"recordingYearStart":null,"recordingYearEnd":null}}),
+    )?;
+    let c: Mutation = serde_json::from_value(
+        json!({"name":"membership.add","mutationId":"c","args":{"albumId":"two","listId":"one"}}),
+    )?;
+    store.enqueue(&[a, b, c])?;
+    let fail = json!({"status":"failed","code":"denied","problem":{"status":403,"title":"Denied","code":"denied","type":"about:blank"}});
+    store.answered(&serde_json::from_value::<Vec<_>>(json!([
+        {"mutationId":"a","outcome":fail},
+        {"mutationId":"b","outcome":fail},
+        {"mutationId":"c","outcome":{"status":"skipped","dependsOn":"b","because":"failed"}}
+    ]))?)?;
+    assert!(store.resolve(Resolution::Retry(vec!["a".into()]))?);
+    let fresh = store.snapshot().saves()?.remove(0).mutation.mutation_id;
+    store.answered(&[serde_json::from_value(
+        json!({"mutationId":fresh,"outcome":{"status":"confirmed","seq":0,"result":{}}}),
+    )?])?;
+    assert!(store.resolve(Resolution::Retry(vec!["b".into()]))?);
+    let Some(Request::Many(batch)) = store.next(Lane::Main)? else {
+        anyhow::bail!("missing dependent");
+    };
+    assert_eq!(batch.items.len(), 2);
+    assert_eq!(
+        batch.items[1].depends_on,
+        [batch.items[0].mutation.mutation_id.as_str()]
+    );
+    Ok(())
+}
+
+#[test]
+fn unanswered_undo_survives_restart() -> Result<()> {
+    let (_dir, paths, store, _) = setup()?;
+    let request = json!({"mutationId":"one","selected":[{"seq":2,"target":"Title"}]});
+    let other = json!({"mutationId":"other"});
+    store.record_undo(&request, false)?;
+    drop(store);
+    assert!(paths.outstanding()?);
+    let reopened = Store::open(paths.clone(), None)?;
+    assert_eq!(reopened.snapshot().interrupted()?[0].input, request);
+    assert!(reopened.record_undo(&other, false).is_err());
+    assert!(reopened.record_undo(&other, true).is_err());
+    reopened.record_undo(&request, false)?;
+    reopened.record_undo(&request, true)?;
+    assert!(!paths.outstanding()?);
     Ok(())
 }

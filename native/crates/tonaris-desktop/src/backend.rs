@@ -85,6 +85,12 @@ impl DesktopBackend for DemoBackend {
 }
 
 impl LiveBackend {
+    pub async fn record_undo(&mut self, body: serde_json::Value, done: bool) -> anyhow::Result<()> {
+        match self {
+            Self::Connected(session) => session.local(move |s| s.record_undo(&body, done)).await,
+            Self::Offline(store) => store.record_undo(&body, done),
+        }
+    }
     pub async fn resolve(&mut self, choice: tonaris_sync::Resolution) -> anyhow::Result<bool> {
         match self {
             Self::Connected(session) => session.local(move |store| store.resolve(choice)).await,
@@ -180,18 +186,19 @@ pub async fn post<T: serde::de::DeserializeOwned>(
         .await
         .map_err(|_| ReplyError::Unconfirmed)?;
     if response.status().is_client_error() {
-        let message = response
+        let status = response.status().as_u16();
+        let problem = response
             .json::<serde_json::Value>()
             .await
-            .ok()
-            .and_then(|v| {
-                v["detail"]
-                    .as_str()
-                    .or_else(|| v["title"].as_str())
-                    .map(str::to_owned)
-            })
-            .unwrap_or_else(|| "Check the latest changes and try again.".to_owned());
-        return Err(ReplyError::Refused(message));
+            .map_err(|_| ReplyError::Unconfirmed)?;
+        if matches!(status, 401 | 408 | 429) || problem["code"] == "in_progress" {
+            return Err(ReplyError::Unconfirmed);
+        }
+        let message = problem["detail"]
+            .as_str()
+            .or_else(|| problem["title"].as_str())
+            .ok_or(ReplyError::Unconfirmed)?;
+        return Err(ReplyError::Refused(message.to_owned()));
     }
     response
         .error_for_status()
