@@ -5,6 +5,7 @@ pub(super) fn action(id: impl Into<String>, label: impl Into<String>) -> Statefu
     let label = label.into();
     div()
         .id(id.into())
+        .role(gpui_kit::Role::Button)
         .aria_label(label.clone())
         .flex()
         .items_center()
@@ -37,7 +38,9 @@ pub(super) fn block() -> Div {
         .border_color(rgb(style::BORDER_SUBTLE))
 }
 pub(super) fn title(text: impl Into<String>) -> Div {
-    div().font_weight(FontWeight(570.)).child(text.into())
+    div()
+        .font_weight(FontWeight(570.))
+        .child(style::label(text))
 }
 pub(super) fn muted(text: impl Into<String>) -> Div {
     super::content::note(text.into())

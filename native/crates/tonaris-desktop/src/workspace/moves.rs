@@ -154,6 +154,7 @@ impl Workspace {
         } else {
             let handle = div()
                 .id(format!("move-{id}"))
+                .role(gpui_kit::Role::Button)
                 .aria_label("Move to position")
                 .text_size(px(16.))
                 .text_color(rgb(style::FG_TERTIARY))

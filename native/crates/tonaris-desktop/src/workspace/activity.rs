@@ -450,6 +450,7 @@ impl Activity {
         Some(
             div()
                 .id(format!("save-{id}"))
+                .role(gpui_kit::Role::Button)
                 .aria_label(label)
                 .flex_shrink_0()
                 .flex()
@@ -907,7 +908,7 @@ pub(super) async fn live(
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::demo_window;
+    use super::super::tests::demo_window_at;
     use super::*;
     use anyhow::Context as _;
     use gpui_kit::{TestAppContext, test::TestWindowExt as _};
@@ -915,11 +916,21 @@ mod tests {
     use tonaris_sync::{Paths, Store};
     #[gpui_kit::test]
     fn native_activity(cx: &mut TestAppContext) {
-        let run = exercise(cx);
+        let run = exercise(cx, 1280., 800.);
         assert!(run.is_ok(), "{run:?}");
     }
-    fn exercise(cx: &mut TestAppContext) -> anyhow::Result<()> {
-        let (shell, window, mut events) = demo_window(cx, true)?;
+    #[gpui_kit::test]
+    fn native_activity_compact(cx: &mut TestAppContext) {
+        let run = exercise(cx, 960., 680.);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    #[gpui_kit::test]
+    fn native_activity_wide(cx: &mut TestAppContext) {
+        let run = exercise(cx, 1728., 1080.);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    fn exercise(cx: &mut TestAppContext, width: f32, height: f32) -> anyhow::Result<()> {
+        let (shell, window, mut events) = demo_window_at(cx, true, width, height)?;
         let dir = tempfile::tempdir()?;
         let path = Paths::at(dir.path(), dir.path(), "https://activity.test", "demo")?;
         let mut store = Store::open(path.clone(), None)?;

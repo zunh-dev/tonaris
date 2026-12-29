@@ -136,6 +136,7 @@ impl Workspace {
             grid = grid.child(
                 div()
                     .id(format!("candidate-{i}"))
+                    .role(gpui_kit::Role::Button)
                     .aria_label(a.title.clone())
                     .aria_selected(i == p.selected)
                     .cursor_pointer()

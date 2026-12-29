@@ -17,5 +17,5 @@ await $`bun apps/web/scripts/desktop-icons.tsx --check`;
 await check(native);
 await check(desktop);
 const build = $.cwd(Bun.fileURLToPath(desktop));
-await build`cargo build --release --locked`;
+if (!Bun.argv.includes("--debug-only")) await build`cargo build --release --locked`;
 await build`mise exec cargo-deny@0.22.3 -- cargo deny check`;

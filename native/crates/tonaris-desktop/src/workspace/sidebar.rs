@@ -66,6 +66,9 @@ impl Workspace {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
+                    .id("location-tree")
+                    .role(gpui_kit::Role::Tree)
+                    .aria_label("Locations")
                     .track_focus(&self.sidebar)
                     .key_context("Sidebar")
                     .on_key_down(cx.listener(Self::tree_key))
@@ -74,6 +77,14 @@ impl Workspace {
             .child(footer)
     }
 
+    fn tree_path(&self, id: &str) -> String {
+        self.catalog
+            .path(id)
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>()
+            .join("  /  ")
+    }
     fn tree_row(&self, row: &Row, width: f32, focused: bool, cx: &Context<'_, Self>) -> Div {
         let line = div().flex().w_full().h(px(28.)).px(px(8.)).items_center();
         let id = &row.id;
@@ -93,18 +104,26 @@ impl Workspace {
         } else {
             &item.icon
         };
-        let path = self
-            .catalog
-            .path(id)
-            .iter()
-            .map(|p| p.name.as_str())
-            .collect::<Vec<_>>()
-            .join("  /  ");
+        let path = self.tree_path(id);
         let guides = branches(width, row.level);
         let target = id.clone();
         let mut body = div()
             .id(format!("location-{id}"))
-            .aria_label(item.label())
+            .role(gpui_kit::Role::TreeItem)
+            .aria_label(item.accessible_name())
+            .aria_level(row.level + 1)
+            .aria_selected(selected)
+            .when(item.folder(), |d| d.aria_expanded(expanded))
+            .when(
+                focused,
+                gpui_kit::StatefulInteractiveElement::aria_active_descendant,
+            )
+            .when(matches!(id.as_str(), "settings" | "activity"), |d| {
+                d.role(gpui_kit::Role::Button)
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+            })
             .flex()
             .items_center()
             .h(px(26.))
@@ -213,6 +232,8 @@ impl Workspace {
             .child(
                 div()
                     .id("home")
+                    .role(gpui_kit::Role::Button)
+                    .aria_label("Open Collection")
                     .cursor_pointer()
                     .flex()
                     .items_center()
@@ -243,7 +264,11 @@ impl Workspace {
             .child(
                 div()
                     .id("account")
+                    .role(gpui_kit::Role::Button)
                     .aria_label("Account")
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
                     .flex()
                     .size(px(26.))
                     .items_center()
@@ -275,6 +300,7 @@ impl Workspace {
 
         div()
             .id(format!("fold-{id}"))
+            .role(gpui_kit::Role::Button)
             .aria_label(format!(
                 "{} {}",
                 if expanded { "Collapse" } else { "Expand" },
@@ -396,7 +422,9 @@ impl Workspace {
         };
         div()
             .id(label)
+            .role(gpui_kit::Role::Splitter)
             .aria_label(label)
+            .aria_numeric_value(f64::from(width))
             .tab_stop(true)
             .focusable()
             .cursor(CursorStyle::ResizeLeftRight)

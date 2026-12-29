@@ -28,7 +28,7 @@ fn report(label: &str, mut samples: Vec<Duration>, frames: bool) -> Result<()> {
     Ok(())
 }
 
-fn seed(store: &mut Store) -> Result<()> {
+fn bootstrap() -> Result<Vec<u8>> {
     let mut snapshot: serde_json::Value =
         serde_json::from_reader(File::open(std::env::var("TONARIS_BENCHMARK")?)?)?;
     let demo: serde_json::Value = serde_json::from_str(include_str!("../../assets/owned.json"))?;
@@ -46,8 +46,7 @@ fn seed(store: &mut Store) -> Result<()> {
     {
         row["artworkUrl"] = covers[i % covers.len()].into();
     }
-    store.bootstrap(serde_json::to_vec(&snapshot)?.as_slice())?;
-    Ok(())
+    Ok(serde_json::to_vec(&snapshot)?)
 }
 
 fn sample(store: &Store) -> Result<(Library, Vec<crate::navigation::Item>)> {
@@ -92,9 +91,20 @@ fn collection_frames() -> Result<()> {
         "https://benchmark.test",
         "person",
     )?;
+    let bytes = bootstrap()?;
+    let cold = Instant::now();
+    let mut store = Store::open(paths.clone(), None)?;
+    store.bootstrap(bytes.as_slice())?;
+    writeln!(
+        std::io::stdout(),
+        "Cold snapshot to SQLite {:?}",
+        cold.elapsed()
+    )?;
+    drop(store);
+    drop(bytes);
+    let warm = Instant::now();
     let mut store = Store::open(paths, None)?;
-    seed(&mut store)?;
-    let (mut data, lists) = sample(&store)?;
+    let (data, lists) = sample(&store)?;
     let dispatcher = gpui_kit::TestDispatcher::new(0);
     let scheduler = dispatcher.scheduler().clone();
     let mut cx = TestAppContext::build(dispatcher, None);
@@ -108,16 +118,42 @@ fn collection_frames() -> Result<()> {
     });
     let shell = entity.context("shell")?;
     cx.run_until_parked();
+    ensure!(cx.update(|a| shell.read(a).page.is_some()), "first page");
+    writeln!(
+        std::io::stdout(),
+        "Reopen to first list through idle {:?}",
+        warm.elapsed()
+    )?;
+    measure(&mut cx, window.into(), &shell, data, &lists, &mut store)?;
+    cx.run_until_parked();
+    cx.update(|app| {
+        app.background_executor().forbid_parking();
+        app.quit();
+    });
+    cx.run_until_parked();
+    drop(cx);
+    scheduler.end_test();
+    Ok(())
+}
+fn measure(
+    cx: &mut TestAppContext,
+    window: gpui_kit::AnyWindowHandle,
+    shell: &gpui_kit::Entity<Workspace>,
+    mut data: Library,
+    lists: &[crate::navigation::Item],
+    store: &mut Store,
+) -> Result<()> {
     search_times(&data)?;
-    super::palette::palette_frames(&mut cx, window.into(), &shell)?;
-    map_frames(&mut cx, window.into(), &shell)?;
+    super::palette::palette_frames(cx, window, shell)?;
+    map_frames(cx, window, shell)?;
     let mut switches = vec![];
     let mut frames = vec![];
     let mut sorts = vec![];
+    let mut gatefold = vec![];
     for round in 0..30 {
         let item = &lists[round % 2];
         let start = Instant::now();
-        cx.update_window(window.into(), |_, w, cx| {
+        cx.update_window(window, |_, w, cx| {
             let start = Instant::now();
             shell.update(cx, |v, cx| v.go(&item.id, w, cx));
             w.render_frame(cx);
@@ -139,7 +175,7 @@ fn collection_frames() -> Result<()> {
         store.enqueue(&[edit])?;
         data.copy = store.snapshot();
         let now = Instant::now();
-        cx.update_window(window.into(), |_, w, cx| {
+        cx.update_window(window, |_, w, cx| {
             let start = Instant::now();
             shell.update(cx, |v, cx| v.receive(data.clone(), cx));
             w.render_frame(cx);
@@ -152,7 +188,7 @@ fn collection_frames() -> Result<()> {
         ensure!(page.route == item.id && page.gatefold == (round % 3 == 2));
         sorts.push(now.elapsed());
         for step in 0..8 {
-            cx.update_window(window.into(), |_, w, cx| {
+            cx.update_window(window, |_, w, cx| {
                 let start = Instant::now();
                 shell.update(cx, |v, cx| {
                     if page.gatefold {
@@ -163,20 +199,16 @@ fn collection_frames() -> Result<()> {
                     cx.notify();
                 });
                 w.render_frame(cx);
-                frames.push(start.elapsed());
+                let elapsed = start.elapsed();
+                frames.push(elapsed);
+                if page.gatefold {
+                    gatefold.push(elapsed);
+                }
             })?;
             cx.run_until_parked();
         }
     }
-    drop(shell);
-    cx.run_until_parked();
-    cx.update(|app| {
-        app.background_executor().forbid_parking();
-        app.quit();
-    });
-    cx.run_until_parked();
-    drop(cx);
-    scheduler.end_test();
+    report("Gatefold selection frame", gatefold, true)?;
     // The test dispatcher drains all outstanding tasks including decoding.
     // These are completion times across many frames, not individual frames.
     report("List switch through idle", switches, false)?;

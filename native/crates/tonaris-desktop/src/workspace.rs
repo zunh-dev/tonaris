@@ -25,6 +25,8 @@ mod service;
 pub mod settings;
 pub mod sharing;
 mod sidebar;
+#[cfg(test)]
+mod stress;
 mod toolbar;
 mod trash;
 
@@ -208,6 +210,10 @@ impl Workspace {
         view.receive(library, cx);
         view
     }
+    pub const fn ready(&self) -> bool {
+        self.page.is_some()
+    }
+
     fn send(&self, action: Action) {
         let _ = self.actions.send(action);
     }
@@ -1096,11 +1102,24 @@ impl Workspace {
         }
     }
 }
+fn workspace_body() -> gpui_kit::Div {
+    div()
+        .flex()
+        .relative()
+        .w_full()
+        .flex_1()
+        .min_h_0()
+        .overflow_hidden()
+}
 impl Render for Workspace {
     fn render(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        style::begin_labels();
         let width = f32::from(w.viewport_size().width);
         let layout = self.layout(width);
         let mut frame = div()
+            .id("workspace")
+            .role(gpui_kit::Role::Group)
+            .aria_label("Tonaris workspace")
             .size_full()
             .relative()
             .flex()
@@ -1139,13 +1158,7 @@ impl Render for Workspace {
         self.visit_settings(w, cx);
         frame = frame.child(self.toolbar(width, &layout, w, cx));
         frame = frame.children(self.access_banner(cx));
-        let mut body = div()
-            .flex()
-            .relative()
-            .w_full()
-            .flex_1()
-            .min_h_0()
-            .overflow_hidden();
+        let mut body = workspace_body();
         if layout.sidebar > 0. && !layout.drawer {
             body = body.child(self.tree_view(layout.sidebar, cx));
         }

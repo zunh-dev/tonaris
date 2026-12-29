@@ -201,6 +201,30 @@ Issue tracking uses GitHub Issues on this repository (`zunh-dev/tonaris`) throug
 
 ### Desktop client
 
+#### Install
+
+Use the Desktop workflow's `Tonaris-desktop` archive. It contains five installers and `checksums.txt`. Extract them into one directory. Check all five with `shasum -a 256 -c checksums.txt` on macOS or `sha256sum -c checksums.txt` on Linux. Only run builds from a source you trust. Checksums detect damaged files. They don't identify the publisher.
+
+**Apple Silicon.** Open `Tonaris-darwin-arm64.dmg` and drag Tonaris into Applications. The current build has an ad hoc signature. Developer ID signing and notarization are tracked in #522. If macOS blocks a download, prefer building locally. For a build you have independently verified and trust, `xattr -cr /Applications/Tonaris.app` removes the quarantine and other extended attributes from that copy. Launch the demo with `open -n /Applications/Tonaris.app --args --demo`.
+
+**Linux.** Choose `amd64` for x86_64 or `arm64` for AArch64. Use glibc 2.39 or later, a Vulkan driver, Wayland or X11 and an unlocked Secret Service keyring for sign-in. On Debian or Ubuntu, choose either package below. Run the AppImage from a directory where you can execute files.
+
+```sh
+arch="$(dpkg --print-architecture)"
+sudo apt install "./Tonaris-linux-$arch.deb"
+tonaris-desktop --demo
+```
+
+```sh
+arch="$(dpkg --print-architecture)"
+chmod +x "./Tonaris-linux-$arch.AppImage"
+"./Tonaris-linux-$arch.AppImage" --demo
+```
+
+The AppImage needs the same system libraries as the Debian package. If FUSE is unavailable, pass `--appimage-extract-and-run` before `--demo`. For a live account, omit `--demo` and choose **Sign in with browser**.
+
+#### Build and test
+
 Use Rust 1.100.0 and the platform packages in [the GPUI spike](docs/spikes/2026-12-28-gpui-desktop-prove-first.md). Run from the repository root.
 
 ```sh
@@ -211,7 +235,13 @@ bun run test:desktop-auth
 bun run test:desktop-sync
 ```
 
-Use `--compact` for 960 × 680 or `--wide` for 1728 × 1080. Without either flag, the desktop restores its last ordinary window or opens at 1280 × 800. The demo uses Robin's Help collection in memory. Closing the window discards its changes. For a live account, start the API and web app first. Without overrides, the desktop client uses `https://api.tonaris.app` and `https://tonaris.app`. Flags override `TONARIS_API_URL` and `TONARIS_WEB_URL`. Unlock the login keychain on a Mac or start a Secret Service keyring in the Linux desktop session.
+Use `--compact` for 960 × 680 or `--wide` for 1728 × 1080. Without either flag, the desktop restores its last ordinary window or opens at 1280 × 800. The demo uses Robin's Help collection in memory. Closing the window discards its changes. For a local account, start the API and web app first. Without overrides, the desktop client uses `https://api.tonaris.app` and `https://tonaris.app`. Flags override `TONARIS_API_URL` and `TONARIS_WEB_URL`. Unlock the login keychain on a Mac or start a Secret Service keyring in the Linux desktop session.
+
+Build on the target architecture. Run `scripts/package-macos-dmg.sh` on an Apple Silicon Mac with Xcode command line tools. The script accepts `TONARIS_SIGN_IDENTITY` for a Developer ID Application certificate. Set `TONARIS_NOTARY_PROFILE` as well to submit the signed DMG to Apple and staple the ticket. Leave both unset for local tests. Run `scripts/test-macos-package.sh` to verify a copy on a temporary path.
+
+On Linux, use the libraries in the spike, plus `curl`, `binutils`, `desktop-file-utils` and `dpkg-dev`. Build with `scripts/package-linux-desktop.sh`. It checks the AppImage tool and runtime against pinned SHA-256 digests. Install `xvfb`, `xauth`, `weston`, `dbus-x11`, `fonts-noto-core` and `mesa-vulkan-drivers` to run `dbus-run-session -- scripts/test-linux-packages.sh`. See [the workflow](.github/workflows/desktop.yml) for the full Ubuntu package list.
+
+Both builds write into `dist/desktop`. Gather all five installers there before running `scripts/desktop-checksums.sh`. See the [50,000-album results](docs/desktop-performance-verification.md) and [keyboard and screen-reader walkthrough](docs/accessibility-walkthrough.md#native-desktop).
 
 The browser handoff test needs Postgres, Mailpit and Playwright's Chromium. It uses a test credential store by default. Set `TONARIS_TEST_VAULT=system` to exercise a temporary OS credential entry. The test removes the entry after sign-out.
 

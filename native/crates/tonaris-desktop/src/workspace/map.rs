@@ -318,6 +318,7 @@ impl Workspace {
     fn map_path(&self, cx: &Context<'_, Self>) -> Div {
         let mut trail = div()
             .id("map-path")
+            .role(gpui_kit::Role::Button)
             .aria_label("Map path")
             .flex()
             .items_center()
@@ -502,7 +503,12 @@ impl Workspace {
         let title = item.name.clone();
         let mut node = div()
             .id(format!("branch-{}", item.id))
+            .role(gpui_kit::Role::Button)
             .aria_label(label.clone())
+            .when(
+                hot,
+                gpui_kit::StatefulInteractiveElement::aria_active_descendant,
+            )
             .absolute()
             .top(px(xy.1))
             .left(px(xy.0))
@@ -568,6 +574,7 @@ impl Workspace {
         );
         let mut center = div()
             .id("map-center")
+            .role(gpui_kit::Role::Button)
             .aria_label(title.clone())
             .absolute()
             .left(px(x - 28.))

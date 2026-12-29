@@ -833,6 +833,7 @@ impl Workspace {
                 line = line.child(
                     div()
                         .id(format!("{prefix}-{key}"))
+                        .role(gpui_kit::Role::Button)
                         .aria_label(title.clone())
                         .size(px(35.))
                         .rounded_md()

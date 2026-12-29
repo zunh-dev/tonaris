@@ -8,6 +8,7 @@ use crate::{
     style::{self, icon},
 };
 use gpui_kit::TestSupportExt as _;
+use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::{Div, MouseButton, div, prelude::*, px, rgb};
 use serde_json::json;
 impl Workspace {
@@ -93,8 +94,8 @@ impl Workspace {
                 })),
         )
     }
-    pub(super) fn popup(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
-        let (title, width) = match kind {
+    fn dialog_layout(&self, kind: Dialog) -> (&'static str, f32) {
+        match kind {
             Dialog::Sharing => (self.sharing.title(), 550.),
             Dialog::Review => ("Review change", 480.),
             Dialog::Field => (self.field_title(), 480.),
@@ -114,9 +115,17 @@ impl Workspace {
             Dialog::Add => ("Add albums", 560.),
             Dialog::Display => ("Display", 280.),
             Dialog::More => ("More actions", 300.),
-        };
+        }
+    }
+
+    pub(super) fn popup(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
+        let (title, width) = self.dialog_layout(kind);
         let body = self.popup_body(kind, cx);
         let card = div()
+            .id("popup")
+            .role(gpui_kit::Role::Dialog)
+            .aria_label(title)
+            .a11y_synthetic_children(|b| b.parent_node().set_modal())
             .occlude()
             .track_focus(&self.dialog_focus)
             .key_context("Dialog")
@@ -190,7 +199,7 @@ impl Workspace {
                     .occlude()
                     .on_mouse_down(MouseButton::Left, cx.listener(|v, _, w, cx| v.close(w, cx))),
             )
-            .child(card)
+            .child(card.focus_trap("modal", &self.dialog_focus))
     }
     fn popup_body(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();

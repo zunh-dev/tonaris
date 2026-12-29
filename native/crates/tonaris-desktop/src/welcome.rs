@@ -50,6 +50,16 @@ impl Desktop {
         }
     }
 
+    pub fn ready(&self, cx: &gpui_kit::App) -> Option<&'static str> {
+        match &self.screen {
+            Screen::Welcome(None) => Some("Welcome ready"),
+            Screen::Library(_) if self.workspace.as_ref().is_some_and(|v| v.read(cx).ready()) => {
+                Some("Collection ready")
+            }
+            _ => None,
+        }
+    }
+
     fn action(&self, label: &'static str, action: Action) -> Button {
         let sender = self.actions.clone();
         Button::new(label)
@@ -127,7 +137,9 @@ impl Desktop {
                         .p(px(16.))
                         .text_color(rgb(style::FG_SECONDARY))
                         .line_height(px(20.))
-                        .child(auth::TERMS.split_once('\n').map_or("", |(_, text)| text)),
+                        .child(style::label(
+                            auth::TERMS.split_once('\n').map_or("", |(_, text)| text),
+                        )),
                 )
                 .child(self.primary("Agree and continue", Action::Agree))
                 .child(self.action("Sign out", Action::SignOut)),
@@ -218,17 +230,18 @@ fn title(text: impl Into<String>) -> Div {
     div()
         .font_weight(FontWeight::SEMIBOLD)
         .text_size(px(18.))
-        .child(text.into())
+        .child(style::label(text))
 }
 fn note(text: impl Into<String>) -> Div {
     div()
         .text_center()
         .line_height(px(20.))
         .text_color(rgb(style::FG_SECONDARY))
-        .child(text.into())
+        .child(style::label(text))
 }
 impl Render for Desktop {
     fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
+        style::begin_labels();
         let frame = div()
             .size_full()
             .bg(rgb(style::BG_APP))

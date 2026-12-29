@@ -9,6 +9,46 @@ fn desktop_tree_and_input(cx: &mut TestAppContext) {
     assert!(result.is_ok(), "{result:?}");
 }
 
+#[gpui_kit::test]
+fn desktop_accessibility(cx: &mut TestAppContext) {
+    let result = check_focus(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn check_focus(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, _events) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        let id = &view.nav.current.id;
+        let parent = view.catalog.items[id].parent.as_ref().context("folder")?;
+        let current = w.find_all(format!("location-{id}"));
+        let row = current.first().context("missing list")?;
+        assert_eq!(row.role(), Some(gpui_kit::Role::TreeItem));
+        assert_eq!(row.label(), Some("List, Late night, 8 albums"));
+        assert_eq!(row.selected(), Some(true));
+        let folders = w.find_all(format!("location-{parent}"));
+        assert_eq!(
+            folders
+                .first()
+                .and_then(gpui_kit::test::ElementSnapshot::expanded),
+            Some(true)
+        );
+        w.click("Search", cx);
+        w.render_frame(cx);
+        for key in ["tab", "tab", "shift-tab", "shift-tab"] {
+            w.press(key, cx);
+            w.render_frame(cx);
+            assert!(shell.read(cx).dialog_focus.contains_focused(w, cx));
+        }
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog.is_none());
+        assert!(!shell.read(cx).dialog_focus.contains_focused(w, cx));
+        Ok(())
+    })?
+}
+
 fn exercise_tree(cx: &mut TestAppContext) -> anyhow::Result<()> {
     cx.update(crate::init)?;
     let (actions, mut events) = mpsc::unbounded_channel();
@@ -616,6 +656,7 @@ async fn sync_positions(
     super::fields::live(session, &reader, api, id).await?;
     super::trash::live(session, &reader, api).await?;
     super::history::live(session, &reader, api, id, &after.order[1]).await?;
+    super::stress::exercise(session, &reader, data).await?;
     reader.stop().await;
     super::activity::live(session, api, paths, id).await?;
     Ok(())
@@ -1036,6 +1077,19 @@ pub(super) fn demo_window(
     gpui_kit::AnyWindowHandle,
     mpsc::UnboundedReceiver<Action>,
 )> {
+    demo_window_at(cx, offline, 1280., 800.)
+}
+
+pub(super) fn demo_window_at(
+    cx: &mut TestAppContext,
+    offline: bool,
+    width: f32,
+    height: f32,
+) -> anyhow::Result<(
+    Entity<Workspace>,
+    gpui_kit::AnyWindowHandle,
+    mpsc::UnboundedReceiver<Action>,
+)> {
     cx.update(crate::init)?;
     cx.update(|app| app.set_reduce_motion(true));
     let (actions, events) = mpsc::unbounded_channel();
@@ -1043,7 +1097,7 @@ pub(super) fn demo_window(
     let mut data = Library::demo(&demo);
     data.offline = offline;
     let mut entity = None;
-    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
+    let window = cx.open_window(size(px(width), px(height)), |w, cx| {
         let shell = cx.new(|cx| Workspace::new(data, actions, w, cx));
         entity = Some(shell.clone());
         gpui_kit::base::Root::new(shell, w, cx)

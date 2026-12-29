@@ -12,12 +12,12 @@ pub(super) fn heading(text: impl Into<String>) -> Div {
         .text_size(px(16.))
         .line_height(px(22.))
         .font_weight(FontWeight(620.))
-        .child(text.into())
+        .child(style::label(text))
 }
 pub(super) fn note(text: impl Into<String>) -> Div {
     div()
         .text_color(rgb(style::FG_SECONDARY))
-        .child(text.into())
+        .child(style::label(text))
 }
 
 impl Workspace {
@@ -230,6 +230,9 @@ impl Workspace {
             .child(
                 div()
                     .id(format!("group-{name}"))
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(name.to_owned())
+                    .aria_expanded(!collapsed)
                     .cursor_pointer()
                     .focusable()
                     .tab_stop(true)
@@ -351,6 +354,8 @@ impl Workspace {
                 body = body.child(
                     div()
                         .id(format!("child-{id}"))
+                        .role(gpui_kit::Role::Button)
+                        .aria_label(child.accessible_name())
                         .cursor_pointer()
                         .flex()
                         .gap(px(9.))
@@ -399,14 +404,11 @@ impl Workspace {
             return self.map_view(available, height, left, cx);
         }
         let item = &self.catalog.items[&p.route];
-        let pane = div()
-            .relative()
-            .min_w_0()
-            .flex_1()
-            .h_full()
-            .overflow_hidden();
+        let pane = content_pane();
         let mut scroll = div()
             .id("view")
+            .role(gpui_kit::Role::ListBox)
+            .aria_label(item.accessible_name())
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
@@ -505,6 +507,7 @@ impl Workspace {
             bar = bar.child(
                 div()
                     .id(format!("service-{id}-{text}"))
+                    .role(gpui_kit::Role::Button)
                     .aria_label(text)
                     .cursor_pointer()
                     .text_size(px(if small { 11. } else { 12. }))
@@ -540,6 +543,8 @@ impl Workspace {
         div().min_w_0().child(
             div()
                 .id(format!("cell-{key}-{id}"))
+                .role(gpui_kit::Role::Button)
+                .aria_label(format!("Edit {key}"))
                 .min_w_0()
                 .rounded_sm()
                 .hover(|d| d.bg(rgb(style::BG_SELECTED)))
@@ -682,6 +687,25 @@ impl Workspace {
         }
         body
     }
+    fn entry_label(&self, p: &Page, id: &str) -> String {
+        p.albums.get(id).map_or_else(
+            || {
+                self.catalog
+                    .items
+                    .get(id)
+                    .map_or_default(crate::navigation::Item::accessible_name)
+            },
+            |a| {
+                format!(
+                    "{}, {}, {}, {}",
+                    a.title,
+                    a.artist_credit,
+                    year(a),
+                    release(order::group(a))
+                )
+            },
+        )
+    }
     fn cell(
         &self,
         p: &Page,
@@ -694,6 +718,12 @@ impl Workspace {
         let selected = self.cursor_id.as_ref() == Some(id);
         let mut cell = div()
             .id(format!("sleeve-{id}"))
+            .role(gpui_kit::Role::ListBoxOption)
+            .aria_selected(selected)
+            .aria_label(self.entry_label(p, id))
+            .when(selected && self.dialog.is_none(), |d| {
+                d.aria_active_descendant()
+            })
             .relative()
             .cursor_pointer()
             .w(px(size))
@@ -718,6 +748,7 @@ impl Workspace {
                 cell = cell.child(
                     div()
                         .id(format!("check-{id}"))
+                        .role(gpui_kit::Role::Button)
                         .aria_label(format!("Select {}", a.title))
                         .aria_selected(checked)
                         .size(px(17.))
@@ -783,4 +814,13 @@ fn panorama_height(route: &str, width: f32) -> f32 {
     } else {
         130.
     }
+}
+
+fn content_pane() -> Div {
+    div()
+        .relative()
+        .min_w_0()
+        .flex_1()
+        .h_full()
+        .overflow_hidden()
 }

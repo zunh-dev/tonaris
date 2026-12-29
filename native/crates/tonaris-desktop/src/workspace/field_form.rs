@@ -369,6 +369,7 @@ impl Entry {
             grid = grid.child(
                 div()
                     .id(format!("day-{day}"))
+                    .role(gpui_kit::Role::Button)
                     .aria_label(label.clone())
                     .w(px(36.))
                     .h(px(28.))

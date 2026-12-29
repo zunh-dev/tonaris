@@ -55,6 +55,21 @@ impl Item {
     pub fn albums(&self) -> bool {
         self.kind == Some(ContainerKind::List) || self.id == "unsorted"
     }
+    pub fn accessible_name(&self) -> String {
+        let mut name = self.label();
+        if let Some(owner) = &self.owner {
+            name.push_str(", shared by ");
+            name.push_str(owner);
+        }
+        if let Some(n) = self.count {
+            name.push_str(", ");
+            name.push_str(&n.to_string());
+            if self.albums() {
+                name.push_str(if n == 1 { " album" } else { " albums" });
+            }
+        }
+        name
+    }
     pub fn label(&self) -> String {
         match self.kind {
             Some(ContainerKind::Folder) => format!("Folder, {}", self.name),

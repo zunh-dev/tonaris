@@ -435,7 +435,13 @@ impl Workspace {
             .track_scroll(&p.scroll)
             .w_full()
             .h(px(42. * units(p.rows.len().min(9))));
-            body = body.child(list);
+            body = body.child(
+                div()
+                    .id("matches")
+                    .role(gpui_kit::Role::ListBox)
+                    .aria_label("Results")
+                    .child(list),
+            );
         }
         let info = if p.offline {
             "Only your collection · Shared search unavailable"
@@ -465,7 +471,14 @@ impl Workspace {
             .flex()
             .items_center()
             .id(format!("hit-{index}"))
+            .role(gpui_kit::Role::ListBoxOption)
             .aria_label(self.label(target))
+            .aria_selected(index == p.cursor)
+            .when(index == p.cursor, |d| {
+                d.aria_active_descendant().a11y_synthetic_children(|b| {
+                    b.parent_node().set_live(gpui_kit::accesskit::Live::Polite);
+                })
+            })
             .cursor_pointer()
             .rounded_md()
             .px(px(8.))

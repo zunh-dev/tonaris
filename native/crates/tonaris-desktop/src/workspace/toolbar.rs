@@ -14,6 +14,7 @@ pub(super) fn button(id: &'static str) -> Stateful<Div> {
 fn plain(id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
+        .role(gpui_kit::Role::Button)
         .aria_label(id)
         .flex()
         .h(px(28.))
@@ -66,6 +67,8 @@ impl Workspace {
                     .child(
                         div()
                             .id(format!("crumb-{target}"))
+                            .role(gpui_kit::Role::Button)
+                            .aria_label(parent.name.clone())
                             .min_w_0()
                             .truncate()
                             .cursor_pointer()
@@ -88,6 +91,8 @@ impl Workspace {
             path = path.child(
                 div()
                     .id("path")
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(full.clone())
                     .focusable()
                     .tab_stop(true)
                     .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
