@@ -66,7 +66,7 @@ impl Workspace {
                     !info.invitations.iter().any(|g| g.person_id == p.id)
                         && matches_person(p.display_name.as_deref(), p.email.as_deref(), &query)
                 })
-                .take(5)
+                .take(if query.is_empty() { 8 } else { m.limit })
             {
                 let who = p.id.clone();
                 let key = info.container_id.clone();
@@ -75,7 +75,14 @@ impl Workspace {
                         .child(initials(
                             p.display_name.as_deref().unwrap_or("Member"),
                             p.avatar_hue,
-                            p.email.clone().unwrap_or_default(),
+                            p.email
+                                .clone()
+                                .or_else(|| {
+                                    p.shares_with_you
+                                        .as_ref()
+                                        .map(|s| format!("Shares {s} with you"))
+                                })
+                                .unwrap_or_default(),
                         ))
                         .child(press(
                             format!("invite-{who}"),
@@ -159,9 +166,16 @@ impl Workspace {
         let status = if g.status.as_str() == "accepted" {
             "Accepted".to_owned()
         } else {
-            format!("Pending · Email {delivery}")
+            match delivery {
+                "failed" => "Email failed",
+                "unknown" => "Delivery uncertain",
+                "sending" => "Sending email",
+                "sent" => "Pending · Sent",
+                _ => "Pending",
+            }
+            .to_owned()
         };
-        let mut row = block().child(initials(
+        let mut row = line().flex_wrap().child(initials(
             audience(g),
             g.avatar_hue,
             format!("{} · {status}", role(&g.role)),

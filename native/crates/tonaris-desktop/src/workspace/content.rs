@@ -62,7 +62,11 @@ impl Workspace {
             "history" => self.history_page(body, cx),
 
             "people" | "invitations" | "shared" if self.library.demo.is_none() => {
-                self.sharing_body(body, cx)
+                if self.dialog == Some(Dialog::Sharing) {
+                    body
+                } else {
+                    self.sharing_body(body, cx)
+                }
             }
             "approvals" => body.child(note(format!("{} pending", item.count.unwrap_or_default()))),
             "trash" => self.trash_body(body, cx),

@@ -1,6 +1,7 @@
 // Render the same alpha masks on both platforms. GPUI tints them with the current semantic color.
 import {
   Activity,
+  Copy,
   ArrowDownWideNarrow,
   ChevronDown,
   ChevronLeft,
@@ -40,6 +41,7 @@ import { iconGlyphs } from "../src/features/collection/container-glyphs";
 
 const tools = {
   Activity,
+  Copy,
   ArrowDownWideNarrow,
   ChevronDown,
   ChevronLeft,

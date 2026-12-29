@@ -375,6 +375,7 @@ fn shared(cx: &mut TestAppContext) -> anyhow::Result<()> {
         check_editor(&shell, &root, &mut rx, w, cx)?;
         Ok(())
     })??;
+    round_trip_draft(cx, window.into(), &shell, &root)?;
     snapshot["role"] = json!("view");
     snapshot["fields"] = json!([]);
     snapshot["fieldValues"] = json!([]);
@@ -385,6 +386,14 @@ fn shared(cx: &mut TestAppContext) -> anyhow::Result<()> {
     cx.update_window(window.into(), |_, w, cx| {
         w.render_frame(cx);
         assert!(shell.read(cx).visible_definitions().is_none());
+        assert!(
+            shell
+                .read(cx)
+                .recovered
+                .iter()
+                .any(|s| s.contains("my-unsaved-text"))
+        );
+        assert!(shell.read(cx).share_notice.is_some());
         assert!(!shell.read(cx).can_add());
         assert!(w.find_all("Edit album").is_empty());
         assert!(w.find_all("Share").is_empty());
@@ -439,5 +448,27 @@ fn check_editor(
     assert!(w.find_all("Move to").is_empty());
     assert!(w.find_all("Move to Trash").is_empty());
     shell.update(cx, |v, cx| v.close(w, cx));
+    Ok(())
+}
+
+fn round_trip_draft(
+    cx: &mut TestAppContext,
+    window: gpui_kit::AnyWindowHandle,
+    shell: &Entity<Workspace>,
+    root: &str,
+) -> anyhow::Result<()> {
+    cx.update_window(window, |_, w, cx| {
+        shell.update(cx, |v, cx| {
+            v.pasted("https://example.com/my-unsaved-text", w, cx);
+            v.close(w, cx);
+            v.go("root", w, cx);
+            assert!(v.has_drafts(cx));
+            v.go(&format!("shared/{root}/{root}"), w, cx);
+            v.open(super::super::Dialog::Add, w, cx);
+            assert!(v.form.has_drafts(cx));
+        });
+    })?;
+    cx.run_until_parked();
+
     Ok(())
 }

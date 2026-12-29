@@ -13,6 +13,45 @@ pub struct Draft {
     pub input: Value,
 }
 
+fn keep_input(input: &mut serde_json::Map<String, Value>) {
+    input.retain(|key, _| {
+        matches!(
+            key.as_str(),
+            "title"
+                | "artistCredit"
+                | "originalYear"
+                | "recordingYearStart"
+                | "recordingYearEnd"
+                | "isLive"
+                | "releaseType"
+                | "artworkUrl"
+                | "description"
+                | "name"
+                | "icon"
+                | "color"
+                | "value"
+                | "service"
+                | "url"
+                | "link"
+        )
+    });
+}
+impl Draft {
+    /// Keep only the typed values of an edit rejected before local enqueue.
+    pub fn from_mutation(m: &tonaris_core::wire::Mutation) -> Option<Self> {
+        let message = serde_json::to_value(m).ok()?;
+        let mut input = message["args"].as_object()?.clone();
+        keep_input(&mut input);
+        if input.is_empty() {
+            return None;
+        }
+        Some(Self {
+            id: m.mutation_id.clone(),
+            name: message["name"].as_str()?.into(),
+            input: Value::Object(input),
+        })
+    }
+}
 pub fn read(db: &Connection) -> Result<Vec<Draft>> {
     let mut statement = db.prepare("SELECT id,name,input FROM drafts ORDER BY rowid")?;
     let mut rows = statement.query([])?;
@@ -56,6 +95,15 @@ fn allowed(
         let Some(id) = args[field].as_str() else {
             continue;
         };
+        // Undo can restore the editor's last visible membership. Only the server
+        // has the receipt to validate it. No album data survives locally.
+        if active
+            && field == "albumId"
+            && name == "membership.add"
+            && args["undoRemovalId"].is_string()
+        {
+            continue;
+        }
         if new == Some(field) && active || created.contains(id) {
             continue;
         }
@@ -96,27 +144,7 @@ pub fn recheck(db: &Connection, editable: bool) -> Result<()> {
         removed.insert(id.to_owned());
         if !row.get::<_, bool>(2)? && !matches!(stage, "confirmed" | "waiting" | "delayed") {
             let mut input = message["args"].as_object().context("missing args")?.clone();
-            input.retain(|key, _| {
-                matches!(
-                    key.as_str(),
-                    "title"
-                        | "artistCredit"
-                        | "originalYear"
-                        | "recordingYearStart"
-                        | "recordingYearEnd"
-                        | "isLive"
-                        | "releaseType"
-                        | "artworkUrl"
-                        | "description"
-                        | "name"
-                        | "icon"
-                        | "color"
-                        | "value"
-                        | "service"
-                        | "url"
-                        | "link"
-                )
-            });
+            keep_input(&mut input);
             if !input.is_empty() {
                 db.execute(
                     "INSERT INTO drafts(id,name,input) VALUES(?,?,?)",

@@ -340,7 +340,8 @@ An owner may let chosen people edit a shared folder or list (FR-07.18 to FR-07.2
   - Moving or deleting the shared folder or list itself: `permission_denied`.
   - Anything they can't read: `not_found`, as for a record that doesn't exist.
 - **Albums.**
-  - **`album.delete`** takes the album out of the lists the editor edits. It goes to Trash only when no other list of the owner's holds it. Otherwise no unit is made, but `unitId` is spent: using it again is refused either way.
+  - **`membership.add`** accepts an optional `undoRemovalId`. For an editor in the app the last change of that entry must be their own `membership.remove` with that ID in the past minute. This allows Undo after the album leaves their view. They still need edit access to the list.
+  - **`album.delete`** takes the album out of the lists the editor edits. With `shareRootId` it affects only lists under that editable folder or list. Clients using this scope first check for `scopedAlbumDelete: true` in `GET /v1/shared` because older servers ignore unknown arguments. It goes to Trash only when no other list of the owner's holds it. Otherwise no unit is made, but `unitId` is spent: using it again is refused either way.
   - **`album.capture`** never matches an album in the owner's Trash; it saves a new one. A capture that reuses an album the editor can't see reports `created`.
 - **Trash.** An editor sees nothing of the owner's Trash. Outside MCP, `trash.recover` with the `unitId` of their own folder or list deletion brings it back where it was, while they can still edit there. With a `parentId`, or once they can no longer edit there, it is `permission_denied`. Every other unit of the owner's is `not_found`.
 - **Limits.** An editor's captures count against the editor's hourly limit. The album, folder, list and entry limits are the owner's (TS-18).

@@ -19,6 +19,15 @@ pub(super) struct Entry {
     base: Option<Value>,
 }
 impl Entry {
+    pub(super) fn take_input(&self, cx: &App, lines: &mut Vec<String>) {
+        let s = self.text.as_ref().map_or_else(
+            || self.input.read(cx).value().to_string(),
+            |t| t.read(cx).value().to_string(),
+        );
+        if !s.is_empty() && self.base.as_ref().and_then(Value::as_str) != Some(&s) {
+            lines.push(s);
+        }
+    }
     pub const fn applied(&self) -> bool {
         self.applied
     }

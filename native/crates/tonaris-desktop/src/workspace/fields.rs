@@ -450,6 +450,11 @@ impl Fields {
             .count(id, None)
             .or_else(|| self.usage.as_ref()?.get(id).copied())
     }
+    pub fn take_input(&self, cx: &gpui_kit::App, lines: &mut Vec<String>) {
+        if let Some(entry) = self.form.as_ref().and_then(|f| f.entry.as_ref()) {
+            entry.take_input(cx, lines);
+        }
+    }
     pub fn close(&mut self) {
         self.form = None;
     }

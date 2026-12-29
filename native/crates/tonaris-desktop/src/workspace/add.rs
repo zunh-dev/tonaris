@@ -113,6 +113,43 @@ impl Form {
             self.links.update(cx, |v, cx| v.focus(w, cx));
         }
     }
+    pub fn park(&mut self, cx: &App, lines: &mut Vec<String>) {
+        for e in self
+            .paused
+            .values()
+            .chain(self.details.iter().map(|(_, e)| e))
+            .chain(self.manual.iter())
+        {
+            e.take_input(cx, lines);
+        }
+        for f in &self.fields {
+            if f.applied() {
+                f.take_input(cx, lines);
+            }
+        }
+        self.manual = None;
+        self.details = None;
+        self.paused.clear();
+        self.fields.clear();
+        self.error = None;
+        self.results.clear();
+        self.replacing = None;
+        self.dismissing = None;
+        self.submitted = None;
+        self.tab = if self.source.read(cx).value().is_empty() {
+            Tab::Links
+        } else {
+            Tab::Import
+        };
+    }
+    pub fn recover(&self, cx: &App, lines: &mut Vec<String>) {
+        for field in [&self.links, &self.source] {
+            let value = field.read(cx).value();
+            if !value.is_empty() {
+                lines.push(value.to_string());
+            }
+        }
+    }
     pub fn has_drafts(&self, cx: &App) -> bool {
         !self.paused.is_empty()
             || self.details.is_some()
@@ -767,10 +804,12 @@ impl Workspace {
 }
 
 impl Workspace {
-    pub(super) fn show_results(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
-        self.go("unsorted", w, cx);
-        self.open(Dialog::Add, w, cx);
-        self.form.tab = Tab::Results;
+    pub(super) fn show_results(&mut self, route: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.go(route, w, cx);
+        if self.nav.current.id == route && self.can_add() {
+            self.open(Dialog::Add, w, cx);
+            self.form.tab = Tab::Results;
+        }
     }
     fn results(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let form = &self.form;

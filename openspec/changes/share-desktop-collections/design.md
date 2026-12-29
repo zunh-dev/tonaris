@@ -8,7 +8,7 @@ Reuse list, folder and album controls. Keep administration and personal settings
 
 ## Decisions
 
-Read sharing details online. Reuse the mutation ID after an uncertain answer. Keep personal order in the account store and direct edits to the active share. Recheck access after every change.
+Read sharing details online. Reuse the mutation ID after an uncertain answer. Keep personal order in the account store and direct edits to the active share. Recheck access after every change. Scope album deletion to the open share with an optional server argument. Require the server to advertise this capability. Allow the editor to undo a removal by referring to the original mutation for the exact entry while it remains their latest change and they can still edit the list.
 
 ## Risks / Trade-offs
 

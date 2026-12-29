@@ -461,6 +461,9 @@ const membershipOf = ({ listId, albumId, addedAt }: Membership): Membership => (
 
 export const albumDeleteArgsSchema = z.object({
   id: z.uuid(),
+  shareRootId: z.uuid().optional().meta({
+    description: "For an editor, remove only memberships under this shared folder or list.",
+  }),
   unitId: z.uuid({ version: "v7" }).meta({
     description: "The Trash unit's ID, chosen by the client (TS-10).",
   }),
@@ -493,7 +496,21 @@ export async function deleteAlbum(
   const album = await changeableAlbum(args.id, context);
   if (isFailure(album)) return album;
   if (album.trashed) return failure("trashed", "This album is already in Trash.");
-  const { ownerId, editableLists } = album;
+  const { ownerId } = album;
+  let editableLists = album.editableLists;
+  if (args.shareRootId !== undefined) {
+    // The album can also appear in a different share the same editor can edit.
+    const unavailable = failure("not_found", "This album doesn't exist.");
+    if (!editableLists || !actor || !(await store.editSourcesAbove(actor, args.shareRootId)).length)
+      return unavailable;
+    const inside: string[] = [];
+    for (const listId of editableLists) {
+      // oxlint-disable-next-line no-await-in-loop
+      if ((await store.containerPath(listId)).includes(args.shareRootId)) inside.push(listId);
+    }
+    if (!inside.length) return unavailable;
+    editableLists = inside;
+  }
 
   const entries = await store.entriesOfAlbum(album.id);
   const active: string[] = [];

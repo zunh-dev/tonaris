@@ -71,6 +71,7 @@ fn sample(store: &Store) -> Result<(Library, Vec<crate::navigation::Item>)> {
     store.remember(&device)?;
     let data = Library {
         share: None,
+        refused: None,
         copy: store.snapshot(),
         demo: None,
         inbox: None,

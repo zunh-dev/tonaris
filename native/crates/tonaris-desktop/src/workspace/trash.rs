@@ -301,6 +301,19 @@ impl Workspace {
         }
         self.show_manage(f, w, cx);
     }
+    fn album_deletion(&self, key: &str) -> Result<Mutation, String> {
+        let Some(root) = self.shared_root() else {
+            return delete(key, true, &id()?);
+        };
+        let capabilities = self.library.inbox.as_ref().and_then(|i| i.shared.as_ref());
+        if capabilities.is_none_or(|s| s.scoped_album_delete != Some(true)) {
+            return Err("Update the server before deleting an album from a share.".into());
+        }
+        command(
+            "album.delete",
+            json!({"id":key,"unitId":id()?,"shareRootId":root}),
+        )
+    }
     pub(super) fn submit_trash(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(f) = &self.organize.form else {
             return;
@@ -310,7 +323,7 @@ impl Workspace {
         }
         let mut original = None;
         let result = match f.mode {
-            Mode::Album => f.ids.iter().map(|key| delete(key, true, &id()?)).collect(),
+            Mode::Album => f.ids.iter().map(|key| self.album_deletion(key)).collect(),
             Mode::Remove => {
                 if self.shared_root() == Some(&f.key)
                     || !self.scope().owned.iter().any(|c| c.id == f.key)

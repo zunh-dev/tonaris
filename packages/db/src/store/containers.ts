@@ -1,14 +1,14 @@
 // The store's folders, lists and entries (TS-11, TS-31; FR-01.1–FR-01.8): containers with their name and search keys,
 // the hierarchy walked with recursive CTEs, and memberships.
 
-import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import type { CollectionStore } from "@tonaris/domain";
 
 import type { Executor, Transaction } from "../client";
 import { containerColumns, containerNameKeys, membershipColumns, membershipOf } from "../columns";
 import { ancestorsCte, descendantsCte } from "../hierarchy";
-import { containers, memberships } from "../schema";
+import { changeLog, containers, memberships, mutations } from "../schema";
 
 /** The folder or list, whoever owns it, in Trash or not. */
 export async function findContainerIn(db: Executor, id: string) {
@@ -73,6 +73,33 @@ export function containerStore(tx: Transaction) {
         .where(eq(containers.id, id));
     },
 
+    async latestRemoval(ownerId, key) {
+      // Look at the last change first. A newer add or removal invalidates an old Undo.
+      const [last] = await tx
+        .select({ id: changeLog.mutationId, op: changeLog.op })
+        .from(changeLog)
+        .where(
+          and(
+            eq(changeLog.accountId, ownerId),
+            eq(changeLog.entity, "membership"),
+            eq(sql`lower(${changeLog.entityId})`, key.toLowerCase()),
+          ),
+        )
+        .orderBy(desc(changeLog.seq))
+        .limit(1);
+      if (!last?.id || last.op !== "delete") return undefined;
+      const [row] = await tx
+        .select({ id: mutations.id, actor: mutations.accountId, at: mutations.receivedAt })
+        .from(mutations)
+        .where(
+          and(
+            eq(mutations.id, last.id),
+            eq(mutations.name, "membership.remove"),
+            eq(mutations.status, "confirmed"),
+          ),
+        );
+      return row;
+    },
     async findMembership(listId, albumId) {
       const [row] = await tx
         .select(membershipColumns)

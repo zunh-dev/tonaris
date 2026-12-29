@@ -356,6 +356,55 @@ describe("albums inside a share (FR-07.19, FR-07.21)", () => {
   });
 });
 
+test("deletion targets just the open share even with two edit grants", async () => {
+  const {
+    run,
+    memberships,
+    tree,
+    records: { bleach },
+  } = setup();
+  const id = uuidv7();
+  expect(
+    code(
+      await run(
+        m("container.create", { id, kind: "list", parentId: tree.jazz.id, name: "Fusion" }),
+      ),
+    ),
+  ).toBe("applied");
+  expect(code(await run(m("membership.add", { listId: id, albumId: bleach.id })))).toBe("applied");
+  const remove = (shareRootId: string) =>
+    run(m("album.delete", { id: bleach.id, unitId: uuidv7(), shareRootId }));
+  expect(code(await remove(tree.priv.id))).toBe("not_found");
+  expect(code(await remove(tree.metal.id))).toBe("applied");
+  expect(memberships.has(tree.doom.id + ":" + bleach.id)).toBe(false);
+  expect(memberships.has(tree.secret.id + ":" + bleach.id)).toBe(true);
+  expect(memberships.has(id + ":" + bleach.id)).toBe(true);
+  expect(code(await remove(tree.metal.id))).toBe("not_found");
+});
+
+test("only the current editor can undo their own recent removal of a hidden album", async () => {
+  const {
+    run,
+    store,
+    tree,
+    records: { nightfall },
+  } = setup();
+  const args = { listId: tree.doom.id, albumId: nightfall.id };
+  const action = m("membership.remove", args);
+  expect(code(await run(action))).toBe("applied");
+  const undo = m("membership.add", { ...args, undoRemovalId: action.mutationId });
+  expect(code(await run(undo))).toBe("not_found");
+  const at = new Date("2026-11-10T12:06:00Z");
+  const last = { actor: anna, id: action.mutationId, at };
+  store.latestRemoval = () => Promise.resolve({ ...last, actor: ben });
+  expect(code(await run(undo))).toBe("not_found");
+  store.latestRemoval = () => Promise.resolve({ ...last, at: new Date(0) });
+  expect(code(await run(undo))).toBe("not_found");
+  store.latestRemoval = () => Promise.resolve(last);
+  expect(code(await run(undo, annasAgent))).toBe("not_found");
+  expect(code(await run(undo))).toBe("applied");
+});
+
 describe("what an editor's answers don't tell (FR-07.20, FR-07.21; TON-193)", () => {
   test("a new folder, list or album with an ID already used outside the share is only refused as in use", async () => {
     const { run, tree, records } = setup();

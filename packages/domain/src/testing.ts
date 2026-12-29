@@ -547,6 +547,7 @@ export function memoryStore({
       return Promise.resolve();
     },
 
+    latestRemoval: () => Promise.resolve(undefined),
     findMembership: (listId, albumId) => {
       const row = membershipRows.get(membershipKey(listId, albumId));
       if (!row) return Promise.resolve(undefined);

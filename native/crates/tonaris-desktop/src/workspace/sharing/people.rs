@@ -91,27 +91,48 @@ impl Workspace {
                     )),
             );
         }
+        Self::outgoing(body, p, name, cx)
+    }
+    fn outgoing(mut body: Div, p: &Person, name: &str, cx: &Context<'_, Self>) -> Div {
         body = body.child(title("Shared by you"));
         if p.yours.is_empty() {
-            body = body.child(muted("No outgoing invitations."));
+            body = body.child(muted("No active folders or lists shared by you."));
         }
         for item in &p.yours {
-            body = body.child(muted(format!(
-                "{} · {} · {}",
-                item.name,
-                role(&item.role),
-                item.status.as_str()
-            )));
+            let key = item.container_id.clone();
+            body = body.child(
+                line()
+                    .child(
+                        muted(format!(
+                            "{} · {} · {}",
+                            item.name,
+                            role(&item.role),
+                            item.status.as_str()
+                        ))
+                        .flex_1(),
+                    )
+                    .child(press(
+                        format!("settings-{key}"),
+                        "Share",
+                        cx,
+                        move |v, w, cx| v.sharing_dialog(Place::Owner(key.clone()), w, cx),
+                    )),
+            );
         }
-        if !p.yours.is_empty() {
+        {
             let items = p
                 .yours
                 .iter()
                 .map(|g| g.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
+            let scope = if items.is_empty() {
+                "any folders and lists in Trash".to_owned()
+            } else {
+                format!("{items} and any in Trash")
+            };
             let prompt = format!(
-                "Stop sharing with {name}? They lose your invitations to {items}, including any in Trash. Their shares with you, links and existing copies stay."
+                "Stop sharing with {name}? They lose your invitations to {scope}. Their shares with you, links and existing copies stay."
             );
             let who = p.person.id.clone();
             body = body.child(press(

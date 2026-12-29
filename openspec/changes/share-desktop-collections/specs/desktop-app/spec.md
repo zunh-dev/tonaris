@@ -187,7 +187,12 @@ Album edits SHALL affect the owner’s record. (FR-07.21)
 #### Scenario: Shared album changes in the workspace
 
 - **WHEN** an editor confirms deletion
-- **THEN** the result reveals no outside lists
+- **THEN** the result reveals no outside lists and leaves memberships in other shares intact
+
+#### Scenario: Undo a shared list removal
+
+- **WHEN** an editor undoes their last removal after losing sight of the album
+- **THEN** the server checks that person's original mutation for the exact entry and current edit permission before restoring it
 
 ### Requirement: Copy a shared collection
 

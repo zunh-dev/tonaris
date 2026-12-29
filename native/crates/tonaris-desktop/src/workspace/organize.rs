@@ -35,6 +35,7 @@ pub(super) struct Organizer {
     pub selected: HashSet<String>,
     pub operations: Vec<trash::Operation>,
     pub undo: Option<(String, String)>,
+    expiry: Option<Task<()>>,
     pub undo_entries: Option<(String, Vec<Mutation>)>,
 }
 
@@ -150,6 +151,18 @@ impl Form {
             safe: cx.focus_handle(),
             limit: 80,
             waiting: None,
+        }
+    }
+    pub fn take_input(&self, cx: &App, lines: &mut Vec<String>) {
+        if matches!(self.mode, Mode::Edit | Mode::Folder | Mode::List) {
+            for (key, value) in [
+                ("name", self.title(cx)),
+                ("description", self.description.read(cx).value().to_string()),
+            ] {
+                if !value.is_empty() && self.base[key] != value {
+                    lines.push(value);
+                }
+            }
         }
     }
     pub fn title(&self, cx: &App) -> String {
@@ -1074,6 +1087,7 @@ impl Workspace {
                 )
             });
             self.organize.undo = None;
+            self.expire_removal(cx);
             self.content_action(Action::Edit(edits));
         }
         cx.notify();
@@ -1081,10 +1095,11 @@ impl Workspace {
 }
 
 fn inverse(item: &Mutation) -> Option<Mutation> {
-    let value = json!(item);
+    let mut value = json!(item);
     let verb = if value["name"] == "membership.add" {
         "membership.remove"
     } else {
+        value["args"]["undoRemovalId"] = json!(item.mutation_id);
         "membership.add"
     };
     command(verb, value["args"].clone()).ok()
@@ -1138,9 +1153,22 @@ impl Workspace {
                     )
                 });
         self.organize.undo = None;
+        self.expire_removal(cx);
         self.content_action(Action::Edit(items));
         self.inspector.checked.clear();
         cx.notify();
+    }
+    fn expire_removal(&mut self, cx: &Context<'_, Self>) {
+        let timer = cx
+            .background_executor()
+            .timer(std::time::Duration::from_secs(8));
+        self.organize.expiry = Some(cx.spawn(async move |view, cx| {
+            timer.await;
+            let _ = view.update(cx, |v, cx| {
+                v.organize.undo_entries = None;
+                cx.notify();
+            });
+        }));
     }
     pub(super) fn undo_notice(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let message = if let Some((id, name)) = &self.organize.undo {

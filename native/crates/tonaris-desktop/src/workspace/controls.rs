@@ -66,13 +66,7 @@ pub(super) fn press(
 }
 pub(super) fn avatar(name: &str, hue: Option<u64>) -> Div {
     let first = name.trim().chars().next().unwrap_or('?');
-    let hue = hue.unwrap_or_else(|| u64::from(u32::from(first)) * 137 % 360);
-    let background = gpui_kit::hsla(
-        f32::from(u16::try_from(hue % 360).unwrap_or_default()) / 360.,
-        0.36,
-        0.28,
-        1.,
-    );
+    let background = style::avatar_color(name, hue);
     line()
         .size(px(30.))
         .flex_shrink_0()

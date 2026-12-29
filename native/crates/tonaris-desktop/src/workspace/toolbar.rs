@@ -311,6 +311,16 @@ impl Workspace {
     fn end_tools(&self, strip: Div, small: bool, cx: &Context<'_, Self>) -> Div {
         strip
             .when(
+                self.library.demo.is_none() && self.library.shared(&self.nav.current.id).is_some(),
+                |d| {
+                    d.child(
+                        tool("Copy to my collection", "Copy", true)
+                            .on_click(cx.listener(|v, _, w, cx| v.copy_current(w, cx)))
+                            .test_support(),
+                    )
+                },
+            )
+            .when(
                 self.library.demo.is_none()
                     && !self.nav.current.id.starts_with("shared/")
                     && self

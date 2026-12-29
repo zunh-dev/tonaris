@@ -174,6 +174,7 @@ pub async fn live(
     anyhow::ensure!(inbox.shared.is_some(), "missing shared outline");
     let data = Library {
         share: None,
+        refused: None,
         copy: session.snapshot(),
         name: user.name.clone(),
         artwork: None,
@@ -323,6 +324,7 @@ fn exercise_reset(cx: &mut TestAppContext) -> anyhow::Result<()> {
     let screen = |copy| {
         Screen::Library(Library {
             share: None,
+            refused: None,
             copy,
             name: "Robin".into(),
             artwork: None,

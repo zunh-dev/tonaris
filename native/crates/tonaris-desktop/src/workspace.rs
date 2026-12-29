@@ -107,6 +107,9 @@ pub struct Workspace {
     organize: organize::Organizer,
     form: add::Form,
     personal_form: Option<(String, add::Form)>,
+    parked: std::collections::HashMap<String, add::Form>,
+    recovered: Vec<String>,
+    share_notice: Option<&'static str>,
     fields: fields::Fields,
     inspector: inspector::Inspector,
     page: Option<Arc<page::Page>>,
@@ -179,6 +182,9 @@ impl Workspace {
             organize: organize::Organizer::default(),
             form: add::Form::new(w, cx),
             personal_form: None,
+            parked: std::collections::HashMap::new(),
+            recovered: vec![],
+            share_notice: None,
             fields: fields::Fields::default(),
             inspector: inspector::Inspector::default(),
             page: None,
@@ -226,24 +232,37 @@ impl Workspace {
             self.send(action);
         }
     }
-    fn restore_personal_form(&mut self) {
-        if let Some((_, owned)) = self.personal_form.take() {
-            self.form = owned;
+    fn restore_personal_form(&mut self, park: bool, cx: &gpui_kit::App) {
+        if let Some((root, owned)) = self.personal_form.take() {
+            let mut form = std::mem::replace(&mut self.form, owned);
+            let before = self.recovered.len();
+            form.park(cx, &mut self.recovered);
+            if park && form.has_drafts(cx) {
+                self.parked.insert(root, form);
+            } else {
+                form.recover(cx, &mut self.recovered);
+            }
+            if self.recovered.len() > before {
+                self.share_notice = Some("Your unsaved text is in Activity.");
+            }
         }
     }
     fn switch_form(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         let root = self.shared_root().map(str::to_owned);
         if root.as_ref() != self.personal_form.as_ref().map(|(r, _)| r) {
-            self.restore_personal_form();
+            self.restore_personal_form(true, cx);
             if let Some(root) = root {
-                let mut form = add::Form::new(w, cx);
+                let mut form = self
+                    .parked
+                    .remove(&root)
+                    .unwrap_or_else(|| add::Form::new(w, cx));
                 form.results =
                     capture::ResultRow::rows(&self.content_copy().saves().unwrap_or_default());
                 self.personal_form = Some((root, std::mem::replace(&mut self.form, form)));
             }
         }
     }
-    fn change_share(&mut self, library: &Library) -> bool {
+    fn change_share(&mut self, library: &Library, cx: &Context<'_, Self>) -> bool {
         let old = self
             .library
             .share
@@ -260,26 +279,39 @@ impl Workspace {
             (None, None) => false,
             _ => true,
         };
-        let removed = old.is_some()
-            && (fresh.is_none()
-                || old.map(|s| s.access) != fresh.map(|s| s.access)
-                || self.nav.current.selection.as_ref().is_some_and(|id| {
-                    fresh.is_some_and(|s| {
-                        !matches!(s.record::<serde_json::Value>("album", id), Ok(Some(_)))
-                    })
-                }));
-        if removed
+        let access_changed =
+            old.is_some() && (fresh.is_none() || old.map(|s| s.access) != fresh.map(|s| s.access));
+        let missing = old.is_some()
+            && self.nav.current.selection.as_ref().is_some_and(|id| {
+                fresh.is_some_and(|s| {
+                    !matches!(s.record::<serde_json::Value>("album", id), Ok(Some(_)))
+                })
+            });
+        if (access_changed || missing)
             && (self.nav.current.id.starts_with("shared/") || self.nav.current.id == "activity")
         {
+            if let Some(editor) = &self.inspector.editor {
+                editor.take_input(cx, &mut self.recovered);
+            }
+            self.fields.take_input(cx, &mut self.recovered);
+            if let Some(f) = &self.organize.form {
+                f.take_input(cx, &mut self.recovered);
+            }
             self.activity = activity::Activity::default();
-            self.restore_personal_form();
-            self.organize = organize::Organizer::default();
+            self.restore_personal_form(false, cx);
+            if access_changed {
+                self.organize = organize::Organizer::default();
+                self.share_notice = Some(if self.recovered.is_empty() {
+                    "Shared access changed. Check the current permissions."
+                } else {
+                    "Shared access changed. Your unsaved text is in Activity."
+                });
+            } else {
+                self.organize.form = None;
+            }
             self.header = None;
             self.drafts.retain(|route, _| !route.starts_with("shared/"));
-            self.message = Some(
-                "Shared access or contents changed. Check the latest version before editing."
-                    .into(),
-            );
+            self.nav.current.selection = None;
             self.page = None;
             self.page_load = None;
             self.dialog = None;
@@ -289,17 +321,37 @@ impl Workspace {
         }
         changed
     }
+    fn refused(&mut self, library: &Library) -> bool {
+        let refused = library.refused.as_ref().is_some_and(|new| {
+            self.library
+                .refused
+                .as_ref()
+                .is_none_or(|old| !Arc::ptr_eq(old, new))
+        });
+        if refused && let Some(lines) = &library.refused {
+            self.recovered.extend(lines.iter().cloned());
+            self.share_notice = Some(if lines.is_empty() {
+                "Shared access changed. The edit could not be saved."
+            } else {
+                "The edit could not be saved. Your text is in Activity."
+            });
+        }
+
+        refused
+    }
     pub fn receive(&mut self, library: Library, cx: &mut Context<'_, Self>) {
         let previous_share = self.library.share.as_ref().map(|s| s.copy.clone());
-        let changed = self.change_share(&library)
+        let inbox_changed = match (&self.library.inbox, &library.inbox) {
+            (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+            (None, None) => false,
+            _ => true,
+        };
+        let changed = self.change_share(&library, cx)
+            || inbox_changed
             || self.library.offline != library.offline
-            || !Arc::ptr_eq(&self.library.copy, &library.copy)
-            || match (&self.library.inbox, &library.inbox) {
-                (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
-                (None, None) => false,
-                _ => true,
-            };
-        if !self.catalog.items.is_empty() && !changed {
+            || !Arc::ptr_eq(&self.library.copy, &library.copy);
+        let refused = self.refused(&library);
+        if !self.catalog.items.is_empty() && !changed && !refused {
             return;
         }
         if self.library.inbox.is_some() && library.inbox.is_none() {
@@ -322,6 +374,10 @@ impl Workspace {
         }
         let previous = self.library.copy.clone();
         self.library = library.clone();
+        if inbox_changed || self.library.offline {
+            self.refresh_access(cx);
+        }
+
         self.palette.changing();
         let build = cx.background_spawn(async move {
             let empty = crate::navigation::Inbox::default();
@@ -476,7 +532,6 @@ impl Workspace {
             }
             self.collapsed.clear();
             self.cursor_id = None;
-            self.message = None;
         }
         self.failure = None;
         let library = self.library.clone();
@@ -598,6 +653,13 @@ impl Workspace {
             self.close(w, cx);
             return;
         }
+        if matches!(
+            self.nav.current.id.as_str(),
+            "shared" | "people" | "invitations"
+        ) {
+            self.reset_query(w, cx);
+        }
+        self.message = None;
         self.inspector.scroll = gpui_kit::ScrollHandle::new();
         self.inspector.review = false;
         self.pending_share = None;
@@ -605,7 +667,7 @@ impl Workspace {
         let root = self.shared_root().map(str::to_owned);
         change(&mut self.nav);
         if root.as_deref() != self.shared_root() {
-            self.restore_personal_form();
+            self.restore_personal_form(true, cx);
             self.organize = organize::Organizer::default();
         }
         self.scroll
@@ -809,6 +871,7 @@ impl Workspace {
         let sharing = self.dialog == Some(Dialog::Sharing);
         if self.dialog.take().is_some() {
             if sharing {
+                self.reset_query(w, cx);
                 self.check_sharing(cx);
             }
             self.previous
@@ -1065,6 +1128,7 @@ impl Render for Workspace {
             return frame.child(div().m_auto().child("Opening your collection…"));
         }
         frame = frame.child(self.toolbar(width, &layout, w, cx));
+        frame = frame.children(self.access_banner(cx));
         let mut body = div()
             .flex()
             .relative()

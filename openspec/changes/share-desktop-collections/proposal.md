@@ -18,4 +18,4 @@ None.
 
 ## Impact
 
-Desktop, Rust contract bindings, sync and the disposable browser test change. No web Help pages or pictures change.
+Desktop, Rust contract bindings, sync and the disposable browser test change. The API advertises scoped deletion on the shared index. Optional arguments on album.delete and membership.add limit deletion to the open share and prove the last list removal for Undo. The database uses the existing mutation and change records. No web Help pages or pictures change.

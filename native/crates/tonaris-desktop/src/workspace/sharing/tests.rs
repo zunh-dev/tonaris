@@ -112,6 +112,29 @@ async fn collaborate(
     })
     .await
     .context("owner change")?;
+    let removal = command("membership.remove", json!({"listId":list,"albumId":album}))
+        .map_err(anyhow::Error::msg)?;
+    let receipt = removal.mutation_id.clone();
+    session.local(move |s| s.enqueue(&[removal])).await?;
+    wait(session, |s| {
+        s.record::<Value>("album", &album)
+            .is_ok_and(|r| r.is_none())
+    })
+    .await
+    .context("removed last visible entry")?;
+    edit(
+        session,
+        "membership.add",
+        json!({"listId":list,"albumId":album,"undoRemovalId":receipt}),
+        None,
+    )
+    .await?;
+    wait(session, |s| {
+        s.record::<Value>("album", &album)
+            .is_ok_and(|r| r.is_some())
+    })
+    .await
+    .context("undo last entry")?;
     let unit = key()?;
     edit(
         session,
@@ -167,6 +190,8 @@ pub async fn live(
     };
     assert!(rows.invitations.iter().any(|r| r.id == grant));
     send(peer, "share.accept", json!({"grantId":grant})).await?;
+    let caps: Shared = backend::read(peer, "/v1/shared").await?;
+    assert_eq!(caps.scoped_album_delete, Some(true));
     let directory = tempfile::tempdir()?;
     let paths = Paths::at(directory.path(), directory.path(), origin, &who.id)?;
     let session = Session::start(peer.clone(), Store::open(paths, Some(&root))?)?;
@@ -267,6 +292,11 @@ fn native_sharing(cx: &mut TestAppContext) {
     assert!(result.is_ok(), "{result:?}");
 }
 fn exercise(cx: &mut TestAppContext) -> Result<()> {
+    assert!(matches_person(
+        Some("Björk"),
+        Some("friend@example.com"),
+        "bjork friend"
+    ));
     let (shell, window, _events) = super::super::tests::demo_window(cx, false)?;
     cx.update_window(window, |_, w, cx| -> Result<()> {
         shell.update(cx, |v, cx| {
@@ -314,6 +344,20 @@ fn exercise(cx: &mut TestAppContext) -> Result<()> {
         w.render_frame(cx);
         assert_eq!(w.find_all("remove-reference-gone").len(), 1);
         assert!(w.find_all("open-gone").is_empty());
+        let preview=serde_json::from_value(json!({"albums":2, "fields":0, "folders":1,"lists":1,"reused":0,"skippedFields":["Private field"],"problems":[]}))?;
+        shell.update(cx,|v,cx|{
+            v.sharing.name=input("My copy".into(),w,cx);
+            v.sharing_dialog(Place::Copy("sample".into(),"root".into()),w,cx);
+            v.sharing.data=Some(Data::Preview(preview));
+        });
+        w.render_frame(cx);
+        assert_eq!(w.find_all("make-copy").len(),1);
+        shell.update(cx,|v,cx|{
+            let mut next=v.library.clone();
+            next.inbox=Some(std::sync::Arc::default());
+            v.receive(next,cx);
+        });
+        assert!(shell.read(cx).sharing.data.is_none());
         Ok(())
     })??;
     Ok(())

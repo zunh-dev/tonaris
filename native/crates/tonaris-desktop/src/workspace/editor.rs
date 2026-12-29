@@ -254,6 +254,30 @@ impl Editor {
         });
         paths
     }
+    // Never keep a remote base, other memberships or unchanged owner values.
+    pub(super) fn take_input(&self, cx: &App, lines: &mut Vec<String>) {
+        for (key, f) in &self.fields {
+            let raw = f.read(cx).value();
+            let original = self
+                .streams
+                .iter()
+                .find(|s| s.key() == key)
+                .and_then(|s| s.old.clone())
+                .unwrap_or_else(|| text(&self.base[key]));
+            if key != "filter" && !raw.is_empty() && raw.as_ref() != original {
+                lines.push(format!("{key} · {raw}"));
+            }
+        }
+        let description = self.description.read(cx).value();
+        if !description.is_empty() && description.as_ref() != text(&self.base["description"]) {
+            lines.push(description.to_string());
+        }
+        for (name, value) in [("releaseType", &self.kind), ("isLive", &self.live)] {
+            if value != &self.base[name] {
+                lines.push(format!("{name} · {value}"));
+            }
+        }
+    }
     pub(super) fn started(&self, cx: &App) -> bool {
         self.fields.values().any(|f| !f.read(cx).value().is_empty())
             || !self.description.read(cx).value().is_empty()
@@ -673,6 +697,12 @@ impl Workspace {
     }
     pub(super) fn has_drafts(&self, cx: &App) -> bool {
         self.form.has_drafts(cx)
+            || self
+                .personal_form
+                .as_ref()
+                .is_some_and(|(_, f)| f.has_drafts(cx))
+            || !self.parked.is_empty()
+            || !self.recovered.is_empty()
             || !self.drafts.is_empty()
             || self.header.as_ref().is_some_and(|h| h.start != h.draft)
             || self

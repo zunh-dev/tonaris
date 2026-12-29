@@ -297,7 +297,12 @@ const entryArgs = z.object({ listId: z.uuid(), albumId: z.uuid() });
 export const membershipAddSchema = z.object({
   mutationId,
   name: z.literal("membership.add"),
-  args: entryArgs,
+  args: entryArgs.extend({
+    undoRemovalId: z
+      .uuid()
+      .optional()
+      .meta({ description: "Undo the editor’s own recent membership.remove by its mutation ID." }),
+  }),
 });
 
 /**

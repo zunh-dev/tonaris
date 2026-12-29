@@ -129,10 +129,12 @@ fn role(r: &Role) -> &'static str {
     }
 }
 fn matches_person(name: Option<&str>, address: Option<&str>, text: &str) -> bool {
-    let q = text.to_lowercase();
-    [name, address]
-        .iter()
-        .any(|v| v.unwrap_or_default().to_lowercase().contains(&q))
+    text.split_whitespace().all(|word| {
+        [name, address]
+            .into_iter()
+            .flatten()
+            .any(|value| tonaris_sync::core::normalize::matches(word, value))
+    })
 }
 fn initials(name: &str, hue: Option<u64>, line2: impl Into<String>) -> Div {
     line().flex_1().child(avatar(name, hue)).child(
@@ -158,6 +160,44 @@ pub(super) async fn online(
     }
 }
 impl Workspace {
+    pub(super) fn access_banner(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        let note = self.share_notice?;
+        Some(
+            line()
+                .px(px(16.))
+                .child(muted(note).flex_1())
+                .when(!self.recovered.is_empty(), |d| {
+                    d.child(press("review-unsaved", "Activity", cx, |v, w, cx| {
+                        v.go("activity", w, cx);
+                    }))
+                })
+                .child(press("dismiss-access", "Dismiss", cx, |v, _, _| {
+                    v.share_notice = None;
+                })),
+        )
+    }
+    pub(super) fn reset_query(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.sharing.query = input(String::new(), w, cx);
+    }
+    pub(super) fn refresh_access(&mut self, cx: &Context<'_, Self>) {
+        let Some(place) = &self.sharing.place else {
+            return;
+        };
+        if self.library.offline {
+            self.sharing.clear();
+            self.dialog = self.dialog.filter(|d| *d != Dialog::Sharing);
+            return;
+        }
+        if matches!(
+            place,
+            Place::Copy(..) | Place::Shared | Place::Invitations | Place::Profile(_)
+        ) {
+            self.sharing.data = None;
+            self.sharing.confirm = None;
+            self.sharing.loading = None;
+        }
+        self.load_sharing(cx);
+    }
     pub(super) fn check_sharing(&mut self, cx: &Context<'_, Self>) {
         if self.library.offline {
             self.sharing.clear();
@@ -219,8 +259,15 @@ impl Workspace {
     fn sharing_dialog(&mut self, place: Place, w: &mut Window, cx: &mut Context<'_, Self>) {
         self.sharing.clear();
         self.sharing.query = input(String::new(), w, cx);
+        if matches!(place, Place::Copy(..)) {
+            self.sharing.limit = 6;
+        }
         self.sharing.place = Some(place);
-        self.open(Dialog::Sharing, w, cx);
+        if self.dialog == Some(Dialog::Sharing) {
+            self.dialog_scroll = gpui_kit::ScrollHandle::new();
+        } else {
+            self.open(Dialog::Sharing, w, cx);
+        }
         self.load_sharing(cx);
     }
     pub(super) fn share_current(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
@@ -276,6 +323,7 @@ impl Workspace {
                         Ok(data) if name=="share.copy"=>format!("Copied · {} albums added, {} reused. The original stays in Shared with me.",data["albums"],data["reused"]),
                         Ok(_) if name=="share.revokePerson"=>"Stopped sharing. Their shares with you stay.".into(),
                         Ok(_) if name=="people.remove"=>"Removed from People. Existing access stays.".into(),
+                        Ok(data) if name=="share.invite"&&data["emailing"]==false=>format!("Already invited · {}. No new email sent.",if data["role"]=="edit"{"Can edit"}else{"Can view"}),
                         Ok(_) if name=="share.invite"=>"Invitation created.".into(),
                         Ok(_)=>"Saved.".into(),
                         Err(reason)=>reason
@@ -286,7 +334,7 @@ impl Workspace {
                         if matches!(name,"share.copy"|"people.remove"){v.close(w,cx);}
                         v.load_sharing(cx);
                     }
-                    v.sharing.notice=Some(note);
+                    if v.sharing.place.is_none(){v.message=Some(note);}else{v.sharing.notice=Some(note);}
                 }
                 cx.notify();
             });
@@ -321,7 +369,7 @@ impl Workspace {
         if m.sending.is_some() {
             return body.child(muted("Saving…"));
         }
-        if m.loading.is_none() {
+        if m.loading.is_none() && (m.data.is_none() || self.dialog != Some(Dialog::Sharing)) {
             body = body.child(line().justify_end().child(press(
                 "refresh-access",
                 "Refresh",
