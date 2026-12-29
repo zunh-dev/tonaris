@@ -49,6 +49,21 @@ pub fn avatar_color(name: &str, hue: Option<u64>) -> gpui_kit::Hsla {
         1.,
     )
 }
+// GPUI needs a unique ID for each text node in the accessibility tree.
+// A call site alone collides when a list draws multiple labels in a loop.
+// Allocate in display order so the same frame produces the same IDs.
+thread_local! {
+    static LABEL_INDEX: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+pub fn begin_labels() {
+    LABEL_INDEX.set(0);
+}
+pub fn label(text: impl Into<String>) -> gpui_kit::Text {
+    let i = LABEL_INDEX.get();
+    LABEL_INDEX.set(i + 1);
+    gpui_kit::Text::new(("tonaris-label", i).into(), text.into().into())
+}
+
 pub fn init(cx: &mut App) {
     let mut dark = ThemeConfig::dark();
     dark.surface = rgb(BG_APP).into();

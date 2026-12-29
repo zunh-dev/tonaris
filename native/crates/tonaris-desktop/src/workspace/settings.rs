@@ -593,6 +593,8 @@ impl Workspace {
         pane.child(
             div()
                 .id("settings-page")
+                .role(gpui_kit::Role::Group)
+                .aria_label(area.label())
                 .flex_1()
                 .min_w_0()
                 .min_h_0()

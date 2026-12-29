@@ -14,6 +14,7 @@ pub(super) fn button(id: &'static str) -> Stateful<Div> {
 fn plain(id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
+        .role(gpui_kit::Role::Button)
         .aria_label(id)
         .flex()
         .h(px(28.))
@@ -33,7 +34,11 @@ fn tool(id: &'static str, key: &str, enabled: bool) -> Stateful<Div> {
     button(id)
         .w(px(28.))
         .tooltip(move |_, cx| Tooltip::build(id, cx))
-        .when(!enabled, |d| d.cursor_default().tab_stop(false))
+        .when(!enabled, |d| {
+            d.cursor_default()
+                .tab_stop(false)
+                .a11y_synthetic_children(|b| b.parent_node().set_disabled())
+        })
         .child(icon(
             key,
             if enabled {
@@ -66,6 +71,8 @@ impl Workspace {
                     .child(
                         div()
                             .id(format!("crumb-{target}"))
+                            .role(gpui_kit::Role::Button)
+                            .aria_label(parent.name.clone())
                             .min_w_0()
                             .truncate()
                             .cursor_pointer()
@@ -88,6 +95,8 @@ impl Workspace {
             path = path.child(
                 div()
                     .id("path")
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(full.clone())
                     .focusable()
                     .tab_stop(true)
                     .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
@@ -139,6 +148,7 @@ impl Workspace {
             let active = self.device.editing == editing;
             mode = mode.child(
                 plain(label)
+                    .aria_selected(active)
                     .h(px(24.))
                     .px(px(11.))
                     .child(label)
@@ -264,6 +274,7 @@ impl Workspace {
                 |d| {
                     d.child(
                         button("Sync status")
+                            .aria_label(format!("Sync status, {status}"))
                             .test_support()
                             .px(px(5.))
                             .gap(px(6.))

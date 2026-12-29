@@ -157,8 +157,38 @@ fn save(file: &Path, bytes: &[u8], cap: u64) -> Result<()> {
         if used <= cap {
             break;
         }
+        // A hit uses the wall clock, but writes can get a coarser filesystem
+        // timestamp. The incoming cover fits the cap and is always newest.
+        if path == file {
+            continue;
+        }
         fs::remove_file(path)?;
         used -= len;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn new_cover_survives_a_clock_rollback() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let old = dir.path().join("a".repeat(64));
+        let recent = dir.path().join("b".repeat(64));
+        let new = dir.path().join("c".repeat(64));
+        save(&old, b"a", 2)?;
+        save(&recent, b"b", 2)?;
+        // An explicit cache hit can land ahead of the next filesystem timestamp.
+        let now = SystemTime::now();
+        fs::File::open(&old)?.set_modified(now + Duration::from_secs(60))?;
+        fs::File::open(&recent)?.set_modified(now + Duration::from_secs(120))?;
+        save(&new, b"c", 2)?;
+        assert!(!old.exists());
+        assert_eq!(fs::read(&recent)?, b"b");
+        assert_eq!(fs::read(&new)?, b"c");
+        Ok(())
+    }
 }

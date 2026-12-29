@@ -9,6 +9,46 @@ fn desktop_tree_and_input(cx: &mut TestAppContext) {
     assert!(result.is_ok(), "{result:?}");
 }
 
+#[gpui_kit::test]
+fn desktop_accessibility(cx: &mut TestAppContext) {
+    let result = check_focus(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn check_focus(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, _events) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        let id = &view.nav.current.id;
+        let parent = view.catalog.items[id].parent.as_ref().context("folder")?;
+        let current = w.find_all(format!("location-{id}"));
+        let row = current.first().context("missing list")?;
+        assert_eq!(row.role(), Some(gpui_kit::Role::TreeItem));
+        assert_eq!(row.label(), Some("List, Late night, 8 albums"));
+        assert_eq!(row.selected(), Some(true));
+        let folders = w.find_all(format!("location-{parent}"));
+        assert_eq!(
+            folders
+                .first()
+                .and_then(gpui_kit::test::ElementSnapshot::expanded),
+            Some(true)
+        );
+        w.click("Search", cx);
+        w.render_frame(cx);
+        for key in ["tab", "tab", "shift-tab", "shift-tab"] {
+            w.press(key, cx);
+            w.render_frame(cx);
+            assert!(shell.read(cx).dialog_focus.contains_focused(w, cx));
+        }
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog.is_none());
+        assert!(!shell.read(cx).dialog_focus.contains_focused(w, cx));
+        Ok(())
+    })?
+}
+
 fn exercise_tree(cx: &mut TestAppContext) -> anyhow::Result<()> {
     cx.update(crate::init)?;
     let (actions, mut events) = mpsc::unbounded_channel();
@@ -201,39 +241,33 @@ pub async fn live(
     assert_eq!(copy.device, device);
     Ok(())
 }
-fn check_routes(data: Library) -> anyhow::Result<Device> {
+// The non-macro tests share one dispatcher lifetime, even on an assertion error.
+pub(super) fn with_window<T>(
+    data: Library,
+    width: f32,
+    height: f32,
+    run: impl FnOnce(
+        &mut TestAppContext,
+        gpui_kit::AnyWindowHandle,
+        &Entity<Workspace>,
+    ) -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
     let dispatcher = gpui_kit::TestDispatcher::new(0);
     let scheduler = dispatcher.scheduler().clone();
     let mut cx = TestAppContext::build(dispatcher, None);
-    cx.update(crate::init)?;
-    let mut entity = None;
-    let (actions, _) = mpsc::unbounded_channel();
-    let window = cx.open_window(size(px(960.), px(680.)), |w, cx| {
-        let shell = cx.new(|cx| Workspace::new(data, actions, w, cx));
-        entity = Some(shell.clone());
-        gpui_kit::base::Root::new(shell, w, cx)
-    });
-    let shell = entity.context("shell")?;
-    cx.run_until_parked();
-    let device = cx.update_window(window.into(), |_, w, cx| {
-        w.render_frame(cx);
-        let routes = shell
-            .read(cx)
-            .catalog
-            .items
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>();
-        assert!(routes.len() >= 11);
-        for id in routes {
-            shell.update(cx, |v, cx| v.go(&id, w, cx));
-            w.render_frame(cx);
-            assert_eq!(shell.read(cx).nav.current.id, id);
-            assert_eq!(w.find_all("Search").len(), 1);
-        }
-        shell.read(cx).device.clone()
-    })?;
-    drop(shell);
+    let result = (|| {
+        cx.update(crate::init)?;
+        let mut entity = None;
+        let (actions, _) = mpsc::unbounded_channel();
+        let window = cx.open_window(size(px(width), px(height)), |w, cx| {
+            let shell = cx.new(|cx| Workspace::new(data, actions, w, cx));
+            entity = Some(shell.clone());
+            gpui_kit::base::Root::new(shell, w, cx)
+        });
+        let shell = entity.context("shell")?;
+        cx.run_until_parked();
+        run(&mut cx, window.into(), &shell)
+    })();
     cx.run_until_parked();
     cx.update(|app| {
         app.background_executor().forbid_parking();
@@ -242,7 +276,30 @@ fn check_routes(data: Library) -> anyhow::Result<Device> {
     cx.run_until_parked();
     drop(cx);
     scheduler.end_test();
-    Ok(device)
+    result
+}
+
+fn check_routes(data: Library) -> anyhow::Result<Device> {
+    with_window(data, 960., 680., |cx, window, shell| {
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            let routes = shell
+                .read(cx)
+                .catalog
+                .items
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>();
+            assert!(routes.len() >= 11);
+            for id in routes {
+                shell.update(cx, |v, cx| v.go(&id, w, cx));
+                w.render_frame(cx);
+                assert_eq!(shell.read(cx).nav.current.id, id);
+                assert_eq!(w.find_all("Search").len(), 1);
+            }
+            shell.read(cx).device.clone()
+        })
+    })
 }
 
 fn local_store() -> anyhow::Result<(tempfile::TempDir, tonaris_sync::Store)> {
@@ -616,6 +673,7 @@ async fn sync_positions(
     super::fields::live(session, &reader, api, id).await?;
     super::trash::live(session, &reader, api).await?;
     super::history::live(session, &reader, api, id, &after.order[1]).await?;
+    super::stress::exercise(session, &reader, data).await?;
     reader.stop().await;
     super::activity::live(session, api, paths, id).await?;
     Ok(())
@@ -1036,6 +1094,19 @@ pub(super) fn demo_window(
     gpui_kit::AnyWindowHandle,
     mpsc::UnboundedReceiver<Action>,
 )> {
+    demo_window_at(cx, offline, 1280., 800.)
+}
+
+pub(super) fn demo_window_at(
+    cx: &mut TestAppContext,
+    offline: bool,
+    width: f32,
+    height: f32,
+) -> anyhow::Result<(
+    Entity<Workspace>,
+    gpui_kit::AnyWindowHandle,
+    mpsc::UnboundedReceiver<Action>,
+)> {
     cx.update(crate::init)?;
     cx.update(|app| app.set_reduce_motion(true));
     let (actions, events) = mpsc::unbounded_channel();
@@ -1043,11 +1114,39 @@ pub(super) fn demo_window(
     let mut data = Library::demo(&demo);
     data.offline = offline;
     let mut entity = None;
-    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
+    let window = cx.open_window(size(px(width), px(height)), |w, cx| {
         let shell = cx.new(|cx| Workspace::new(data, actions, w, cx));
         entity = Some(shell.clone());
         gpui_kit::base::Root::new(shell, w, cx)
     });
     cx.run_until_parked();
     Ok((entity.context("shell")?, window.into(), events))
+}
+
+#[gpui_kit::test]
+fn desktop_accessibility_enter(cx: &mut TestAppContext) {
+    let run = account_by_keyboard(cx);
+    assert!(run.is_ok(), "{run:?}");
+}
+fn account_by_keyboard(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, _events) = demo_window(cx, false)?;
+    cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+        w.render_frame(cx);
+        w.press("f6", cx);
+        w.render_frame(cx);
+        anyhow::ensure!(shell.read(cx).sidebar.is_focused(w));
+        // The Account button immediately precedes the tree.
+        w.press("shift-tab", cx);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        let view = shell.read(cx);
+        anyhow::ensure!(
+            view.dialog == Some(Dialog::Account),
+            "Enter must open the focused account button. Dialog opened {}, album selected {}",
+            view.dialog.is_some(),
+            view.nav.current.selection.is_some()
+        );
+        anyhow::ensure!(view.nav.current.selection.is_none());
+        Ok(())
+    })?
 }

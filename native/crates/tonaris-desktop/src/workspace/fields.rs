@@ -811,6 +811,7 @@ impl Workspace {
                 body = body.child(
                     div()
                         .id(format!("edit-field-{}", f.id))
+                        .role(gpui_kit::Role::Button)
                         .aria_label(format!("{} · {label}", f.name))
                         .focusable()
                         .tab_stop(true)
@@ -937,6 +938,7 @@ impl Workspace {
                     .child(
                         line()
                             .id("Expand field")
+                            .role(gpui_kit::Role::Button)
                             .aria_label(name)
                             .focusable()
                             .tab_stop(true)

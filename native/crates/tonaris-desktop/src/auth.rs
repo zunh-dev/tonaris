@@ -558,6 +558,8 @@ mod tests {
     async fn local_browser_handoff() -> anyhow::Result<()> {
         let socket = std::env::var("TONARIS_TEST_SOCKET")?;
         let browser = reqwest::Client::builder()
+            // The browser's test socket can close while the UI exercises a large collection.
+            .pool_max_idle_per_host(0)
             .unix_socket(std::path::PathBuf::from(socket))
             .build()?;
         let origin = "http://localhost:3101";

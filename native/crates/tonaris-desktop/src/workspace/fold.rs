@@ -105,6 +105,8 @@ impl Workspace {
             body = body.child(
                 div()
                     .id(format!("index-{i}"))
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(format!("{}, {}", a.title, a.artist_credit))
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -183,7 +185,9 @@ impl Workspace {
             strip = strip.child(
                 div()
                     .id(format!("select-{i}"))
+                    .role(gpui_kit::Role::Button)
                     .aria_label(a.title.clone())
+                    .aria_selected(i == index)
                     .cursor_pointer()
                     .rounded_md()
                     .border_1()
@@ -295,6 +299,9 @@ impl Workspace {
             .child(
                 div()
                     .id("active-sleeve")
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(format!("{}, {}", a.title, a.artist_credit))
+                    .aria_active_descendant()
                     .cursor_pointer()
                     .rounded_md()
                     .shadow_lg()

@@ -5,6 +5,7 @@ pub(super) fn action(id: impl Into<String>, label: impl Into<String>) -> Statefu
     let label = label.into();
     div()
         .id(id.into())
+        .role(gpui_kit::Role::Button)
         .aria_label(label.clone())
         .flex()
         .items_center()
@@ -37,7 +38,9 @@ pub(super) fn block() -> Div {
         .border_color(rgb(style::BORDER_SUBTLE))
 }
 pub(super) fn title(text: impl Into<String>) -> Div {
-    div().font_weight(FontWeight(570.)).child(text.into())
+    div()
+        .font_weight(FontWeight(570.))
+        .child(style::label(text))
 }
 pub(super) fn muted(text: impl Into<String>) -> Div {
     super::content::note(text.into())
@@ -75,4 +78,18 @@ pub(super) fn avatar(name: &str, hue: Option<u64>) -> Div {
         .bg(background)
         .text_color(rgb(style::FG_PRIMARY))
         .child(first.to_uppercase().collect::<String>())
+}
+
+// Keep the live node mounted. AT-SPI announces changes to the node's name
+// even when focus stays in a text field or another part of the window.
+pub(super) fn announcement(id: &'static str, text: impl Into<String>) -> impl IntoElement {
+    use gpui_kit::TestSupportExt as _;
+    div()
+        .id(id)
+        .role(gpui_kit::Role::Status)
+        .aria_label(text.into())
+        .a11y_synthetic_children(|b| b.parent_node().set_live(gpui_kit::accesskit::Live::Polite))
+        .absolute()
+        .size(px(1.))
+        .test_support()
 }

@@ -8,7 +8,8 @@ async function check(directory: URL) {
   const cargo = $.cwd(Bun.fileURLToPath(directory));
   await cargo`cargo fmt --all --check`;
   await cargo`cargo clippy --locked --all-targets -- -D warnings`;
-  await cargo`cargo test --locked`;
+  // Build the AccessKit tree in headless windows too. Duplicate nodes panic in debug.
+  await cargo`GPUI_A11Y_ACTIVE=1 cargo test --locked`;
 }
 
 await $`bun apps/web/scripts/native-tables.ts --check`;
@@ -17,5 +18,5 @@ await $`bun apps/web/scripts/desktop-icons.tsx --check`;
 await check(native);
 await check(desktop);
 const build = $.cwd(Bun.fileURLToPath(desktop));
-await build`cargo build --release --locked`;
+if (!Bun.argv.includes("--debug-only")) await build`cargo build --release --locked`;
 await build`mise exec cargo-deny@0.22.3 -- cargo deny check`;

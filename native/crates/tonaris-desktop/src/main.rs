@@ -56,21 +56,41 @@ fn show(
     };
     gpui_kit::open_window(options, cx, move |w, cx| {
         timing(smoke, started, "Platform window");
-        if smoke {
-            w.on_next_frame(move |w, _| {
-                timing(true, started, "Next display callback");
-                w.on_next_frame(|_, cx| cx.quit());
-            });
-        }
-        cx.new(|cx| {
+        let view = cx.new(|cx| {
             frame.track(w, cx);
             welcome::Desktop::new(state, w, cx)
-        })
+        });
+        if smoke {
+            let probe = view.clone();
+            w.on_next_frame(move |w, cx| {
+                timing(true, started, "Next display callback");
+                wait_for_screen(probe, started, w, cx);
+            });
+        }
+        view
     })?;
     timing(smoke, started, "First GPUI draw");
     cx.on_window_closed(|cx, _| cx.quit()).detach();
     cx.activate(true);
     Ok(())
+}
+
+// A blank frame or an error screen must never count as a successful package test.
+fn wait_for_screen(
+    view: gpui_kit::Entity<welcome::Desktop>,
+    started: std::time::Instant,
+    w: &gpui_kit::Window,
+    cx: &App,
+) {
+    if let Some(label) = view.read(cx).ready(cx) {
+        timing(true, started, label);
+        w.on_next_frame(|_, cx| cx.quit());
+    } else if started.elapsed() > std::time::Duration::from_secs(30) {
+        timing(true, started, "Startup timeout");
+        cx.quit();
+    } else {
+        w.on_next_frame(move |w, cx| wait_for_screen(view, started, w, cx));
+    }
 }
 
 fn timing(enabled: bool, started: std::time::Instant, event: &str) {
@@ -81,6 +101,15 @@ fn timing(enabled: bool, started: std::time::Instant, event: &str) {
 }
 
 fn main() -> Result<()> {
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--version") {
+        use std::io::Write as _;
+        writeln!(
+            std::io::stdout(),
+            "tonaris-desktop {}",
+            env!("CARGO_PKG_VERSION")
+        )?;
+        return Ok(());
+    }
     let started = std::time::Instant::now();
     let options = Options::parse()?;
     let smoke = options.smoke;

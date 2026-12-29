@@ -316,6 +316,7 @@ impl Workspace {
             covers = covers.child(
                 div()
                     .id(format!("header-{id}"))
+                    .role(gpui_kit::Role::Button)
                     .aria_label(format!("Header from {}", a.title))
                     .cursor_pointer()
                     .rounded_md()

@@ -310,6 +310,7 @@ impl Workspace {
             body = body.child(
                 muted(&effect)
                     .id(format!("scope-{index}"))
+                    .role(gpui_kit::Role::Label)
                     .aria_label(effect)
                     .test_support(),
             );

@@ -1,0 +1,125 @@
+# TS-124. Keep automatic PR checks on a single Linux runner. Build all five
+# installers on demand or on a published release, without write access to the repo.
+name: Desktop
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/desktop.yml
+      - native/**
+      - scripts/*desktop*
+      - scripts/package-*.sh
+      - scripts/test-*.sh
+      - tooling/src/check-desktop.ts
+      - apps/api/openapi/v1.json
+      - apps/web/scripts/desktop-*
+      - apps/web/scripts/native-tables.ts
+      - apps/web/public/art/sleeves/**
+      - apps/web/public/favicon.svg
+      - apps/web/src/features/collection/container-drawings.ts
+      - apps/web/src/features/collection/container-glyphs.tsx
+      - apps/web/src/features/collection/icon-guide.ts
+      - apps/web/src/features/legal/texts.tsx
+      - packages/ui/src/components/logo.tsx
+      - packages/domain/src/accounts.ts
+      - packages/domain/src/containers.ts
+      - packages/domain/src/limits.ts
+      - packages/domain/src/normalize.ts
+      - packages/domain/src/spellings.ts
+      - bun.lock
+      - packages/domain/fixtures/**
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.event_name == 'pull_request' && '["blacksmith-4vcpu-ubuntu-2404"]' || '["blacksmith-4vcpu-ubuntu-2404","blacksmith-4vcpu-ubuntu-2404-arm","macos-15"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux libraries and virtual displays
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ca-certificates cmake curl file libfontconfig1-dev libfreetype-dev \
+            libvulkan-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb-xkb-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libssl-dev pkg-config mesa-vulkan-drivers \
+            xvfb xauth weston desktop-file-utils xdg-utils dbus-x11 fonts-noto-core xz-utils
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: cargo-deny@0.22.3
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native/target
+            native/crates/tonaris-desktop/target
+          key: desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock', 'native/rust-toolchain.toml') }}
+      - run: bun install --frozen-lockfile
+      - name: Check generated assets, Rust, headless tests and licenses
+        run: bun run check:desktop ${{ github.event_name == 'pull_request' && '--debug-only' || '' }}
+      - name: Build and verify the DMG
+        if: github.event_name != 'pull_request' && runner.os == 'macOS'
+        run: |
+          scripts/package-macos-dmg.sh
+          scripts/test-macos-package.sh
+      - name: Build and verify Debian and AppImage packages on X11 and Wayland
+        if: github.event_name != 'pull_request' && runner.os == 'Linux'
+        run: |
+          scripts/package-linux-desktop.sh
+          dbus-run-session -- scripts/test-linux-packages.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: package-${{ runner.os }}-${{ runner.arch }}
+          path: dist/desktop
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  checksums:
+    if: github.event_name != 'pull_request'
+    needs: verify
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist/desktop
+          pattern: package-*
+          merge-multiple: true
+      - run: scripts/desktop-checksums.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Tonaris-desktop
+          path: dist/desktop
+          if-no-files-found: error
+          compression-level: 0

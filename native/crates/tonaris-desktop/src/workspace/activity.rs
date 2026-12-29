@@ -21,6 +21,7 @@ pub(super) struct Activity {
     recent: HashMap<String, Instant>,
     decision: Option<Task<()>>,
     notice: Option<&'static str>,
+    pub(super) announcement: String,
     expanded: HashSet<String>,
     visible: HashMap<String, usize>,
 }
@@ -295,6 +296,28 @@ impl Queue {
             }
         }
     }
+    fn announcement(&self, had_edits: bool) -> String {
+        let mut totals = BTreeMap::new();
+        for row in self.items() {
+            let (group, label, _) = state(row.stage);
+            if group != Group::Completed {
+                *totals.entry(label).or_insert(0_u32) += 1;
+            }
+        }
+        if totals.is_empty() {
+            return if had_edits {
+                "No pending changes".into()
+            } else {
+                String::new()
+            };
+        }
+        let counts = totals
+            .iter()
+            .map(|(label, n)| format!("{label}, {n}"))
+            .collect::<Vec<_>>()
+            .join(". ");
+        format!("{counts}. Open Activity for details.")
+    }
     fn items(&self) -> impl Iterator<Item = &Attempt> {
         self.groups.values().flatten()
     }
@@ -450,6 +473,7 @@ impl Activity {
         Some(
             div()
                 .id(format!("save-{id}"))
+                .role(gpui_kit::Role::Label)
                 .aria_label(label)
                 .flex_shrink_0()
                 .flex()
@@ -491,6 +515,7 @@ impl Workspace {
             a.recent.insert(key, now);
             wake[1] = true;
         }
+        a.announcement = queue.announcement(!a.queue.groups.is_empty());
         a.queue = queue;
         for (start, delay) in wake.into_iter().zip([300, 1200]) {
             if start {
@@ -907,7 +932,7 @@ pub(super) async fn live(
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::demo_window;
+    use super::super::tests::demo_window_at;
     use super::*;
     use anyhow::Context as _;
     use gpui_kit::{TestAppContext, test::TestWindowExt as _};
@@ -915,11 +940,35 @@ mod tests {
     use tonaris_sync::{Paths, Store};
     #[gpui_kit::test]
     fn native_activity(cx: &mut TestAppContext) {
-        let run = exercise(cx);
+        let run = exercise(cx, 1280., 800.);
         assert!(run.is_ok(), "{run:?}");
     }
-    fn exercise(cx: &mut TestAppContext) -> anyhow::Result<()> {
-        let (shell, window, mut events) = demo_window(cx, true)?;
+    #[gpui_kit::test]
+    fn native_activity_compact(cx: &mut TestAppContext) {
+        let run = exercise(cx, 960., 680.);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    #[gpui_kit::test]
+    fn native_activity_wide(cx: &mut TestAppContext) {
+        let run = exercise(cx, 1728., 1080.);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    fn check_announcements(w: &Window) {
+        for (id, name) in [
+            ("Sync status", "Offline"),
+            ("save-progress", "Failed, 1"),
+            ("save-progress", "Conflict, 1"),
+        ] {
+            assert!(
+                w.find_all(id)
+                    .iter()
+                    .any(|entry| entry.label().is_some_and(|s| s.contains(name))),
+                "missing {name}"
+            );
+        }
+    }
+    fn exercise(cx: &mut TestAppContext, width: f32, height: f32) -> anyhow::Result<()> {
+        let (shell, window, mut events) = demo_window_at(cx, true, width, height)?;
         let dir = tempfile::tempdir()?;
         let path = Paths::at(dir.path(), dir.path(), "https://activity.test", "demo")?;
         let mut store = Store::open(path.clone(), None)?;
@@ -959,6 +1008,7 @@ mod tests {
         cx.update_window(window, |_, w, cx| {
             w.render_frame(cx);
             assert_eq!(shell.read(cx).status().0, "Offline");
+            check_announcements(w);
             w.click(format!("review-{key}"), cx);
             w.render_frame(cx);
             assert_eq!(w.find_all("apply").len(), 1);

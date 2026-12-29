@@ -552,6 +552,7 @@ impl Workspace {
         line = line.child(
             div()
                 .id(format!("unit-{key}"))
+                .role(gpui_kit::Role::Button)
                 .aria_label(format!("Select {}", t.name))
                 .aria_selected(checked)
                 .focusable()

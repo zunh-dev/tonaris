@@ -2147,6 +2147,8 @@ The "30 days" was the backup retention the creator first set (TON-97). Render's 
   - Built in TON-29 (`apps/api/src/compression.ts`): JSON and problem responses of 1 KB or more, for clients that accept gzip, with `Vary: Accept-Encoding`.
   - In the API rather than at the host's edge, so it holds on any host (TS-110).
 
+**Native measurements (as built in #736).** The [desktop report](desktop-performance-verification.md) separates import, warm reads, GPUI frames and work through idle. It records the 50,000-album run and the demo startup miss. Keep the approved reference workload below for Q-01.
+
 *Reference workload:*
 
 - 5,000 owned albums in 250 lists and 60 folders, with a maximum depth of 6;
@@ -2199,7 +2201,7 @@ The "30 days" was the backup retention the creator first set (TON-97). Render's 
 
 **TS-122 Verification matrix (Approved 17 October 2026; Q-03).**
 
-- **Native desktop (#719).** Test macOS on Apple Silicon and Linux on both x86_64 and ARM64, each under Wayland and X11. Verify Windows 11 separately in phase D2.
+- **Native desktop (#719).** Test macOS on Apple Silicon and Linux on both x86_64 and ARM64, each under Wayland and X11. Verify Windows 11 separately in phase D2. See the [native keyboard and screen-reader results](accessibility-walkthrough.md#native-desktop) for the VoiceOver and Orca checks in #736.
 - **Desktop web:** the latest two major versions of Chrome, Edge, and Firefox on Windows 11 and macOS (current and previous), plus Safari's latest two majors on macOS.
 - **Mobile:** iOS Safari on the latest two majors; Android Chrome on Android 15 and 16.
 - **Assistive technology:**
@@ -2273,6 +2275,8 @@ Automated: Playwright engines nightly. Manual: an AT walkthrough checklist per m
   **Temporarily disabled** (creator decision, 18 October 2026, to stay within a budget). The job is commented out in the workflow, with instructions for bringing it back. Until then, the full `bun run check` runs locally before every push and before a PR is handed over; it includes `bun test` and the Playwright suite.
 
 **Local desktop checks (#720).** For native changes also run the `check:desktop` Bun script. It checks Rust formatting, Clippy, core and sync tests, headless GPUI tests, a locked release build and cargo-deny. Keep the existing Bun checks in place.
+
+**Desktop builds (as built in #736).** The [Desktop workflow](../.github/workflows/desktop.yml) runs one Linux job on pull requests that touch native code, package scripts or build inputs. It uses `bun run check:desktop --debug-only` to skip release compilation. The headless tests enable AccessKit. The desktop reports changes of mode, search selection, connection state, save errors and moves through live status nodes without moving focus. Manual runs and published releases run the full checks on Apple Silicon and Linux x86_64 and ARM64. The workflow mounts a copy of the Mac image and runs both Linux packages under X11 and Wayland. A successful smoke run reaches a loaded collection. The final job verifies all five files against a SHA-256 manifest and saves the archive in Actions. The workflow has read-only repository access. Developer ID signing and notarization require the optional release settings in the [install guide](../README.md#desktop-client).
 
 Actions are pinned to commit SHAs. **Docker images** are covered by a separate workflow, `.github/workflows/images.yml`. It builds both images and smoke-runs them against Postgres and Mailpit: migrate, seed, health checks, a sign-in email and the web page. To save runner minutes, it runs only when the images' recipe or dependencies change, or by hand, and it isn't a required check. Static checks builds the same bundles (`bun run build`) on every pull request. Still to come:
 - all browser engines nightly. The browser matrix runs them locally with `test:e2e:matrix` (TON-94, TS-122), and WebKit gets plain cookies through `E2E_INSECURE_COOKIES=1`, so it needs no local HTTPS. The nightly run waits for the Tests job's return.

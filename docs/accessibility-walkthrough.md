@@ -17,6 +17,26 @@ real devices: the creator's.
 | S4 | Chrome, Windows | NVDA | By hand |
 | S5 | Chrome, Android | TalkBack | By hand, mobile browsing scope |
 
+## Native desktop
+
+On 29 December 2026, #736 added the following checks for [the GPUI workspace](desktop-design.md) on Apple Silicon and Linux. The web matrix above stays separate. Use the same demo on each platform. Launch with `--demo`, which starts in Late night in Moods.
+
+| Step | Expected result |
+| --- | --- |
+| Press F6 and move down the sidebar. | Locations exposes a tree. Late night has eight albums, Rainy Sundays four and Morning coffee three. Focus moves independently of the current list. |
+| Move to Jazz, expand it with Right and open Spiritual jazz with Return. | The disclosure changes state. The list has two albums. Its name stays in the path. |
+| Press Command-K or Ctrl-K. Type `night`. Move to Night Bus Hymns and press Return. | Search has a text field and a results list. The inspector opens for Night Bus Hymns by Sodium Choir, 1996. The Spotify and Qobuz buttons have names. |
+| Open Search again. Press Tab, Shift-Tab and Escape. | Tab stays in the dialog in either direction. Escape closes it and restores workspace focus. |
+| Press Command-comma or Ctrl-comma, Tab twice and Space. | Settings opens. Focus moves to Toggle sidebar, then Back. Space returns to the previous list. |
+
+**Orca 48.1.** On Linux ARM64 the installed Debian app ran on X11 with AT-SPI and a virtual speech sink. The first run exposed the window and one label. Explicit AccessKit roles now expose the tree, album list, dialogs and buttons. A debug run then caught repeated labels with the same ID. The app now assigns distinct text IDs each frame. The Orca logs included the list names and counts, Search and Results, the matching list while typing, the opened album's title, artist, year and type, both service buttons, Toggle sidebar and Back. At first Orca missed the arrow-key selection in Search. A persistent status now changes its name with the selection. In the retest Orca announced Night Bus Hymns and Sodium Choir on Down before Return. It also read Edit mode and View mode. The bridge logged cache signature warnings.
+
+After selecting Night Bus Hymns in Edit mode, Ctrl-Backspace opened the deletion dialog. Orca read the impact, the 30-day recovery period, Cancel and Move to Trash. After Escape, Orca reused the deletion title for Search. Each dialog now gets its own focus trap ID. On retest Orca announced Search, then the shared list Summer 2026, its owner Mira and its three albums.
+
+**VoiceOver.** On macOS 27.3 the walkthrough sent keys to a copy installed from the DMG. With VoiceOver enabled, the Mac accessibility tree exposed Locations as an outline, individual list rows, the query, the selected result and the opened album. A separate foreground keyboard run confirmed focus on Toggle sidebar and Back. The app lost foreground focus during the VoiceOver run. Check the spoken output on a physical Mac before marking the manual speech pass complete.
+
+**Regression checks.** `bun run check:desktop` builds the AccessKit tree in headless tests. They cover selection state, names, expanded folders, trapped Tab order, shortcuts, editing, search, sharing, settings and conflict review. A regression test presses F6, Shift-Tab and Return and checks that Account opens without selecting an album. The three Activity sizes expose the offline state and the number of failed and conflicting edits. `bun run test:desktop-auth` covers the browser handoff, approvals, live collaboration, failure and retry with disposable accounts. The [stress report](desktop-performance-verification.md) lists the window sizes and fixtures. Manual screen-reader checks of account administration, shared edits, failures, guest links in the browser and other destructive confirmations remain open.
+
 ## What the automated walkthroughs check
 
 The automated walkthroughs are `apps/web/e2e/walkthrough.e2e.ts` and the consent and approval pages in

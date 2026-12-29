@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tonaris
+Comment=Organize your album collection
+Exec=tonaris-desktop
+Icon=dev.zunh.tonaris
+Terminal=false
+StartupWMClass=dev.zunh.tonaris
+Categories=AudioVideo;Audio;Music;
