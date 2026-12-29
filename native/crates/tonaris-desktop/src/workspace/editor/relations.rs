@@ -15,7 +15,7 @@ use gpui_kit::{Context, Div, Stateful, TestSupportExt as _, Window, div, prelude
 use serde_json::json;
 use tonaris_sync::core::wire::{Mutation, Service};
 
-pub(super) fn small(id: String, name: String) -> Stateful<Div> {
+pub(in crate::workspace) fn small(id: String, name: String) -> Stateful<Div> {
     div()
         .id(id)
         .role(gpui_kit::Role::Button)
@@ -23,7 +23,7 @@ pub(super) fn small(id: String, name: String) -> Stateful<Div> {
         .flex()
         .min_w_0()
         .items_center()
-        .h(px(26.))
+        .h(px(28.))
         .rounded_md()
         .px(px(5.))
         .text_size(px(12.))
@@ -38,6 +38,14 @@ pub(super) fn small(id: String, name: String) -> Stateful<Div> {
         .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
 }
 impl Editor {
+    pub(super) fn membership(&self, id: &str, add: bool) -> Result<Mutation, String> {
+        let verb = if add {
+            "membership.add"
+        } else {
+            "membership.remove"
+        };
+        command(verb, json!({"listId":id,"albumId":self.id}))
+    }
     fn link_row(&self, s: &Stream, cx: &Context<'_, Workspace>) -> Div {
         let service = s.service.clone();
         let name = label(&service);
@@ -122,7 +130,11 @@ impl Workspace {
             && let Some(e) = &mut self.inspector.editor
         {
             e.editing_link = Some(service.as_str().to_string());
-            e.focus(service.as_str(), w, cx);
+            e.fields[service.as_str()].update(cx, |field, cx| {
+                field.set_placeholder("Album or track link", w, cx);
+                field.focus(w, cx);
+                field.select_all(w, cx);
+            });
             cx.notify();
         }
     }
@@ -178,12 +190,7 @@ impl Workspace {
         if e.lists.contains(id) == add {
             return;
         }
-        let verb = if add {
-            "membership.add"
-        } else {
-            "membership.remove"
-        };
-        let Ok(edit) = command(verb, json!({"listId":id,"albumId":e.id})) else {
+        let Ok(edit) = e.membership(id, add) else {
             return;
         };
         if add {
@@ -191,7 +198,6 @@ impl Workspace {
         } else {
             e.lists.remove(id);
         }
-        e.initial.clone_from(&e.lists);
         e.picker = None;
         let action = if add { "Added to" } else { "Removed from" };
         self.album_undo(format!("{action} {name}"), inverse(&edit), cx);
@@ -223,8 +229,8 @@ impl Workspace {
                     .rounded_full()
                     .overflow_hidden()
                     .border_1()
-                    .border_color(tint.opacity(0.45))
-                    .bg(tint.opacity(0.10))
+                    .border_color(tint.opacity(0.40))
+                    .bg(tint.opacity(0.16))
                     .child(
                         small(format!("chip-{id}"), item.name.clone())
                             .h(px(23.))

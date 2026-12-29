@@ -1,5 +1,14 @@
-use super::{Workspace, capture::command, content::note, editor::input, page};
+mod applied;
+use super::{
+    Workspace,
+    capture::command,
+    content::note,
+    controls::{character_count, line, muted},
+    editor::input,
+    page,
+};
 use crate::style;
+pub(super) use applied::Applied;
 use gpui_cn::{InputState, TextareaState};
 use gpui_kit::{App, Div, Entity, TestSupportExt as _, Window, div, prelude::*, px, rgb};
 use serde_json::{Value, json};
@@ -48,11 +57,15 @@ impl Entry {
             area.update(cx, |v, cx| v.set_value(initial.clone(), w, cx));
             area
         });
+        let input = input(initial, w, cx);
+        if field.r#type == FieldType::Date {
+            input.update(cx, |f, cx| f.set_placeholder("YYYY-MM-DD", w, cx));
+        }
         Self {
             field,
             applied: base.is_some(),
             base,
-            input: input(initial, w, cx),
+            input,
             choice: value,
             calendar: None,
             text,
@@ -226,10 +239,14 @@ impl Entry {
                         .accessibility_label(name)
                         .h(px(90.)),
                 )
-                .child(note(format!(
-                    "{} / {MAX_TEXT_VALUE_LENGTH} characters",
-                    text.read(cx).value().chars().count()
-                )));
+                .child(
+                    muted(character_count(
+                        text.read(cx).value().chars().count(),
+                        MAX_TEXT_VALUE_LENGTH,
+                    ))
+                    .text_color(rgb(style::FG_TERTIARY))
+                    .text_right(),
+                );
         }
         let choices: Vec<_> = match self.field.r#type {
             FieldType::YesNo => {
@@ -242,7 +259,7 @@ impl Entry {
                     &format!("option-{index}"),
                     key,
                     cx,
-                    move |v, key, _, cx| {
+                    move |v, key, w, cx| {
                         if let Some(entry) = v.active_field(index) {
                             entry.choice = match key {
                                 "yes" => json!(true),
@@ -250,7 +267,7 @@ impl Entry {
                                 _ => Value::Null,
                             };
                         }
-                        cx.notify();
+                        v.custom_choice(w, cx);
                     },
                 );
             }
@@ -261,21 +278,13 @@ impl Entry {
                 .map(|o| (o.label.clone(), json!(o.id)))
                 .collect(),
             _ => {
-                let row = row
-                    .child(note(if self.field.r#type == FieldType::Date {
-                        "Date · YYYY-MM-DD"
-                    } else {
-                        "Decimal number"
-                    }))
-                    .child(
-                        style::input(&self.input)
-                            .id(format!("value-{}", self.field.id))
-                            .accessibility_label(name),
-                    );
+                let control = style::input(&self.input)
+                    .id(format!("value-{}", self.field.id))
+                    .accessibility_label(name);
                 return if self.field.r#type == FieldType::Date {
-                    row.child(self.date_picker(index, cx))
+                    self.date_picker(index, div().flex_1().min_w_0().child(control), cx)
                 } else {
-                    row
+                    row.child(muted("Decimal number")).child(control)
                 };
             }
         };
@@ -317,11 +326,11 @@ impl Entry {
                     .hover(|d| d.bg(rgb(style::BG_HOVER)))
                     .child(super::controls::checkmark(self.includes(&value)))
                     .child(note(label))
-                    .on_click(cx.listener(move |v, _, _, cx| {
+                    .on_click(cx.listener(move |v, _, w, cx| {
                         if let Some(entry) = v.active_field(index) {
                             entry.toggle(&value);
                         }
-                        cx.notify();
+                        v.custom_choice(w, cx);
                     })),
             );
         }
@@ -372,23 +381,20 @@ impl Entry {
                             .when(!active, |d| d.opacity(0.)),
                     )
                     .child(div().min_w_0().truncate().child(label))
-                    .on_click(cx.listener(move |v, _, _, cx| {
+                    .on_click(cx.listener(move |v, _, w, cx| {
                         if let Some(entry) = v.active_field(index) {
                             entry.choice.clone_from(&value);
                         }
-                        cx.notify();
+                        v.custom_choice(w, cx);
                     }))
                     .test_support(),
             );
         }
         div().child(list)
     }
-    fn date_picker(&self, index: usize, cx: &Context<'_, Workspace>) -> Div {
-        use super::toolbar::button;
-        use time::{Date, Month, OffsetDateTime};
-        let raw = self.input.read(cx).value().to_string();
-        let initial = raw
-            .split_once('-')
+    fn calendar_month(raw: &str) -> (i32, time::Month) {
+        use time::{Month, OffsetDateTime};
+        raw.split_once('-')
             .and_then(|(y, rest)| {
                 let year = y.parse::<i32>().ok().filter(|y| (100..=9999).contains(y))?;
                 let month = Month::try_from(rest.split_once('-')?.0.parse::<u8>().ok()?).ok()?;
@@ -397,21 +403,31 @@ impl Entry {
             .unwrap_or_else(|| {
                 let now = OffsetDateTime::now_utc();
                 (now.year(), now.month())
-            });
-        let mut body = div().flex().flex_col().gap(px(4.)).w(px(252.)).child(
-            button("Choose date")
-                .child(if self.calendar.is_some() {
-                    "Hide calendar"
-                } else {
-                    "Choose date…"
-                })
-                .test_support()
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    if let Some(e) = v.active_field(index) {
-                        e.calendar = e.calendar.is_none().then_some(initial);
-                    }
-                    cx.notify();
-                })),
+            })
+    }
+    fn date_picker(&self, index: usize, input: Div, cx: &Context<'_, Workspace>) -> Div {
+        use super::toolbar::button;
+        use time::{Date, Month};
+        let raw = self.input.read(cx).value().to_string();
+        let initial = Self::calendar_month(&raw);
+        let mut body = div().flex().flex_col().gap(px(4.)).child(
+            line().child(input).child(
+                button("Choose date")
+                    .px(px(6.))
+                    .h(px(32.))
+                    .child(if self.calendar.is_some() {
+                        "Hide calendar"
+                    } else {
+                        "Choose date…"
+                    })
+                    .test_support()
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        if let Some(e) = v.active_field(index) {
+                            e.calendar = e.calendar.is_none().then_some(initial);
+                        }
+                        cx.notify();
+                    })),
+            ),
         );
         let Some((year, month)) = self.calendar else {
             return body;
@@ -436,6 +452,7 @@ impl Entry {
         };
         body = body.child(
             div()
+                .w(px(252.))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -443,7 +460,7 @@ impl Entry {
                 .child(format!("{month} {year}"))
                 .child(change("Next month", "›", next)),
         );
-        let mut grid = div().flex().flex_wrap();
+        let mut grid = div().w(px(252.)).flex().flex_wrap();
         for day in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] {
             grid = grid.child(note(day).w(px(36.)).text_center().text_size(px(11.)));
         }
@@ -477,7 +494,7 @@ impl Entry {
                                 .update(cx, |field, cx| field.set_value(label.clone(), w, cx));
                             e.calendar = None;
                         }
-                        cx.notify();
+                        v.custom_choice(w, cx);
                     })),
             );
         }

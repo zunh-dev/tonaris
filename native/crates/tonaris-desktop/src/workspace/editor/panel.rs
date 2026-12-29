@@ -11,7 +11,7 @@ use crate::{
 };
 use gpui_kit::{Context, Div, FontWeight, TestSupportExt as _, div, prelude::*, px, rgb};
 use serde_json::Value;
-use tonaris_sync::core::{normalize::space, wire::Album};
+use tonaris_sync::core::wire::Album;
 
 impl Editor {
     pub(super) fn issue(&self, key: &str) -> Option<Div> {
@@ -140,18 +140,6 @@ impl Editor {
             .child(hint(sort))
     }
     fn album_description(&self, cx: &Context<'_, Workspace>) -> Div {
-        let count = self
-            .description
-            .read(cx)
-            .value()
-            .trim_matches(space)
-            .chars()
-            .count();
-        let length = if count < 1000 {
-            count.to_string()
-        } else {
-            format!("{},{:03}", count / 1000, count % 1000)
-        };
         column()
             .gap(px(9.))
             .child(section("Description"))
@@ -169,7 +157,7 @@ impl Editor {
                 line()
                     .justify_between()
                     .child(hint("Simple Markdown"))
-                    .child(hint(&format!("{length} / 2,000"))),
+                    .child(hint(&self.description_count(cx))),
             )
     }
 }
@@ -178,6 +166,49 @@ fn hint(text: &str) -> Div {
     muted(text).text_color(rgb(style::FG_TERTIARY))
 }
 impl Workspace {
+    pub(in crate::workspace) fn album_properties(
+        id: &str,
+        count: usize,
+        services: impl Iterator<Item = &'static str>,
+    ) -> Div {
+        let property = |name: &'static str, text: String| {
+            line()
+                .items_start()
+                .child(hint(name).w(px(90.)).flex_shrink_0())
+                .child(
+                    muted(text)
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(rgb(style::FG_PRIMARY)),
+                )
+        };
+        let mut body = column().gap(px(8.)).child(section("Properties"));
+        if let Some(date) = tonaris_sync::core::ids::timestamp(id).and_then(|ms| {
+            time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok()
+        }) {
+            body = body.child(property(
+                "Added",
+                format!("{} {} {}", date.day(), date.month(), date.year()),
+            ));
+        }
+        let links = services.collect::<Vec<_>>().join(", ");
+        body.child(property(
+            "In lists",
+            if count == 0 {
+                "None, in Unsorted".into()
+            } else {
+                count.to_string()
+            },
+        ))
+        .child(property(
+            "Links",
+            if links.is_empty() {
+                "None".into()
+            } else {
+                links
+            },
+        ))
+    }
     pub(in crate::workspace) fn album_edit_form(
         &self,
         e: &Editor,
@@ -199,6 +230,14 @@ impl Workspace {
             .child(e.album_links(cx));
         self.album_fields(body, &a.id, cx)
             .child(self.membership_panel(e, cx))
+            .child(Self::album_properties(
+                &a.id,
+                e.lists.len(),
+                e.streams
+                    .iter()
+                    .filter(|s| s.old.is_some())
+                    .map(|s| super::label(&s.service)),
+            ))
             .pb(px(28.))
     }
     pub(in crate::workspace) fn album_actions(&self, a: &Album, cx: &Context<'_, Self>) -> Div {

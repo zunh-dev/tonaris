@@ -843,6 +843,8 @@ impl Workspace {
             }
             self.drawer = !self.drawer;
             self.nav.current.panel = false;
+            self.nav.current.selection = None;
+            self.nav.current.standalone = false;
         } else {
             self.device.sidebar_hidden = !self.device.sidebar_hidden;
             self.save();
@@ -1146,6 +1148,25 @@ impl Workspace {
         }
     }
     fn album_open(&self) -> bool {
+        self.nav.current.panel
+            && !self.drawer
+            && self.field_access()
+            && self.nav.current.selection.as_ref().is_some_and(|id| {
+                self.page
+                    .as_ref()
+                    .is_some_and(|p| p.albums.contains_key(id))
+            })
+    }
+    fn edit_open_album(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        if !self.album_open() || !self.finish_editor(w, cx) {
+            return false;
+        }
+        if !self.device.editing {
+            self.toggle_edit(w, cx);
+        }
+        if let Some(page) = self.page.clone() {
+            self.prepare_album(&page, w, cx);
+        }
         self.inspector
             .editor
             .as_ref()

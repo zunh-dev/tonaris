@@ -523,6 +523,19 @@ impl Workspace {
             }
             body = body.child(chips);
         }
+        if self.field_access() {
+            let count = self
+                .content_copy()
+                .memberships(&a.id)
+                .map_or(0, |rows| rows.len());
+            let links = p
+                .links
+                .get(&a.id)
+                .into_iter()
+                .flatten()
+                .map(|l| super::service::label(&l.service));
+            body = body.child(Self::album_properties(&a.id, count, links));
+        }
         body
     }
     fn reveal_at(&mut self, at: usize, cx: &mut Context<'_, Self>) -> Option<String> {
@@ -584,7 +597,7 @@ impl Workspace {
             bar = bar.child(
                 button(name)
                     .w(px(26.))
-                    .when(n < 2, |d| {
+                    .when(target == at, |d| {
                         d.opacity(0.35)
                             .tab_stop(false)
                             .cursor_default()
@@ -593,7 +606,7 @@ impl Workspace {
                     .tooltip(move |_, cx| gpui_cn::Tooltip::build(name, cx))
                     .child(icon(key, style::FG_SECONDARY))
                     .on_click(cx.listener(move |v, _, w, cx| {
-                        if n > 1 && v.finish_editor(w, cx) {
+                        if target != at && v.finish_editor(w, cx) {
                             v.open_at(target, w, cx);
                             v.inspector.review = review;
                         }
@@ -705,5 +718,7 @@ mod tests {
         assert_eq!(super::Stats::adjacent(&stats.missing, 0, true), Some(2));
         assert_eq!(super::Stats::adjacent(&stats.missing, 2, false), Some(4));
         assert_eq!(super::Stats::adjacent(&stats.missing, 3, true), Some(4));
+        assert_eq!(super::Stats::adjacent(&[4], 2, true), Some(4));
+        assert_eq!(super::Stats::adjacent(&[4], 4, true), Some(4));
     }
 }

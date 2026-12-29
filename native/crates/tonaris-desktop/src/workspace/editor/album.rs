@@ -75,9 +75,9 @@ impl Editor {
         }
     }
     pub(in crate::workspace) fn changed(&self, cx: &App) -> bool {
-        self.kind != self.base["releaseType"]
+        self.custom.iter().any(|a| a.dirty(cx))
+            || self.kind != self.base["releaseType"]
             || self.live != self.base["isLive"]
-            || self.lists != self.initial
             || TEXT.iter().any(|k| self.typed(k, cx) != self.original(k))
             || self
                 .streams
@@ -115,7 +115,6 @@ impl Editor {
         self.live = self.base["isLive"].clone();
         if self.observed_lists != lists {
             self.lists.clone_from(&lists);
-            self.initial.clone_from(&lists);
             self.observed_lists = lists;
         }
         for stream in &mut self.streams {
@@ -164,7 +163,6 @@ impl Editor {
                 field.update(cx, |f, cx| f.set_value(value, w, cx));
             }
         }
-        self.initial.clone_from(&self.lists);
     }
 }
 
@@ -199,12 +197,17 @@ impl Workspace {
                     {
                         e.reload = false;
                         e.refresh(p, lists, w, cx);
+                        self.refresh_custom(w, cx);
                     }
                 }
                 return;
             }
         }
+        if id.is_none() && self.inspector.editor.is_none() {
+            return;
+        }
         self.inspector.editor = id.and_then(|id| Editor::new(self, p, id, None, w, cx));
+        self.refresh_custom(w, cx);
     }
     pub(super) fn editor_event(
         &mut self,
@@ -235,6 +238,11 @@ impl Workspace {
         if !matches!(event, InputEvent::Blur) && !enter {
             return;
         }
+        // Opening a link editor already committed the previous field. Its
+        // delayed blur must not dismiss the URL that just received focus.
+        if !enter && e.editing_link.as_deref().is_some_and(|link| link != key) {
+            return;
+        }
         if self.save_editor(w, cx) && enter {
             self.focus.focus(w, cx);
         }
@@ -247,21 +255,25 @@ impl Workspace {
         let Some(e) = &mut self.inspector.editor else {
             return true;
         };
-        if let Some(key) = e.editing_link.take()
-            && e.value(&key, cx).is_empty()
+        let replacing = e.editing_link.take();
+        if let Some(key) = &replacing
+            && e.value(key, cx).is_empty()
             && let Some(url) = e
                 .streams
                 .iter()
                 .find(|s| s.key() == key)
                 .and_then(|s| s.old.clone())
         {
-            e.set(&key, url, w, cx);
+            e.set(key, url, w, cx);
         }
         match e.edits(cx) {
             Ok(commands) => {
                 e.error = None;
                 if e.changed(cx) {
                     e.accepted(w, cx);
+                }
+                if commands.is_empty() && replacing.is_some() {
+                    e.reload = true;
                 }
                 if !commands.is_empty() {
                     self.content_action(Action::Edit(commands));

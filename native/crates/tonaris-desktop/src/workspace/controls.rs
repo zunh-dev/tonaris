@@ -42,6 +42,17 @@ pub(super) fn title(text: impl Into<String>) -> Div {
         .font_weight(FontWeight(570.))
         .child(style::label(text))
 }
+pub(super) fn character_count(count: usize, limit: usize) -> String {
+    let number = |n: usize| {
+        if n < 1000 {
+            n.to_string()
+        } else {
+            format!("{},{:03}", n / 1000, n % 1000)
+        }
+    };
+    format!("{} / {}", number(count), number(limit))
+}
+
 pub(super) fn muted(text: impl Into<String>) -> Div {
     super::content::note(text.into())
         .text_size(px(12.))

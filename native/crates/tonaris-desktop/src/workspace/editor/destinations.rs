@@ -101,7 +101,7 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !self.finish_editor(w, cx) || !self.field_access() {
+        if !self.edit_open_album(w, cx) {
             return;
         }
         let lists = Lists::new(self);
@@ -207,7 +207,7 @@ impl Workspace {
             results = results.child(
                 small(format!("membership-{}", row.id), format!("Add to {path}"))
                     .flex_shrink_0()
-                    .h(px(36.))
+                    .h(px(32.))
                     .gap(px(8.))
                     .px(px(8.))
                     .text_size(px(13.))

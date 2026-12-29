@@ -60,18 +60,18 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) -> bool {
         if self.dialog.is_some()
-            || !self.field_access()
+            || !self.album_open()
             || text.trim().is_empty()
             || text.trim_start().starts_with(['{', '['])
-            || !self
+            || self
                 .inspector
                 .editor
                 .as_ref()
-                .is_some_and(|e| e.panel() && !e.focused(w, cx))
+                .is_some_and(|e| e.focused(w, cx))
         {
             return false;
         }
-        if !self.finish_editor(w, cx) {
+        if !self.edit_open_album(w, cx) {
             return true;
         }
         let Some(e) = &self.inspector.editor else {

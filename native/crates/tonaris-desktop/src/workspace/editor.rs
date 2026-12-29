@@ -17,6 +17,7 @@ use gpui_cn::{InputEvent, InputState, TextareaState};
 use gpui_kit::{
     App, Div, Entity, Focusable as _, TestSupportExt as _, Window, div, prelude::*, px, rgb,
 };
+pub(super) use relations::small;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use tonaris_sync::core::{
@@ -79,6 +80,7 @@ pub(super) struct Editor {
     pub route: String,
     pub album: bool,
     pub reload: bool,
+    pub custom: Vec<super::field_form::Applied>,
     observed: Value,
     editing_link: Option<String>,
     observed_lists: BTreeSet<String>,
@@ -92,7 +94,6 @@ pub(super) struct Editor {
     show_all: bool,
     picker: Option<destinations::Lists>,
     lists: BTreeSet<String>,
-    initial: BTreeSet<String>,
     pub error: Option<(&'static str, &'static str)>,
 }
 fn text(v: &Value) -> String {
@@ -254,6 +255,7 @@ impl Editor {
             route: p.route.clone(),
             picker: None,
             reload: false,
+            custom: vec![],
             observed: base.clone(),
             editing_link: None,
             observed_lists: lists.clone(),
@@ -265,7 +267,6 @@ impl Editor {
             description,
             streams,
             show_all: false,
-            initial: lists.clone(),
             lists,
             inline,
             error: None,
@@ -301,6 +302,9 @@ impl Editor {
     }
     // Never keep a remote base, other memberships or unchanged owner values.
     pub(super) fn take_input(&self, cx: &App, lines: &mut Vec<String>) {
+        for a in &self.custom {
+            a.entry.take_input(cx, lines);
+        }
         for (key, f) in &self.fields {
             let raw = f.read(cx).value();
             let original = self
@@ -354,9 +358,11 @@ impl Editor {
         self.set(service.as_str(), url.to_owned(), w, cx);
     }
     pub fn focused(&self, w: &Window, cx: &App) -> bool {
-        self.fields
-            .values()
-            .any(|f| f.read(cx).focus_handle(cx).is_focused(w))
+        self.custom.iter().any(|a| a.focused(w, cx))
+            || self
+                .fields
+                .values()
+                .any(|f| f.read(cx).focus_handle(cx).is_focused(w))
             || self.description.read(cx).focus_handle(cx).is_focused(w)
     }
     fn focus(&self, key: &str, w: &mut Window, cx: &mut App) {
@@ -469,7 +475,6 @@ impl Editor {
                 &json!({"artworkUrl":(!url.is_empty()).then_some(url)}),
             )?;
             self.links(&mut edits, cx)?;
-            self.memberships(&mut edits)?;
         } else {
             let name = self.value("name", cx);
             if name.is_empty() || name.chars().count() > MAX_NAME_LENGTH {
@@ -509,22 +514,6 @@ impl Editor {
                 "link.set"
             };
             edits.push(page::edit(command, args, json!({"url":s.old})).ok_or(ERROR)?);
-        }
-        Ok(())
-    }
-    fn memberships(&self, edits: &mut Vec<Mutation>) -> Check<()> {
-        for list in self
-            .lists
-            .difference(&self.initial)
-            .chain(self.initial.difference(&self.lists))
-        {
-            let name = if self.lists.contains(list) {
-                "membership.add"
-            } else {
-                "membership.remove"
-            };
-            let id = Ids::default().generate().map_err(|_| ERROR)?;
-            edits.push(serde_json::from_value(json!({"name":name,"mutationId":id.to_string(),"args":{"listId":list,"albumId":self.id}})).map_err(|_|ERROR)?);
         }
         Ok(())
     }
@@ -609,14 +598,17 @@ impl Editor {
                 .test_support(),
         )
     }
-    fn description_field(&self, cx: &App) -> Div {
-        let len = self
+    fn description_count(&self, cx: &App) -> String {
+        let count = self
             .description
             .read(cx)
             .value()
             .trim_matches(tonaris_sync::core::normalize::space)
             .chars()
             .count();
+        super::controls::character_count(count, MAX_DESCRIPTION_LENGTH)
+    }
+    fn description_field(&self, cx: &App) -> Div {
         div()
             .flex()
             .flex_col()
@@ -626,7 +618,7 @@ impl Editor {
                     .flex()
                     .justify_between()
                     .child(caption("Description · Markdown"))
-                    .child(caption(format!("{len} / {MAX_DESCRIPTION_LENGTH}"))),
+                    .child(caption(self.description_count(cx))),
             )
             .child(
                 style::textarea(&self.description)
@@ -742,6 +734,7 @@ impl Workspace {
         let requested = inline;
         let inline = inline.filter(|_| !p.gatefold && w.viewport_size().width >= px(1100.));
         self.inspector.editor = Editor::new(self, p, super::page::raw(id), inline, w, cx);
+        self.refresh_custom(w, cx);
         if let Some(edit) = &self.inspector.editor {
             self.nav.current.panel = true;
             if let Some(key) = requested {
@@ -769,11 +762,10 @@ impl Workspace {
             || !self.recovered.is_empty()
             || !self.drafts.is_empty()
             || self.header.as_ref().is_some_and(|h| h.start != h.draft)
-            || self
-                .inspector
-                .editor
-                .as_ref()
-                .is_some_and(|e| !e.edits(cx).is_ok_and(|commands| commands.is_empty()))
+            || self.inspector.editor.as_ref().is_some_and(|e| {
+                e.custom.iter().any(|a| a.dirty(cx))
+                    || !e.edits(cx).is_ok_and(|commands| commands.is_empty())
+            })
     }
     pub(super) fn revert_field(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(e) = &mut self.inspector.editor else {
@@ -783,7 +775,9 @@ impl Workspace {
             self.cancel_editor(w, cx);
             return;
         }
-        if e.description.read(cx).focus_handle(cx).is_focused(w) {
+        if let Some(a) = e.custom.iter_mut().find(|a| a.focused(w, cx)) {
+            a.restore(w, cx);
+        } else if e.description.read(cx).focus_handle(cx).is_focused(w) {
             e.description
                 .update(cx, |v, cx| v.set_value(text(&e.base["description"]), w, cx));
         } else if let Some((key, _)) = e
@@ -806,6 +800,9 @@ impl Workspace {
         cx.notify();
     }
     pub(super) fn save_editor(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        if !self.finish_custom(w, cx) {
+            return false;
+        }
         let share = self.shared_root().is_some();
         if share && self.inspector.editor.is_some() && !self.field_access() {
             return false;
@@ -939,7 +936,7 @@ mod tests {
             shell.update(cx, |v, cx| -> anyhow::Result<_> {
                 let page = v.page.clone().context("list")?;
                 let id = page.order[0].clone();
-                let mut editor = Editor::new(v, &page, &id, None, w, cx).context("editor")?;
+                let editor = Editor::new(v, &page, &id, None, w, cx).context("editor")?;
                 assert!(editor.edits(cx).is_ok_and(|items| items.is_empty()));
                 editor
                     .description
@@ -948,14 +945,12 @@ mod tests {
                 editor
                     .description
                     .update(cx, |f, cx| f.set_value("**Favourite**", w, cx));
-                editor.lists.clear();
-                let remove = editor.edits(cx).map_err(|(_, msg)| anyhow::anyhow!(msg))?;
-                assert_eq!(remove.len(), editor.initial.len() + 1);
+                let mut remove = editor.edits(cx).map_err(|(_, msg)| anyhow::anyhow!(msg))?;
                 let mut restore = vec![];
-                std::mem::swap(&mut editor.lists, &mut editor.initial);
-                editor
-                    .memberships(&mut restore)
-                    .map_err(|(_, msg)| anyhow::anyhow!(msg))?;
+                for list in &editor.lists {
+                    remove.push(editor.membership(list, false).map_err(anyhow::Error::msg)?);
+                    restore.push(editor.membership(list, true).map_err(anyhow::Error::msg)?);
+                }
                 Ok((id, remove, restore))
             })
         })??;
