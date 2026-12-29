@@ -1,6 +1,59 @@
 //! Value entry for album fields (FR-03.10).
 use crate::{normalize::space, tables::MAX_TEXT_VALUE_LENGTH, wire::FieldType};
 
+/// # Errors
+/// Returns the field or option conflict after applying X-06.
+pub fn unique<'a>(
+    raw: &str,
+    names: impl Iterator<Item = &'a str>,
+    option: bool,
+) -> Result<String, String> {
+    use crate::{normalize::name_key, tables::MAX_NAME_LENGTH};
+    let text = raw.trim_matches(space);
+    if text.is_empty() {
+        return Err(if option {
+            "Give each option a label."
+        } else {
+            "Give the field a name."
+        }
+        .to_owned());
+    }
+    if text.chars().count() > MAX_NAME_LENGTH {
+        return Err(format!(
+            "{} can be at most {MAX_NAME_LENGTH} characters.",
+            if option { "Labels" } else { "Names" }
+        ));
+    }
+    let key = name_key(text);
+    for other in names {
+        if name_key(other) == key {
+            return Err(format!(
+                "'{other}' already exists. Choose another {}.",
+                if option { "label" } else { "name" }
+            ));
+        }
+    }
+    Ok(text.to_owned())
+}
+
+/// Clear only the selected option, keeping the field applied.
+pub fn deselect(value: &mut serde_json::Value, option: &str) -> bool {
+    if let Some(items) = value.as_array_mut() {
+        let n = items.len();
+        items.retain(|i| i != option);
+        if n == items.len() {
+            return false;
+        }
+        if !items.is_empty() {
+            return true;
+        }
+    } else if value.as_str() != Some(option) {
+        return false;
+    }
+    *value = serde_json::Value::Null;
+    true
+}
+
 fn decimal(text: &str) -> bool {
     let number = text.strip_prefix('-').unwrap_or(text);
     let digits = |part: &str| part.bytes().all(|c| c.is_ascii_digit());

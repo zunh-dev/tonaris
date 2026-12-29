@@ -1,3 +1,4 @@
+mod active_share;
 mod auth;
 mod backend;
 mod browse;

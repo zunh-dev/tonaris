@@ -31,13 +31,36 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         match item.id.as_str() {
-            "settings" => body.child(note(self.library.name.clone())).child(
-                button("Account")
-                    .w(px(100.))
-                    .bg(rgb(style::BG_SELECTED))
-                    .child("Account")
-                    .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Account, w, cx))),
-            ),
+            "settings" => {
+                let body = body.child(
+                    div()
+                        .flex()
+                        .gap(px(4.))
+                        .child(
+                            button("Account")
+                                .px(px(12.))
+                                .when(!self.fields.settings, |d| d.bg(rgb(style::BG_SELECTED)))
+                                .child("Account")
+                                .on_click(cx.listener(|v, _, w, cx| {
+                                    v.fields.settings = false;
+                                    v.open(Dialog::Account, w, cx);
+                                })),
+                        )
+                        .child(
+                            button("Custom fields")
+                                .px(px(12.))
+                                .when(self.fields.settings, |d| d.bg(rgb(style::BG_SELECTED)))
+                                .child("Custom fields")
+                                .on_click(cx.listener(|v, _, _, cx| v.field_settings(cx)))
+                                .test_support(),
+                        ),
+                );
+                if self.fields.settings {
+                    self.definitions(body, cx)
+                } else {
+                    body.child(note(self.library.name.clone()))
+                }
+            }
             "activity" => self.activity(body, cx),
             "map" => body.child(note(format!(
                 "{} folders and lists",

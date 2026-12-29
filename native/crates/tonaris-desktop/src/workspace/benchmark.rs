@@ -70,6 +70,7 @@ fn sample(store: &Store) -> Result<(Library, Vec<crate::navigation::Item>)> {
     device.last_view = Some(first.id.clone());
     store.remember(&device)?;
     let data = Library {
+        share: None,
         copy: store.snapshot(),
         demo: Some(crate::backend::DemoBackend::open()?.shared),
         inbox: None,

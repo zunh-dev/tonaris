@@ -76,6 +76,7 @@ impl Workspace {
     }
     pub(super) fn popup(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let (title, width) = match kind {
+            Dialog::Field => (self.field_title(), 480.),
             Dialog::Manage => (self.manage_title(), 500.),
             Dialog::Index => ("Go to album", 410.),
             Dialog::Position => ("Move to position", 300.),
@@ -136,9 +137,10 @@ impl Workspace {
         div()
             .absolute()
             .inset_0()
-            .when(matches!(kind, Dialog::Manage | Dialog::Add), |d| {
-                d.bg(gpui_kit::rgba((style::BG_APP << 8) | 0x99))
-            })
+            .when(
+                matches!(kind, Dialog::Manage | Dialog::Add | Dialog::Field),
+                |d| d.bg(gpui_kit::rgba((style::BG_APP << 8) | 0x99)),
+            )
             .occlude()
             .flex()
             .flex_col()
@@ -160,6 +162,7 @@ impl Workspace {
     fn popup_body(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
         match kind {
+            Dialog::Field => self.field_body(body, cx),
             Dialog::Manage => self.manage_body(body, cx),
             Dialog::Index | Dialog::Position => self.index_form(body, cx),
             Dialog::Browser => Self::browser(body, cx),

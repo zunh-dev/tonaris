@@ -49,6 +49,7 @@ pub(super) fn patch(view: Option<&str>, from: &Value, mut changes: Value) -> Opt
 
 pub(super) struct Page {
     pub route: String,
+    pub shared_fields: Option<super::fields::Definitions>,
     pub saved: Value,
     pub defaults: Value,
     pub sort: SortMode,
@@ -110,6 +111,9 @@ fn records(data: &Library, item: &Item) -> Result<Vec<Album>> {
     }
     let id = raw(&item.id);
     if item.id.starts_with("shared/") {
+        if let Some(copy) = data.shared(&item.id) {
+            return entries_for(copy, id);
+        }
         let Some(share) = data.demo.as_ref() else {
             return Ok(vec![]);
         };
@@ -164,7 +168,9 @@ impl Page {
                     .cloned()
                     .collect::<Vec<_>>()
             } else {
-                copy.group("link", &a.id)?
+                data.shared(&item.id)
+                    .unwrap_or(copy)
+                    .group("link", &a.id)?
                     .iter()
                     .map(Link::deserialize)
                     .collect::<Result<Vec<_>, _>>()?
@@ -284,6 +290,11 @@ impl Page {
             stats: super::inspector::Stats::default(),
             candidates,
             route: item.id.clone(),
+            shared_fields: data
+                .shared(&item.id)
+                .filter(|s| s.access == tonaris_sync::Access::Edit)
+                .map(|s| super::fields::Definitions::read(s, false, &s.saves()?))
+                .transpose()?,
             description: item.description.clone(),
             saved,
             defaults,

@@ -335,6 +335,24 @@ impl CollectionSnapshot {
         self.check()?;
         crate::outbox::reports(&locked(&self.read)?.db)
     }
+    /// Only the in-memory demo stores trashed album details locally.
+    /// # Errors
+    /// Fails for a server-backed collection or invalid demo records.
+    pub fn demo_trashed_fields(&self) -> Result<Vec<Value>> {
+        self.check()?;
+        let read = locked(&self.read)?;
+        let mut query = read
+            .db
+            .prepare("SELECT body FROM recycled WHERE kind='fieldValue'")?;
+        let rows = query
+            .query_map([], |r| r.get::<_, String>(0))?
+            .map(|r| Ok(serde_json::from_str(&r?)?))
+            .collect::<Result<_>>()?;
+        drop(query);
+        drop(read);
+        Ok(rows)
+    }
+
     /// One scan for the list badges, without decoding album or membership records.
     /// # Errors
     /// Returns storage or access errors.

@@ -172,6 +172,7 @@ pub async fn live(
     let inbox = crate::backend::inbox(api).await;
     anyhow::ensure!(inbox.shared.is_some(), "missing shared outline");
     let data = Library {
+        share: None,
         copy: session.snapshot(),
         name: user.name.clone(),
         artwork: None,
@@ -320,6 +321,7 @@ fn exercise_reset(cx: &mut TestAppContext) -> anyhow::Result<()> {
     let (_temp, mut store) = local_store()?;
     let screen = |copy| {
         Screen::Library(Library {
+            share: None,
             copy,
             name: "Robin".into(),
             artwork: None,
@@ -608,6 +610,7 @@ async fn sync_positions(
     assert_eq!(updated.albums[id].artwork_url.as_ref(), Some(&cover));
     assert_eq!(updated.albums[id].recording_year_start, Some(2001));
     assert_eq!(updated.links[id].len(), 1);
+    super::fields::live(session, &reader, api, id).await?;
     super::trash::live(session, &reader, api).await?;
     reader.stop().await;
     Ok(())
