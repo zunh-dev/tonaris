@@ -178,6 +178,11 @@ export type CollectionStore = {
 
   /** The entry for this album in this list, whether or not either is in Trash. */
   findMembership(listId: string, albumId: string): Promise<Membership | undefined>;
+  /** The most recent change of this entry when it was an explicit membership removal. */
+  latestRemoval(
+    ownerId: string,
+    key: string,
+  ): Promise<{ id: string; actor: string; at: Date } | undefined>;
   /** The owner's list entries, those whose list or album is in Trash included (TS-18). */
   countMemberships(ownerId: string): Promise<number>;
   insertMembership(membership: Membership & { ownerId: string }): Promise<void>;

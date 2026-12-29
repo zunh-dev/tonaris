@@ -77,18 +77,103 @@ impl Active {
             })
             .await
     }
-    pub async fn edit(&self, root: &str, items: Vec<Mutation>) -> anyhow::Result<()> {
-        if root != self.root {
-            return Ok(());
-        }
-        self.session
+
+    pub async fn write(
+        active: Option<&Self>,
+        root: &str,
+        action: Action,
+    ) -> anyhow::Result<Option<Vec<String>>> {
+        let Some(a) = active.filter(|a| a.root == root) else {
+            return Ok(Some(unsent(&action)));
+        };
+        a.session
             .local(move |store| {
                 let current = store.snapshot();
-                if current.access == Access::Edit && current.status == Status::Live {
-                    store.enqueue(&items)?;
+                if current.access != Access::Edit || current.status != Status::Live {
+                    return Ok(Some(unsent(&action)));
                 }
-                Ok(())
+                match action {
+                    Action::Edit(items) => store.enqueue(&items)?,
+                    Action::CaptureAnswer(old, next) => {
+                        store.answer_capture(&old, &next)?;
+                    }
+                    Action::ReplaceAttempt(old, items) => {
+                        store.replace_attempt(&old, items.as_deref())?;
+                    }
+                    _ => anyhow::bail!("unexpected content action"),
+                }
+                Ok(None)
             })
             .await
+    }
+    fn busy(&self) -> bool {
+        let copy = self.session.snapshot();
+        copy.access == Access::Edit
+            && copy.saves().is_ok_and(|saves| {
+                saves.iter().any(|s| {
+                    matches!(
+                        s.stage,
+                        Stage::Pending | Stage::Unconfirmed | Stage::Waiting
+                    )
+                })
+            })
+    }
+}
+use crate::startup::Action;
+use std::time::{Duration, Instant};
+use tonaris_sync::Stage;
+
+fn unsent(action: &Action) -> Vec<String> {
+    let items: &[Mutation] = match action {
+        Action::Edit(items) | Action::ReplaceAttempt(_, Some(items)) => items,
+        Action::CaptureAnswer(_, item) => std::slice::from_ref(item),
+        _ => return vec![],
+    };
+    items
+        .iter()
+        .filter_map(|m| tonaris_sync::Draft::from_mutation(m).map(|d| d.input.to_string()))
+        .collect()
+}
+
+// Keep a departing editor's writer alive while outstanding requests settle.
+// No view receives this snapshot. Returning reuses the same SQLite writer.
+#[derive(Default)]
+pub struct Drains(std::collections::HashMap<String, (Instant, Active)>);
+impl Drains {
+    pub fn empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub async fn clear(&mut self) {
+        for (_, (_, a)) in self.0.drain() {
+            a.session.stop().await;
+        }
+    }
+    pub async fn put(&mut self, current: &mut Option<Active>) {
+        if let Some(a) = current.take() {
+            if a.busy() {
+                self.0.insert(a.root.clone(), (Instant::now(), a));
+            } else {
+                a.session.stop().await;
+            }
+        }
+    }
+    pub async fn open(&mut self, paths: Paths, api: Client, root: String) -> Option<Active> {
+        if let Some((_, a)) = self.0.remove(&root) {
+            return Some(a);
+        }
+        Active::open(paths, api, root).await.ok()
+    }
+    pub async fn sweep(&mut self) {
+        let finished = self
+            .0
+            .iter()
+            .filter(|(_, (t, a))| t.elapsed() > Duration::from_secs(30) || !a.busy())
+            .map(|(root, _)| root.clone())
+            .collect::<Vec<_>>();
+        for root in finished {
+            if let Some((_, a)) = self.0.remove(&root) {
+                a.session.stop().await;
+            }
+        }
     }
 }

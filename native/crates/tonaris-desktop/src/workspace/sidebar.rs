@@ -164,15 +164,17 @@ impl Workspace {
             );
         }
         line.child(guides)
-            .child(Self::tree_actions(body, item, cx).test_support())
+            .child(self.tree_actions(body, item, cx).test_support())
     }
     fn tree_actions(
+        &self,
         mut body: Stateful<Div>,
         item: &crate::navigation::Item,
         cx: &Context<'_, Self>,
     ) -> Stateful<Div> {
         let id = &item.id;
-        if !id.starts_with("shared/") && item.kind.is_some() {
+        let editable = crate::active_share::root(id) == self.shared_root() && self.field_access();
+        if editable && item.kind.is_some() {
             let source = id.clone();
             body = body
                 .on_drag(
@@ -186,7 +188,7 @@ impl Workspace {
                     }),
                 );
         }
-        if !id.starts_with("shared/") && (id == "root" || item.kind.is_some()) {
+        if editable && (id == "root" || item.kind.is_some()) {
             let dest = id.clone();
             body = body
                 .drag_over::<super::moves::Drag>(|d, _, _, _| d.bg(rgb(style::BG_SELECTED)))

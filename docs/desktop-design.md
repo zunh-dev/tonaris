@@ -142,6 +142,10 @@ Show saved shares with owner, role, access route and availability. Invitations h
 - **Can edit** identifies the owner throughout the shared workspace. Limit the tree, breadcrumbs, lookups, membership chips and all previews to accessible locations. Allow the owner's field values. Hide field definitions management, access controls and the owner's Trash. Block moving or deleting the shared root. On lost access remove the contents and explain what happened.
 - **Copy to my collection** previews the destination, reused albums, field differences and limits before copying. Ask about naming conflicts and show a result. The original stays in Shared with me.
 
+As built in #734, select **Share** in an owned folder or list to invite a member or manage a guest link. Choose **Invitations** to accept or decline. Under **Shared with me**, paste a guest link, open a reference, preview a copy, leave an invitation or remove a reference. **People** filters recent contacts and opens their profiles.
+
+Inside a share, the toolbar names the owner and role. An editor uses the same inspector and Add albums dialog. The destination picker shows only locations inside the share. The editor can undo a deleted list or folder in place. Only the owner can restore albums from Trash. The signed-in person keeps their own layout and sorting.
+
 ## DS-141. Save state, conflicts and History
 
 Reserve a quiet toolbar slot for Live, Connecting, Reconnecting, Catching up with a count, and Offline. Opening it reveals Activity. Keep confirmation quiet (DS-80). While offline show **Queued on this device** for local edits. Distinguish pending from unconfirmed with a clock or question mark and a text explanation. Show failures and conflicts until resolved. A remote edit highlights only the changed value.

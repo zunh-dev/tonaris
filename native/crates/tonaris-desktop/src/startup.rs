@@ -90,6 +90,7 @@ pub struct Remote {
 #[derive(Clone)]
 pub struct Library {
     pub share: Option<SharedCopy>,
+    pub refused: Option<Arc<Vec<String>>>,
     pub name: String,
     pub artwork: Option<Remote>,
     pub copy: Arc<CollectionSnapshot>,
@@ -106,6 +107,7 @@ impl Library {
     pub fn demo(b: &DemoBackend) -> Self {
         Self {
             share: None,
+            refused: None,
             name: sleeves::NAME.into(),
             artwork: None,
             copy: b.subscribe().borrow().clone(),
@@ -144,6 +146,7 @@ pub enum Action {
     ReloadInbox,
     OpenShare(Option<String>),
     EditShare(String, Vec<Mutation>),
+    ForShare(String, Box<Self>),
 }
 
 pub struct WindowState {
@@ -416,30 +419,29 @@ impl Controller {
         let mut reload = true;
         let mut references = None;
         let mut active: Option<Active> = None;
+        let mut drains = crate::active_share::Drains::default();
+        let mut refused = None;
         loop {
             let copy = copies.borrow_and_update().clone();
             if copy.status == Status::SignedOut {
                 return Err(Fault::Expired);
             }
             let current = copy.all("reference").ok();
-            if references != current {
-                Active::stop(&mut active).await;
+            if references != current || copy.status != Status::Live {
                 references = current;
-                fetching = None;
+                Active::stop(&mut active).await;
+                drains.clear().await;
                 inbox = None;
+                fetching = None;
                 reload = true;
             }
-            if copy.status != Status::Live {
-                Active::stop(&mut active).await;
-                inbox = None;
-                fetching = None;
-                reload = true;
-            } else if reload && fetching.is_none() {
+            if copy.status == Status::Live && reload && fetching.is_none() {
                 reload = false;
                 fetching = Some(Box::pin(crate::backend::inbox(&client)));
             }
             self.show(Screen::Library(Library {
                 share: active.as_mut().map(Active::current),
+                refused: refused.clone(),
                 name: who.name.clone(),
                 artwork: Some(Remote {
                     api: client.clone(),
@@ -464,13 +466,18 @@ impl Controller {
                     Some(Action::Remember(device))=>backend.remember(device).await.map_err(|_|Fault::Local)?,
                     Some(Action::ReloadInbox)=>reload=true,
                     Some(Action::OpenShare(target))=>{
-                        Active::stop(&mut active).await;
+                        drains.put(&mut active).await;
                         if let Some(root)=target && copy.status==Status::Live &&
                             references.as_ref().is_some_and(|rows|rows.iter().any(|r|r["containerId"]==root)){
-                            active=Active::open(account.clone(),client.clone(),root).await.ok();
+                            active=drains.open(account.clone(),client.clone(),root).await;
                         }
                     }
-                    Some(Action::EditShare(root,items))=>if let Some(a)=&active{a.edit(&root,items).await.map_err(|_|Fault::Local)?;},
+                    Some(Action::ForShare(root,action))=>{
+                        if let Some(lines)=Active::write(active.as_ref(),&root,*action).await.map_err(|_|Fault::Local)?{refused=Some(Arc::new(lines));}
+                    }
+                    Some(Action::EditShare(root,items))=>{
+                        if let Some(lines)=Active::write(active.as_ref(),&root,Action::Edit(items)).await.map_err(|_|Fault::Local)?{refused=Some(Arc::new(lines));}
+                    }
                     Some(Action::Retry)|None=>return Ok(false),
                     _=>(),
                 },
@@ -478,6 +485,7 @@ impl Controller {
                     fetching=None;
                     inbox=Some(Arc::new(next));
                 }
+                ()=sleep(Duration::from_millis(150)),if !drains.empty()=>drains.sweep().await,
                 ()=Active::next(&mut active)=>(),
                 result=copies.changed()=>result.map_err(|_|Fault::Local)?,
                 _=refresh.tick(),if !offline=>{

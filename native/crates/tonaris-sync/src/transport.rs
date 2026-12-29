@@ -73,6 +73,29 @@ impl Client {
             cache_lock: Arc::default(),
         })
     }
+    /// Online-only account and access operations never enter either outbox.
+    /// Retry an ambiguous reply once using the caller's original ID.
+    /// # Errors
+    /// Both attempts failed to produce an authoritative answer.
+    pub async fn send_now(&self, mutation: tonaris_core::wire::Mutation) -> Result<Outcome> {
+        let request = Request::One(Box::new(mutation));
+        for _ in 0..2 {
+            let job = self
+                .request(Method::POST, "/v1/mutations")?
+                .json(&request)
+                .timeout(Duration::from_secs(10));
+            if let Ok(response) = self.execute(job).await {
+                let status = response.status().as_u16();
+                if let Ok(body) = response.bytes().await
+                    && let Ok(mut answers) = decode_answer(&request, status, &body)
+                    && let Some(answer) = answers.pop()
+                {
+                    return Ok(answer.outcome);
+                }
+            }
+        }
+        Err(anyhow!("unconfirmed operation"))
+    }
     /// Use the same credential source for all streams, snapshots and writes.
     #[must_use]
     pub fn with_bearer(mut self, source: Arc<dyn Bearer>) -> Self {

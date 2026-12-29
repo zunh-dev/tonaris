@@ -37,6 +37,18 @@ const FOLDERS: [u32; 8] = [
     0x00ec_7db5,
 ];
 
+pub fn avatar_color(name: &str, hue: Option<u64>) -> gpui_kit::Hsla {
+    let hue = hue.unwrap_or_else(|| {
+        name.chars()
+            .fold(0_u64, |h, c| (h * 137 + u64::from(u32::from(c))) % 360)
+    });
+    gpui_kit::hsla(
+        f32::from(u16::try_from(hue % 360).unwrap_or_default()) / 360.,
+        0.36,
+        0.28,
+        1.,
+    )
+}
 pub fn init(cx: &mut App) {
     let mut dark = ThemeConfig::dark();
     dark.surface = rgb(BG_APP).into();

@@ -855,7 +855,13 @@ export const sharedEntrySchema = z
 export type SharedEntry = z.infer<typeof sharedEntrySchema>;
 
 /** `GET /v1/shared`: Shared with me, by owner display name, then name. */
-export const sharedWithMeSchema = z.object({ entries: z.array(sharedEntrySchema) });
+export const sharedWithMeSchema = z.object({
+  entries: z.array(sharedEntrySchema),
+  scopedAlbumDelete: z
+    .boolean()
+    .optional()
+    .meta({ description: "Whether album.delete respects shareRootId." }),
+});
 
 /** `GET /v1/s/{token}/reference`: whether a signed-in visitor keeps this link's collection, or owns it (DS-68). */
 export const linkReferenceStateSchema = z.object({ saved: z.boolean(), own: z.boolean() });

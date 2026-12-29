@@ -119,6 +119,7 @@ impl Arrangement {
 pub struct Catalog {
     pub items: HashMap<String, Item>,
     pub conflicts: usize,
+    active: Option<(String, Box<Self>)>,
     pub owned: Vec<Container>,
     pub trash: Vec<tonaris_sync::core::wire::TrashUnit>,
 }
@@ -203,6 +204,67 @@ impl Catalog {
             result.add_shared(index, &active, &arrange);
         }
         Ok(result)
+    }
+    pub fn scope(&self, route: &str) -> &Self {
+        static EMPTY: std::sync::LazyLock<Catalog> = std::sync::LazyLock::new(Catalog::default);
+        let Some(root) = crate::active_share::root(route) else {
+            return self;
+        };
+        self.active
+            .as_ref()
+            .filter(|(key, _)| key == root)
+            .map_or(&EMPTY, |(_, catalog)| catalog.as_ref())
+    }
+    pub fn active_share(&mut self, data: &crate::startup::Library) -> Result<()> {
+        let Some(share) = &data.share else {
+            return Ok(());
+        };
+        let root = &share.root;
+        let key = format!("shared/{root}/{root}");
+        if !self.items.contains_key(&key) {
+            return Ok(());
+        }
+        if !share.readable() && share.copy.access != tonaris_sync::Access::Lost {
+            return Ok(());
+        }
+        let owner = self.items.get(&key).and_then(|item| item.owner.clone());
+        let index = self.items.get_mut("shared").and_then(|top| {
+            let index = top.children.iter().position(|k| k == &key)?;
+            top.children.remove(index);
+            Some(index)
+        });
+        self.items
+            .retain(|route, _| crate::active_share::root(route) != Some(root));
+        if !share.readable() {
+            return Ok(());
+        }
+        let arrange = Arrangement::read(&data.copy)?;
+        let counts = share.copy.list_counts()?;
+        let mut rows = share
+            .copy
+            .all("container")?
+            .iter()
+            .map(Container::deserialize)
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        for c in &mut rows {
+            if c.id == *root {
+                c.parent_id = None;
+            }
+        }
+        self.add(&rows, Some(root), &arrange, &counts);
+        self.owner(root, owner.as_ref());
+        if let Some(top) = self.items.get_mut("shared")
+            && let Some(i) = index
+            && top.children.last() == Some(&key)
+        {
+            top.children.pop();
+            top.children.insert(i, key);
+        }
+        let mut scoped = Self::default();
+        scoped.add(&rows, None, &arrange, &counts);
+        scoped.owned = rows;
+        self.active = Some((root.clone(), Box::new(scoped)));
+        Ok(())
     }
     fn owner(&mut self, root: &str, owner: Option<&String>) {
         if let Some(item) = self.items.get_mut(&format!("shared/{root}/{root}")) {

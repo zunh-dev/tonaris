@@ -278,17 +278,64 @@ impl Workspace {
                 },
             )
             .when(!small, |d| d.child(self.badges(cx)))
-            .when(!self.nav.current.id.starts_with("shared"), |d| {
-                d.child(self.mode(cx))
+            .when_some(self.shared_root(), |d, root| {
+                d.child(self.owner_label(root, wide))
             })
+            .when(
+                self.field_access() && self.nav.current.id != "shared",
+                |d| d.child(self.mode(cx)),
+            )
             .child(
                 tool("Display", "SlidersHorizontal", true)
                     .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Display, w, cx))),
             );
         self.end_tools(strip, small, cx).children(right)
     }
+    fn owner_label(&self, root: &str, wide: bool) -> Div {
+        let owner = self
+            .catalog
+            .items
+            .get(&format!("shared/{root}/{root}"))
+            .and_then(|i| i.owner.clone())
+            .unwrap_or_else(|| "Shared".into());
+        let role = if self.field_access() {
+            "Can edit"
+        } else {
+            "View only"
+        };
+        let label = format!("{owner} · {role}");
+        div()
+            .max_w(px(if wide { 180. } else { 125. }))
+            .child(hint(label).truncate())
+    }
     fn end_tools(&self, strip: Div, small: bool, cx: &Context<'_, Self>) -> Div {
         strip
+            .when(
+                self.library.demo.is_none() && self.library.shared(&self.nav.current.id).is_some(),
+                |d| {
+                    d.child(
+                        tool("Copy to my collection", "Copy", true)
+                            .on_click(cx.listener(|v, _, w, cx| v.copy_current(w, cx)))
+                            .test_support(),
+                    )
+                },
+            )
+            .when(
+                self.library.demo.is_none()
+                    && !self.nav.current.id.starts_with("shared/")
+                    && self
+                        .catalog
+                        .items
+                        .get(&self.nav.current.id)
+                        .is_some_and(|i| i.kind.is_some()),
+                |d| {
+                    d.child(
+                        tool("Share", "Users", true)
+                            .on_click(cx.listener(|v, _, w, cx| v.share_current(w, cx)))
+                            .test_support(),
+                    )
+                },
+            )
             .when(self.can_add() && !small, |d| {
                 d.child(
                     tool("Add albums", "Plus", true)

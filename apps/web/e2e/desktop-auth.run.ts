@@ -11,13 +11,25 @@ import { requestCode } from "./support/sign-in";
 test("the native client signs in with an emailed code and a passkey", async ({ page, context }) => {
   const dir = await mkdtemp("/tmp/tonaris-auth-");
   const socket = dir + "/handoff";
-  const urls = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
+  const urls = Array.from({ length: 3 }, () => Promise.withResolvers<string>());
+  const shared = Promise.withResolvers<string>();
+  const watching = Promise.withResolvers<void>();
+  const received = Promise.withResolvers<void>();
   const list = Promise.withResolvers<string>();
   const ready = Promise.withResolvers<void>();
   let step = 0;
   const server = Bun.serve({
     unix: socket,
     async fetch(request) {
+      if (new URL(request.url).pathname === "/collaboration") {
+        shared.resolve(await request.text());
+        await watching.promise;
+        return new Response(null);
+      }
+      if (new URL(request.url).pathname === "/visible") {
+        await received.promise;
+        return new Response(null);
+      }
       if (new URL(request.url).pathname === "/order") {
         list.resolve(await request.text());
         await ready.promise;
@@ -89,8 +101,31 @@ test("the native client signs in with an emailed code and a passkey", async ({ p
     await expect(titles).toHaveText(["Anchor", "Second"]);
     ready.resolve();
     await expect(titles).toHaveText(["Second", "Anchor"]);
-    await result;
+    const collaborator = await context.browser()!.newPage({ baseURL: new URL(page.url()).origin });
+    try {
+      const address = await Promise.race([urls[2]!.promise, result]);
+      if (!address) throw new Error("Missing editor handoff.");
+      await collaborator.goto(address);
+      await requestCode(collaborator, accounts.creator, "");
+      const login = await signInEmail(accounts.creator);
+      await collaborator.getByLabel("Code", { exact: true }).fill(login.code);
+      await expect(
+        collaborator.getByRole("heading", { name: "Signed in. You can close this tab." }),
+      ).toBeVisible();
+      const sharedId = await Promise.race([shared.promise, result]);
+      if (!sharedId) throw new Error("Missing shared list.");
+      await page.goto(`/l/${sharedId}`);
+      await expect(page.getByText("Original recording", { exact: true }).first()).toBeVisible();
+      watching.resolve();
+      await expect(page.getByText("Edited by collaborator", { exact: true }).first()).toBeVisible();
+      received.resolve();
+      await result;
+    } finally {
+      await collaborator.close();
+    }
   } finally {
+    watching.resolve();
+    received.resolve();
     ready.resolve();
     child.kill();
     await server.stop(true);

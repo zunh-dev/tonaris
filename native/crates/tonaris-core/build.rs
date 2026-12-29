@@ -305,6 +305,8 @@ fn wire() -> Result<String> {
         ("shared", "Shared"),
         ("shared/{id}", "SharedSnapshot"),
         ("invitations", "Invitations"),
+        ("containers/{id}/sharing", "ShareSettings"),
+        ("shared/{id}/copy", "CopyPreview"),
         ("people", "People"),
         ("people/{id}", "Person"),
         ("history", "History"),

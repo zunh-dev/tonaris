@@ -26,7 +26,7 @@ export function membershipKey(listId: string, albumId: string): string {
   return `${listId}:${albumId}`;
 }
 
-type EntryArgs = { listId: string; albumId: string };
+type EntryArgs = { listId: string; albumId: string; undoRemovalId?: string | undefined };
 
 /**
  * The active list `listId`, with how the principal may change its entries, or why not (TS-30): the owner's, or one
@@ -88,7 +88,7 @@ export async function albumSeenBy(
  * the owner's they don't see, unless it is `anyAlbum`: one a capture or a new album command already chose.
  */
 async function entryOwner(
-  { listId, albumId }: EntryArgs,
+  { listId, albumId, undoRemovalId }: EntryArgs,
   context: CommandContext,
   { anyAlbum = false }: { anyAlbum?: boolean } = {},
 ): Promise<string | Failure> {
@@ -101,7 +101,22 @@ async function entryOwner(
   // An editor adds only albums they see, so no other album of the owner's is reached by its ID, and one in the owner's
   // Trash reads as unknown too: the owner's Trash is theirs alone (FR-07.20, DRIFT-053).
   if (!anyAlbum && userId !== undefined && userId !== album.ownerId) {
-    if (!(await albumSeenBy(context.store, userId, albumId))) return unknown;
+    if (undoRemovalId !== undefined) {
+      // DS-50 offers Undo for eight seconds. Allow for delivery, but never let a
+      // stored mutation ID grant lasting access or restore a different entry.
+      if (context.principal.kind !== "user" || album.trashed) return unknown;
+      const removed = await context.store.latestRemoval(
+        list.ownerId,
+        membershipKey(listId, albumId),
+      );
+      if (
+        !removed ||
+        removed.actor !== userId ||
+        removed.id !== undoRemovalId ||
+        (context.now ?? new Date()).getTime() - removed.at.getTime() > 60_000
+      )
+        return unknown;
+    } else if (!(await albumSeenBy(context.store, userId, albumId))) return unknown;
   }
   if (album.trashed) {
     return failure("trashed", "This album is in Trash. Recover it to put it in lists.");

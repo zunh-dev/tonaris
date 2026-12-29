@@ -573,6 +573,20 @@ mod tests {
             assert_eq!(user.admitted, agreed);
             if agreed {
                 crate::workspace::tests::live(origin, &client, &user, &browser).await?;
+                let peer = Auth::new(origin, Vault::test())?;
+                let login = Login::start(origin).await?;
+                browser
+                    .post("http://localhost/")
+                    .body(login.url.to_string())
+                    .send()
+                    .await?
+                    .error_for_status()?;
+                login.finish(&peer, &CancellationToken::new()).await?;
+                let peer_client = peer.client()?;
+                let collaborator = peer.account(&peer_client, false).await?;
+                assert!(collaborator.creator);
+                crate::workspace::sharing::live(origin, &client, &peer_client, &browser).await?;
+                peer.sign_out().await?;
             } else {
                 assert!(auth.account(&client, true).await?.admitted);
             }

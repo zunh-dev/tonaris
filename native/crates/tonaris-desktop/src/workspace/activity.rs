@@ -603,6 +603,31 @@ impl Workspace {
     pub(super) fn activity_page(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let a = &self.activity;
         body = body.max_w(px(840.)).child(muted(self.status().0));
+        if !self.recovered.is_empty() {
+            body = body.child(
+                super::controls::line()
+                    .child(super::controls::title("Unsaved text from shared edits"))
+                    .child(super::controls::press(
+                        "copy-input",
+                        "Copy",
+                        cx,
+                        |v, _, cx| {
+                            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                v.recovered.join("\n"),
+                            ));
+                        },
+                    ))
+                    .child(super::controls::press(
+                        "clear-input",
+                        "Dismiss",
+                        cx,
+                        |v, _, _| v.recovered.clear(),
+                    )),
+            );
+            for line in &self.recovered {
+                body = body.child(muted(line));
+            }
+        }
         if self.library.offline {
             body = body.child(
                 line()
@@ -710,17 +735,25 @@ impl Workspace {
                     .child(muted(row.reason()));
             }
             Stage::NeedsInput => {
+                let share = row.share.clone();
+                let list = row.data["args"]["listId"].as_str().map(str::to_owned);
                 let unit = (row.name == "trash.recover")
                     .then(|| row.data["args"]["unitId"].as_str().map(str::to_owned))
                     .flatten();
                 head = head.child(
                     action(format!("input-{id}"), "Decide")
                         .on_click(cx.listener(move |v, _, w, cx| {
-                            if let Some(unit) = &unit {
+                            if let Some(root) = &share {
+                                if unit.is_none()
+                                    && let Some(key) = &list
+                                {
+                                    v.show_results(&format!("shared/{root}/{key}"), w, cx);
+                                }
+                            } else if let Some(unit) = &unit {
                                 v.go("trash", w, cx);
                                 v.restore(unit, w, cx);
                             } else {
-                                v.show_results(w, cx);
+                                v.show_results("unsorted", w, cx);
                             }
                         }))
                         .test_support(),

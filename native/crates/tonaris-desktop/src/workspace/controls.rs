@@ -44,3 +44,35 @@ pub(super) fn muted(text: impl Into<String>) -> Div {
         .text_size(px(12.))
         .line_height(px(17.))
 }
+
+pub(super) fn press(
+    id: impl Into<String>,
+    label: impl Into<String>,
+    cx: &gpui_kit::Context<'_, super::Workspace>,
+    run: impl Fn(
+        &mut super::Workspace,
+        &mut gpui_kit::Window,
+        &mut gpui_kit::Context<'_, super::Workspace>,
+    ) + 'static,
+) -> gpui_kit::base::ObservedElement<Stateful<Div>> {
+    use gpui_kit::TestSupportExt as _;
+    action(id, label)
+        .h(px(32.))
+        .on_click(cx.listener(move |v, _, w, cx| {
+            run(v, w, cx);
+            cx.notify();
+        }))
+        .test_support()
+}
+pub(super) fn avatar(name: &str, hue: Option<u64>) -> Div {
+    let first = name.trim().chars().next().unwrap_or('?');
+    let background = style::avatar_color(name, hue);
+    line()
+        .size(px(30.))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded_full()
+        .bg(background)
+        .text_color(rgb(style::FG_PRIMARY))
+        .child(first.to_uppercase().collect::<String>())
+}

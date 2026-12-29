@@ -113,7 +113,7 @@ impl Workspace {
                     .test_support(),
             );
         }
-        if self.catalog.items[&p.route].kind.is_some() && !p.route.starts_with("shared/") {
+        if self.catalog.items[&p.route].kind.is_some() && self.field_access() {
             body = body.child(
                 button("Organize")
                     .child("Color, icon and location…")
@@ -244,10 +244,7 @@ impl Workspace {
         if !p.description.is_empty() {
             body = body.child(Self::description(&p.description, cx));
         }
-        if self.device.editing
-            && !p.route.starts_with("shared/")
-            && (item.albums() || item.kind.is_some())
-        {
+        if self.device.editing && self.field_access() && (item.albums() || item.kind.is_some()) {
             body = self.list_edit(body, p, cx);
         }
         if item.albums() {
@@ -332,7 +329,7 @@ impl Workspace {
             .w_full()
             .max_w(px(940.))
             .child(self.album_header(a, width));
-        if self.device.editing && !p.route.starts_with("shared/") {
+        if self.device.editing && self.field_access() {
             body = body.child(
                 button("Edit album")
                     .bg(rgb(style::BG_SELECTED))
@@ -340,9 +337,14 @@ impl Workspace {
                     .on_click(cx.listener(|v, _, w, cx| v.start_editor(None, w, cx)))
                     .test_support(),
             );
+            let label = if self.shared_root().is_some() {
+                "Delete from share…"
+            } else {
+                "Delete album from collection…"
+            };
             body = body.child(
                 button("Delete album from collection")
-                    .child("Delete album from collection…")
+                    .child(label)
                     .on_click(cx.listener(|v, _, w, cx| v.ask_album(w, cx)))
                     .test_support(),
             );
@@ -372,8 +374,8 @@ impl Workspace {
             .child(section("Links"))
             .child(Self::service_list(p, &a.id, cx));
         body = self.album_fields(body, &a.id, cx);
-        if !p.route.starts_with("shared/")
-            && let Ok(rows) = self.library.copy.memberships(&a.id)
+        if self.field_access()
+            && let Ok(rows) = self.content_copy().memberships(&a.id)
         {
             body = body.child(section("Lists"));
             if rows.is_empty() {
@@ -383,9 +385,9 @@ impl Workspace {
             for row in &*rows {
                 if let Some(item) = row["listId"]
                     .as_str()
-                    .and_then(|key| self.catalog.items.get(key))
+                    .and_then(|key| self.scope().items.get(key))
                 {
-                    let key = item.id.clone();
+                    let key = self.route_in_scope(&item.id);
                     chips = chips.child(
                         div()
                             .id(format!("chip-{key}"))

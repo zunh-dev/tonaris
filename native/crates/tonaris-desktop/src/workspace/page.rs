@@ -73,10 +73,14 @@ pub(super) struct Page {
 
 fn records(data: &Library, item: &Item) -> Result<Vec<Album>> {
     let copy = &data.copy;
-    if item.folder() && item.kind.is_some() && !item.id.starts_with("shared/") {
+    if item.folder()
+        && item.kind.is_some()
+        && (!item.id.starts_with("shared/") || data.shared(&item.id).is_some())
+    {
+        let copy = data.shared(&item.id).unwrap_or(copy);
         let mut result = vec![];
         let mut seen = std::collections::HashSet::new();
-        let mut stack = vec![item.id.clone()];
+        let mut stack = vec![raw(&item.id).to_owned()];
         while let Some(folder) = stack.pop() {
             if !seen.insert(folder.clone()) {
                 continue;

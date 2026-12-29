@@ -151,7 +151,7 @@ impl Editor {
         } else if let Some(a) = album {
             serde_json::to_value(a).ok()?
         } else {
-            view.library.copy.record("container", id).ok()??
+            view.content_copy().record("container", id).ok()??
         };
         let mut fields = BTreeMap::new();
         let mut streams = vec![];
@@ -185,7 +185,7 @@ impl Editor {
             }
             fields.insert("filter".into(), input(String::new(), w, cx));
             if !creating {
-                for row in &*view.library.copy.memberships(id).ok()? {
+                for row in &*view.content_copy().memberships(id).ok()? {
                     lists.insert(row["listId"].as_str()?.to_owned());
                 }
             }
@@ -231,16 +231,16 @@ impl Editor {
     fn list_paths(view: &Workspace, lists: &BTreeSet<String>) -> Vec<(String, SearchText, String)> {
         let mut paths = Vec::new();
         for i in view
-            .catalog
+            .scope()
             .items
             .values()
             .filter(|i| i.kind.is_some() && i.albums() && !i.id.starts_with("shared/"))
         {
             let path = view
-                .catalog
+                .scope()
                 .path(&i.id)
                 .into_iter()
-                .skip(1)
+                .skip(usize::from(view.shared_root().is_none()))
                 .map(|p| p.name.as_str())
                 .collect::<Vec<_>>()
                 .join(" / ");
@@ -253,6 +253,30 @@ impl Editor {
                 .then(ka.key.cmp(&kb.key))
         });
         paths
+    }
+    // Never keep a remote base, other memberships or unchanged owner values.
+    pub(super) fn take_input(&self, cx: &App, lines: &mut Vec<String>) {
+        for (key, f) in &self.fields {
+            let raw = f.read(cx).value();
+            let original = self
+                .streams
+                .iter()
+                .find(|s| s.key() == key)
+                .and_then(|s| s.old.clone())
+                .unwrap_or_else(|| text(&self.base[key]));
+            if key != "filter" && !raw.is_empty() && raw.as_ref() != original {
+                lines.push(format!("{key} · {raw}"));
+            }
+        }
+        let description = self.description.read(cx).value();
+        if !description.is_empty() && description.as_ref() != text(&self.base["description"]) {
+            lines.push(description.to_string());
+        }
+        for (name, value) in [("releaseType", &self.kind), ("isLive", &self.live)] {
+            if value != &self.base[name] {
+                lines.push(format!("{name} · {value}"));
+            }
+        }
     }
     pub(super) fn started(&self, cx: &App) -> bool {
         self.fields.values().any(|f| !f.read(cx).value().is_empty())
@@ -638,7 +662,7 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
     ) {
         let route = &self.nav.current.id;
-        if self.inspector.editor.is_some() || !self.device.editing || route.starts_with("shared/") {
+        if self.inspector.editor.is_some() || !self.device.editing || !self.field_access() {
             return;
         }
         let Some(p) = &self.page else { return };
@@ -647,7 +671,7 @@ impl Workspace {
             return;
         }
         let inline = inline.filter(|_| !p.gatefold && w.viewport_size().width >= px(1100.));
-        self.inspector.editor = Editor::new(self, p, id, inline, w, cx);
+        self.inspector.editor = Editor::new(self, p, super::page::raw(id), inline, w, cx);
         if let Some(edit) = &self.inspector.editor {
             self.nav.current.panel = true;
             if let Some(key) = inline {
@@ -673,6 +697,12 @@ impl Workspace {
     }
     pub(super) fn has_drafts(&self, cx: &App) -> bool {
         self.form.has_drafts(cx)
+            || self
+                .personal_form
+                .as_ref()
+                .is_some_and(|(_, f)| f.has_drafts(cx))
+            || !self.parked.is_empty()
+            || !self.recovered.is_empty()
             || !self.drafts.is_empty()
             || self.header.as_ref().is_some_and(|h| h.start != h.draft)
             || self
@@ -710,13 +740,16 @@ impl Workspace {
         cx.notify();
     }
     pub(super) fn save_editor(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        let share = self.shared_root().is_some();
+        let copy = self.content_copy().clone();
+        if share && self.inspector.editor.is_some() && !self.field_access() {
+            return false;
+        }
         let Some(editor) = &mut self.inspector.editor else {
             return true;
         };
         if editor.detached
-            && !self
-                .library
-                .copy
+            && !copy
                 .record::<Value>("album", &editor.id)
                 .is_ok_and(|a| a.is_some())
         {
@@ -728,8 +761,11 @@ impl Workspace {
             return false;
         }
         if !editor.album
-            && let Err(problem) =
-                super::organize::rename_check(&self.catalog, &editor.id, &editor.value("name", cx))
+            && let Err(problem) = super::organize::rename_check(
+                self.catalog.scope(&self.nav.current.id),
+                &editor.id,
+                &editor.value("name", cx),
+            )
         {
             editor.error = Some(("name", problem));
             editor.focus("name", w, cx);
@@ -739,7 +775,7 @@ impl Workspace {
         match editor.edits(cx) {
             Ok(edits) => {
                 if !edits.is_empty() {
-                    self.send(Action::Edit(edits));
+                    self.content_action(Action::Edit(edits));
                 }
                 self.cancel_editor(w, cx);
                 true
@@ -807,7 +843,7 @@ impl Workspace {
         let query = latin_key(&e.value("filter", cx));
         form = form.child(e.field("filter", "Filter lists"));
         let mut lists = e.paths.iter().filter(|(id, key, _)| {
-            self.catalog.items.contains_key(id)
+            self.scope().items.contains_key(id)
                 && query
                     .split_whitespace()
                     .all(|word| key.tier(word).is_some())

@@ -137,6 +137,15 @@ fn date(value: &str) -> &str {
     value.get(..10).unwrap_or(value)
 }
 
+impl Form {
+    fn album_label(&self, cx: &App) -> String {
+        if self.ids.len() == 1 {
+            self.title(cx)
+        } else {
+            format!("{} albums", self.ids.len())
+        }
+    }
+}
 impl Workspace {
     pub(super) fn observe_trash(&mut self, operations: Vec<Operation>) {
         let units = self
@@ -185,8 +194,8 @@ impl Workspace {
             && let Ok(edit) = delete(key, false, &unit)
         {
             self.organize.undo_entries = None;
-            self.organize.undo = Some((unit, self.catalog.items[key].name.clone()));
-            self.send(Action::Edit(vec![edit]));
+            self.organize.undo = Some((unit, self.scope().items[key].name.clone()));
+            self.content_action(Action::Edit(vec![edit]));
             self.close(w, cx);
             cx.notify();
         }
@@ -292,6 +301,19 @@ impl Workspace {
         }
         self.show_manage(f, w, cx);
     }
+    fn album_deletion(&self, key: &str) -> Result<Mutation, String> {
+        let Some(root) = self.shared_root() else {
+            return delete(key, true, &id()?);
+        };
+        let capabilities = self.library.inbox.as_ref().and_then(|i| i.shared.as_ref());
+        if capabilities.is_none_or(|s| s.scoped_album_delete != Some(true)) {
+            return Err("Update the server before deleting an album from a share.".into());
+        }
+        command(
+            "album.delete",
+            json!({"id":key,"unitId":id()?,"shareRootId":root}),
+        )
+    }
     pub(super) fn submit_trash(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(f) = &self.organize.form else {
             return;
@@ -301,9 +323,11 @@ impl Workspace {
         }
         let mut original = None;
         let result = match f.mode {
-            Mode::Album => f.ids.iter().map(|key| delete(key, true, &id()?)).collect(),
+            Mode::Album => f.ids.iter().map(|key| self.album_deletion(key)).collect(),
             Mode::Remove => {
-                if !self.catalog.owned.iter().any(|c| c.id == f.key) {
+                if self.shared_root() == Some(&f.key)
+                    || !self.scope().owned.iter().any(|c| c.id == f.key)
+                {
                     self.organize_error("This folder is unavailable.".into(), cx);
                     return;
                 }
@@ -354,7 +378,14 @@ impl Workspace {
                 if let Some(old) = original {
                     self.send(Action::ReplaceAttempt(old, Some(items)));
                 } else {
-                    self.send(Action::Edit(items));
+                    if self.shared_root().is_some()
+                        && f.mode == Mode::Remove
+                        && let Some(Command::ContainerDelete(del)) =
+                            items.first().map(|m| &m.command)
+                    {
+                        self.organize.undo = Some((del.args.unit_id.clone(), f.title(cx)));
+                    }
+                    self.content_action(Action::Edit(items));
                 }
                 self.inspector.checked.clear();
                 self.close(w, cx);
@@ -660,16 +691,17 @@ impl Workspace {
         let mut safe = "Cancel";
         let label = match f.mode {
             Mode::Album => {
-                let name = if f.ids.len() == 1 {
-                    f.title(cx)
+                body = body.child(f.album_label(cx));
+                if self.shared_root().is_some() {
+                    body=body.child(note("Remove from every list in this share? Only the owner can restore albums from Trash."));
+                    "Delete from share"
                 } else {
-                    format!("{} albums", f.ids.len())
-                };
-                body=body.child(name).child(note("This removes the selection from every list, Unsorted and sharing. You can restore it from Trash for 30 days."));
-                "Move to Trash"
+                    body=body.child(note("This removes the selection from every list, Unsorted and sharing. You can restore it from Trash for 30 days."));
+                    "Move to Trash"
+                }
             }
             Mode::Remove => {
-                let tree = Tree::new(&self.catalog.owned);
+                let tree = Tree::new(&self.scope().owned);
                 let mut stack = vec![f.key.as_str()];
                 let mut inside = vec![];
                 while let Some(parent) = stack.pop() {
@@ -685,7 +717,7 @@ impl Workspace {
                     .collect::<Vec<_>>()
                     .join(", ");
                 body=body.child(f.title(cx)).child(note(format!("{} folders and lists inside · {names}",inside.len())))
-                     .child(note("Sharing pauses for this folder and everything inside it. Albums stay in their other lists or appear in Unsorted. You can restore the whole folder for 30 days."));
+                     .child(note(if self.shared_root().is_some(){"Everything inside moves to the owner’s Trash. You can undo this deletion here."}else{"Sharing pauses for this folder and everything inside it. Albums stay in their other lists or appear in Unsorted. You can restore the whole folder for 30 days."}));
                 "Move to Trash"
             }
             Mode::Purge => {

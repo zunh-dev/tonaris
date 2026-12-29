@@ -77,7 +77,10 @@ export function sharedRoutes(
           operationId: "listShared",
         },
       },
-      async ({ account }) => ({ entries: await sharedWithMe(db, account.id) }),
+      async ({ account }) => ({
+        entries: await sharedWithMe(db, account.id),
+        scopedAlbumDelete: true,
+      }),
     )
     .get("/shared/:id", snapshotOptions, ({ params, account }) => read(account.id, params.id))
     .get(

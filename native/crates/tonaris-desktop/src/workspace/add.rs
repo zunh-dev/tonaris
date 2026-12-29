@@ -113,6 +113,43 @@ impl Form {
             self.links.update(cx, |v, cx| v.focus(w, cx));
         }
     }
+    pub fn park(&mut self, cx: &App, lines: &mut Vec<String>) {
+        for e in self
+            .paused
+            .values()
+            .chain(self.details.iter().map(|(_, e)| e))
+            .chain(self.manual.iter())
+        {
+            e.take_input(cx, lines);
+        }
+        for f in &self.fields {
+            if f.applied() {
+                f.take_input(cx, lines);
+            }
+        }
+        self.manual = None;
+        self.details = None;
+        self.paused.clear();
+        self.fields.clear();
+        self.error = None;
+        self.results.clear();
+        self.replacing = None;
+        self.dismissing = None;
+        self.submitted = None;
+        self.tab = if self.source.read(cx).value().is_empty() {
+            Tab::Links
+        } else {
+            Tab::Import
+        };
+    }
+    pub fn recover(&self, cx: &App, lines: &mut Vec<String>) {
+        for field in [&self.links, &self.source] {
+            let value = field.read(cx).value();
+            if !value.is_empty() {
+                lines.push(value.to_string());
+            }
+        }
+    }
     pub fn has_drafts(&self, cx: &App) -> bool {
         !self.paused.is_empty()
             || self.details.is_some()
@@ -191,7 +228,7 @@ impl Workspace {
             && let Some(p) = &self.page
         {
             self.form.manual = Editor::manual(self, p, w, cx);
-            if let Ok(rows) = self.library.copy.all("field") {
+            if let Ok(rows) = self.content_copy().all("field") {
                 self.form.fields = rows
                     .iter()
                     .filter_map(|row| Field::deserialize(row).ok())
@@ -225,7 +262,7 @@ impl Workspace {
                 Some("The earlier paste is still here. Select its text to replace it.".into());
             return;
         }
-        self.form.destination.clone_from(&self.nav.current.id);
+        self.form.destination = super::page::raw(&self.nav.current.id).into();
         if doc {
             self.form.options.clear();
         }
@@ -272,7 +309,7 @@ impl Workspace {
     fn check_list(&mut self, cx: &mut Context<'_, Self>) {
         let text = self.form.source.read(cx).value();
         self.form.options.clear();
-        match capture::checklist(&text, &self.library.copy, self.form.list()) {
+        match capture::checklist(&text, self.content_copy(), self.form.list()) {
             Ok(items) => {
                 self.form.options = items;
                 self.form.error = None;
@@ -304,7 +341,7 @@ impl Workspace {
         }
     }
     fn check_draft_fields(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
-        let Ok(rows) = self.library.copy.all("field") else {
+        let Ok(rows) = self.content_copy().all("field") else {
             return false;
         };
         let latest = rows
@@ -327,7 +364,7 @@ impl Workspace {
     fn add(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.can_add()
             || !self
-                .catalog
+                .scope()
                 .items
                 .get(&self.form.destination)
                 .is_some_and(|i| i.albums() && !i.id.starts_with("shared/"))
@@ -368,9 +405,9 @@ impl Workspace {
         if self.form.tab == Tab::Manual
             && let Some(prior) = self.form.replacing.take()
         {
-            self.send(Action::ReplaceAttempt(prior, Some(items)));
+            self.content_action(Action::ReplaceAttempt(prior, Some(items)));
         } else {
-            self.send(Action::Edit(items));
+            self.content_action(Action::Edit(items));
         }
         match self.form.tab {
             Tab::Manual => {
@@ -440,7 +477,7 @@ impl Workspace {
         match row.answer(choice) {
             Ok(next) => {
                 self.form.submitted = Some(next.mutation_id.clone());
-                self.send(Action::CaptureAnswer(id.to_owned(), Box::new(next)));
+                self.content_action(Action::CaptureAnswer(id.to_owned(), Box::new(next)));
                 self.form.paused.remove(id);
                 if self.form.details.as_ref().is_some_and(|(key, _)| key == id) {
                     self.form.details = None;
@@ -462,13 +499,13 @@ impl Workspace {
         let query = self.form.search.read(cx).value();
         body = body.child(note("Find a list"));
         let mut places = self
-            .catalog
+            .scope()
             .items
             .values()
             .filter(|item| item.albums() && !item.id.starts_with("shared/"))
             .map(|item| {
                 let path = self
-                    .catalog
+                    .scope()
                     .path(&item.id)
                     .into_iter()
                     .map(|i| i.name.as_str())
@@ -533,7 +570,7 @@ impl Workspace {
     fn destination_button(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let form = &self.form;
         let name = self
-            .catalog
+            .scope()
             .items
             .get(&form.destination)
             .map_or_else(|| "Choose a list".into(), |item| item.name.clone());
@@ -767,10 +804,12 @@ impl Workspace {
 }
 
 impl Workspace {
-    pub(super) fn show_results(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
-        self.go("unsorted", w, cx);
-        self.open(Dialog::Add, w, cx);
-        self.form.tab = Tab::Results;
+    pub(super) fn show_results(&mut self, route: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.go(route, w, cx);
+        if self.nav.current.id == route && self.can_add() {
+            self.open(Dialog::Add, w, cx);
+            self.form.tab = Tab::Results;
+        }
     }
     fn results(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let form = &self.form;
@@ -847,8 +886,7 @@ impl Workspace {
                             .cursor_pointer()
                             .hover(|d| d.bg(rgb(style::BG_SELECTED)));
                         if let Some(album) = option["albumId"].as_str().and_then(|id| {
-                            self.library
-                                .copy
+                            self.content_copy()
                                 .record::<tonaris_sync::core::wire::Album>("album", id)
                                 .ok()
                                 .flatten()
@@ -939,7 +977,7 @@ impl Workspace {
                         if capture {
                             v.decide(&failed, None, w, cx);
                         } else {
-                            v.send(Action::ReplaceAttempt(failed.clone(), None));
+                            v.content_action(Action::ReplaceAttempt(failed.clone(), None));
                         }
                     }))
                     .test_support(),
@@ -966,7 +1004,7 @@ impl Workspace {
                 button("Replace link")
                     .child("Use pasted link")
                     .on_click(cx.listener(move |v, _, _, _| {
-                        v.send(Action::ReplaceAttempt(
+                        v.content_action(Action::ReplaceAttempt(
                             old.clone(),
                             Some(vec![next.clone()]),
                         ));
@@ -995,7 +1033,7 @@ impl Workspace {
                         if v.form.details.as_ref().is_some_and(|(k, _)| *k == key) {
                             v.form.details = None;
                         }
-                        v.send(Action::ReplaceAttempt(key.clone(), Some(vec![])));
+                        v.content_action(Action::ReplaceAttempt(key.clone(), Some(vec![])));
                     }
                     cx.notify();
                 }))
