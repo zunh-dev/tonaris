@@ -151,9 +151,9 @@ impl Workspace {
                                     .text_color(rgb(style::ON_ACCENT))
                             })
                     })
-                    .on_click(cx.listener(move |v, _, _, cx| {
+                    .on_click(cx.listener(move |v, _, w, cx| {
                         if v.device.editing != editing {
-                            v.toggle_edit(cx);
+                            v.toggle_edit(w, cx);
                         }
                     })),
             );
@@ -297,7 +297,7 @@ impl Workspace {
             .when(!small, |d| {
                 d.child(
                     tool("Toggle panel", "PanelRight", true)
-                        .on_click(cx.listener(|v, _, _, cx| v.toggle_panel(cx))),
+                        .on_click(cx.listener(|v, _, w, cx| v.toggle_panel(w, cx))),
                 )
             })
             .when(small, |d| {

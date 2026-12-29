@@ -4,9 +4,14 @@ mod benchmark;
 mod content;
 mod dialogs;
 mod display;
+mod editor;
 mod fold;
+mod inspector;
+mod markdown;
 mod moves;
 mod page;
+mod picker;
+mod service;
 mod sidebar;
 mod toolbar;
 
@@ -36,6 +41,9 @@ enum Dialog {
     Index,
     Position,
     Manual,
+    Services,
+    Artwork,
+    Browser,
     Groups,
     Description,
 }
@@ -76,6 +84,7 @@ pub struct Workspace {
     pending_share: Option<String>,
     keyboard: bool,
     form: dialogs::Form,
+    inspector: inspector::Inspector,
     page: Option<Arc<page::Page>>,
     page_load: Option<Task<()>>,
     covers: art::Covers,
@@ -147,6 +156,7 @@ impl Workspace {
             pending_share: None,
             keyboard: false,
             form: dialogs::Form::new(w, cx),
+            inspector: inspector::Inspector::default(),
             page: None,
             page_load: None,
             covers: art::Covers::default(),
@@ -185,9 +195,14 @@ impl Workspace {
             if let Some(shared) = self.catalog.items.get_mut("shared") {
                 shared.children.clear();
             }
+            if self.nav.current.id.starts_with("shared/") {
+                self.page = None;
+                self.page_load = None;
+                self.dialog = None;
+                self.inspector.description.clear();
+                self.inspector.fallback = None;
+            }
             self.nav.reconcile(&self.catalog);
-            self.page = None;
-            self.page_load = None;
             self.rebuild(false);
         }
         self.library = library.clone();
@@ -257,6 +272,18 @@ impl Workspace {
         };
         if self.page.as_ref().is_none_or(|p| p.route != item.id) {
             self.page = None;
+            if self
+                .inspector
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.route != item.id)
+            {
+                self.inspector.editor = None;
+                self.inspector.picker = None;
+                self.dialog = None;
+            }
+            self.inspector.checked.clear();
+            self.inspector.reveal = None;
             self.stash_header();
             if self.device.editing {
                 self.header = self.drafts.remove(&item.id);
@@ -300,6 +327,20 @@ impl Workspace {
                         .is_some_and(|id| !page.albums.contains_key(id))
                     {
                         v.nav.current.selection = None;
+                        if let Some(editor) = &mut v.inspector.editor {
+                            editor.detached = true;
+                        }
+                        v.inspector.picker = None;
+                        if v.dialog == Some(Dialog::Artwork) {
+                            v.dialog = None;
+                        }
+                        v.message = Some("The album left this view.".into());
+                    }
+                    if let Some(id) = v.inspector.reveal.take()
+                        && let Some(i) = page.order.iter().position(|key| key == &id)
+                    {
+                        v.cursor_id = Some(id);
+                        v.choose(i, cx);
                     }
                 }
                 cx.notify();
@@ -360,6 +401,12 @@ impl Workspace {
         cx: &mut Context<'_, Self>,
         change: impl FnOnce(&mut Navigation),
     ) {
+        if !self.finish_editor(w, cx) {
+            self.close(w, cx);
+            return;
+        }
+        self.inspector.scroll = gpui_kit::ScrollHandle::new();
+        self.inspector.review = false;
         self.pending_share = None;
         self.nav.current.scroll = self.scroll.offset().y.into();
         change(&mut self.nav);
@@ -419,6 +466,9 @@ impl Workspace {
     fn toggle_sidebar(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         let narrow = w.viewport_size().width < px(760.);
         if narrow {
+            if !self.finish_editor(w, cx) {
+                return;
+            }
             self.drawer = !self.drawer;
             self.nav.current.panel = false;
         } else {
@@ -432,10 +482,16 @@ impl Workspace {
         }
         cx.notify();
     }
-    fn toggle_panel(&mut self, cx: &mut Context<'_, Self>) {
+    fn toggle_panel(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog.is_some() || !self.finish_editor(w, cx) {
+            return;
+        }
+        self.inspector.review = false;
+        self.inspector.scroll = gpui_kit::ScrollHandle::new();
         self.drawer = false;
         self.nav.current.panel = !self.nav.current.panel;
         self.nav.current.selection = None;
+        self.focus.focus(w, cx);
         self.save();
         cx.notify();
     }
@@ -447,8 +503,13 @@ impl Workspace {
             self.drafts.insert(h.route.clone(), h);
         }
     }
-    fn toggle_edit(&mut self, cx: &mut Context<'_, Self>) {
-        if self.dialog.is_some() || self.nav.current.id.starts_with("shared/") {
+    fn toggle_edit(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog.is_some() || !self.finish_editor(w, cx) {
+            return;
+        }
+        self.inspector.review = false;
+        self.inspector.scroll = gpui_kit::ScrollHandle::new();
+        if self.nav.current.id.starts_with("shared/") {
             return;
         }
         self.device.editing = !self.device.editing;
@@ -456,6 +517,7 @@ impl Workspace {
             self.header = self.drafts.remove(&self.nav.current.id);
         } else {
             self.stash_header();
+            self.inspector.checked.clear();
         }
         self.save();
         cx.notify();
@@ -517,6 +579,9 @@ impl Workspace {
         cx.notify();
     }
     fn close(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog == Some(Dialog::Artwork) {
+            self.inspector.picker = None;
+        }
         if self.dialog == Some(Dialog::Add) {
             self.form = dialogs::Form::new(w, cx);
         }
@@ -575,6 +640,20 @@ impl Workspace {
             }
             return;
         }
+        if self
+            .inspector
+            .editor
+            .as_ref()
+            .is_some_and(|e| e.focused(w, cx))
+        {
+            if key == "escape" {
+                self.revert_field(w, cx);
+            }
+            if key == "enter" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
+                self.save_editor(w, cx);
+            }
+            return;
+        }
         if key == "l" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
             self.open(Dialog::Path, w, cx);
             cx.stop_propagation();
@@ -592,7 +671,7 @@ impl Workspace {
         }
         match key {
             "escape" if self.drawer => self.toggle_sidebar(w, cx),
-            "escape" if self.nav.current.panel => self.toggle_panel(cx),
+            "escape" if self.nav.current.panel => self.toggle_panel(w, cx),
             "[" => self.toggle_sidebar(w, cx),
 
             "f6" => {
@@ -612,7 +691,7 @@ impl Workspace {
                 }
                 cx.notify();
             }
-            "e" => self.toggle_edit(cx),
+            "e" => self.toggle_edit(w, cx),
             "v" => self.open(Dialog::Display, w, cx),
             "c" => self.open(Dialog::Add, w, cx),
             _ => return,
@@ -636,7 +715,7 @@ impl Render for Workspace {
             .on_key_down(cx.listener(Self::key))
             .on_action(cx.listener(|v, _: &menu::Search, w, cx| v.open(Dialog::Search, w, cx)))
             .on_action(cx.listener(|v, _: &menu::Sidebar, w, cx| v.toggle_sidebar(w, cx)))
-            .on_action(cx.listener(|v, _: &menu::ToggleEdit, _, cx| v.toggle_edit(cx)))
+            .on_action(cx.listener(|v, _: &menu::ToggleEdit, w, cx| v.toggle_edit(w, cx)))
             .on_action(cx.listener(|v, _: &menu::Display, w, cx| v.open(Dialog::Display, w, cx)))
             .on_action(cx.listener(|v, _: &menu::AddAlbums, w, cx| v.open(Dialog::Add, w, cx)))
             .on_action(cx.listener(|v, _: &menu::GoBack, w, cx| {

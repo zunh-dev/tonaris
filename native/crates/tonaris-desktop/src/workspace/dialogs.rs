@@ -100,7 +100,11 @@ impl Workspace {
                     .px(px(8.))
                     .child(label)
                     .on_click(cx.listener(move |v, _, w, cx| {
-                        v.send(action.clone());
+                        if matches!(action, Action::SignOut) && v.has_drafts(cx) {
+                            v.send(Action::SignOutWithDraft);
+                        } else {
+                            v.send(action.clone());
+                        }
                         v.close(w, cx);
                     }))
                     .test_support(),
@@ -135,7 +139,7 @@ impl Workspace {
                 .child("Panel")
                 .on_click(cx.listener(|v, _, w, cx| {
                     v.close(w, cx);
-                    v.toggle_panel(cx);
+                    v.toggle_panel(w, cx);
                 })),
         )
     }
@@ -144,6 +148,9 @@ impl Workspace {
             Dialog::Index => ("Go to album", 410.),
             Dialog::Position => ("Move to position", 300.),
             Dialog::Manual => ("Rearrange items", 300.),
+            Dialog::Services => ("Open in", 320.),
+            Dialog::Browser => ("Couldn’t open app", 340.),
+            Dialog::Artwork => ("Find artwork", 510.),
             Dialog::Groups => ("Release type", 280.),
             Dialog::Description => ("Description", 500.),
             Dialog::Search => ("Search", 460.),
@@ -215,6 +222,9 @@ impl Workspace {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
         match kind {
             Dialog::Index | Dialog::Position => self.index_form(body, cx),
+            Dialog::Browser => Self::browser(body, cx),
+            Dialog::Services => self.chooser(body, cx),
+            Dialog::Artwork => self.art_picker(body, cx),
             Dialog::Groups => {
                 if let Some(p) = &self.page {
                     for (name, _) in &p.sections {
@@ -236,10 +246,9 @@ impl Workspace {
                     }))
                     .test_support(),
             ),
-            Dialog::Description => body.child(note(
-                self.page
-                    .as_ref()
-                    .map_or_default(|p| super::content::plain(&p.description)),
+            Dialog::Description => body.child(super::markdown::render(
+                "expanded",
+                &self.inspector.description,
             )),
             Dialog::Search => body.child(self.browse.clone()),
             Dialog::Account => self.account(body, cx),

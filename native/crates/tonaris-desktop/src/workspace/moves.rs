@@ -34,6 +34,14 @@ impl Workspace {
             self.go(id, w, cx);
             return;
         }
+        if !self.finish_editor(w, cx) {
+            return;
+        }
+        self.inspector
+            .last
+            .insert(self.nav.current.id.clone(), id.into());
+        self.inspector.scroll = gpui_kit::ScrollHandle::new();
+        self.inspector.review = false;
         self.focus.focus(w, cx);
         self.cursor_id = Some(id.into());
         self.nav.current.selection = self.cursor_id.clone();
@@ -46,7 +54,12 @@ impl Workspace {
         let Some(p) = &self.page else { return };
         let Some(id) = p.order.get(at) else { return };
         self.cursor_id = Some(id.clone());
-        if p.albums.contains_key(id) && self.nav.current.selection.is_some() {
+        if p.albums.contains_key(id)
+            && self.nav.current.selection.is_some()
+            && self.inspector.editor.is_none()
+        {
+            self.inspector.last.insert(p.route.clone(), id.clone());
+            self.inspector.scroll = gpui_kit::ScrollHandle::new();
             self.nav.current.selection = Some(id.clone());
         }
         if !p.gatefold
@@ -217,8 +230,17 @@ impl Workspace {
                 self.open(Dialog::Index, w, cx);
                 return true;
             }
+            "o" if p.albums.contains_key(&p.order[at]) => {
+                self.open(Dialog::Services, w, cx);
+                return true;
+            }
             "enter" => {
-                self.activate(&p.order[at], w, cx);
+                let target = p.order[at].clone();
+                let edit = self.device.editing && p.albums.contains_key(&target);
+                self.activate(&target, w, cx);
+                if edit && self.nav.current.selection.as_ref() == Some(&target) {
+                    self.start_editor(Some("title"), w, cx);
+                }
                 return true;
             }
             "k" | "left" => previous,
@@ -231,7 +253,9 @@ impl Workspace {
             "end" => ((at / self.columns + 1) * self.columns - 1).min(last),
             _ => return false,
         };
-        self.choose(to, cx);
+        if self.finish_editor(w, cx) {
+            self.choose(to, cx);
+        }
         true
     }
 }

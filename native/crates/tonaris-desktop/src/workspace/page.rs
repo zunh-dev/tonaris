@@ -62,9 +62,11 @@ pub(super) struct Page {
     pub links: HashMap<String, Vec<Link>>,
     pub sequence: Vec<String>,
     pub order: Vec<String>,
+    unfolded: Vec<String>,
     pub sections: Vec<(&'static str, std::ops::Range<usize>)>,
     pub counts: HashMap<&'static str, usize>,
     pub keys: order::Keys,
+    pub stats: super::inspector::Stats,
     pub years: Option<(u64, u64)>,
 }
 
@@ -278,7 +280,8 @@ impl Page {
             .filter_map(|a| a.recording_year_start.or(a.original_year));
         let years = years.clone().min().zip(years.max());
         let albums = records.into_iter().map(|a| (a.id.clone(), a)).collect();
-        Ok(Self {
+        let mut page = Self {
+            stats: super::inspector::Stats::default(),
             candidates,
             route: item.id.clone(),
             description: item.description.clone(),
@@ -291,13 +294,16 @@ impl Page {
             gatefold,
             keys,
             sequence,
+            unfolded: vec![],
             order,
             counts: sections.iter().map(|(key, r)| (*key, r.len())).collect(),
             sections,
             albums,
             links,
             years,
-        })
+        };
+        page.stats = super::inspector::Stats::read(&page);
+        Ok(page)
     }
     pub fn collapse(&mut self, hidden: &std::collections::HashSet<&'static str>) {
         if !self.grouped || hidden.is_empty() {
@@ -311,7 +317,14 @@ impl Page {
             }
             *span = start..visible.len();
         }
-        self.order = visible;
+        self.unfolded = std::mem::replace(&mut self.order, visible);
+    }
+    pub fn all(&self) -> &[String] {
+        if self.unfolded.is_empty() {
+            &self.order
+        } else {
+            &self.unfolded
+        }
     }
     pub fn header(&self, choices: &Value) -> Option<&Album> {
         choices["headerAlbumId"]

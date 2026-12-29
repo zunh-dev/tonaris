@@ -140,7 +140,11 @@ impl Workspace {
                 if demo {
                     return decode(DemoBackend::cover(&k.url)?, k.size);
                 }
-                let (cache, runtime) = source?;
+                let crate::startup::Remote {
+                    images: cache,
+                    runtime,
+                    ..
+                } = source?;
                 let sig = k.sig?;
                 let bytes = runtime
                     .spawn(async move { cache.get(&sig, &k.url).await })
