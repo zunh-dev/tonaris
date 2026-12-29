@@ -114,6 +114,7 @@ impl Workspace {
             Dialog::Account => ("Account", 300.),
             Dialog::Add => ("Add albums", 560.),
             Dialog::Display => ("Display", 280.),
+            Dialog::ListActions => ("List actions", 238.),
             Dialog::More => ("More actions", 300.),
         }
     }
@@ -188,7 +189,7 @@ impl Workspace {
             .px(px(12.))
             .items_center()
             .when(
-                matches!(kind, Dialog::Review | Dialog::Display),
+                matches!(kind, Dialog::Review | Dialog::Display | Dialog::ListActions),
                 gpui_kit::Styled::items_end,
             )
             .when(kind == Dialog::Account, gpui_kit::Styled::items_start)
@@ -243,6 +244,7 @@ impl Workspace {
             Dialog::Search => self.palette_body(cx),
             Dialog::Account => self.account(body, cx),
             Dialog::Display => self.display(body, cx),
+            Dialog::ListActions => self.list_actions(body, cx),
             Dialog::More => self.more(body, cx),
             Dialog::Path => {
                 for (i, item) in self

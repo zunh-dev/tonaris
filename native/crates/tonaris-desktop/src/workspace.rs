@@ -14,6 +14,7 @@ mod fields;
 mod fold;
 mod history;
 mod inspector;
+mod list;
 mod map;
 mod markdown;
 mod moves;
@@ -56,6 +57,7 @@ enum Dialog {
     Display,
     Add,
     More,
+    ListActions,
     Index,
     Position,
     Manual,
@@ -326,6 +328,9 @@ impl Workspace {
             if let Some(editor) = &self.inspector.editor {
                 editor.take_input(cx, &mut self.recovered);
             }
+            if let Some(fields) = &self.inspector.list {
+                fields.recover(cx, &mut self.recovered);
+            }
             self.fields.take_input(cx, &mut self.recovered);
             if let Some(f) = &self.organize.form {
                 f.take_input(cx, &mut self.recovered);
@@ -528,11 +533,7 @@ impl Workspace {
         }
         self.rebuild(initial);
     }
-    fn refresh_page(&mut self, cx: &Context<'_, Self>) {
-        self.check_fields(cx);
-        self.check_history(cx);
-        self.check_sharing(cx);
-        self.map_update(self.page.as_ref().is_none_or(|p| p.route != "map"), cx);
+    fn watch_current_share(&mut self) {
         let root = if self.nav.current.id == "activity" {
             self.watching.as_deref()
         } else {
@@ -542,6 +543,13 @@ impl Workspace {
             self.watching = root.map(str::to_owned);
             self.send(Action::OpenShare(self.watching.clone()));
         }
+    }
+    fn refresh_page(&mut self, cx: &Context<'_, Self>) {
+        self.check_fields(cx);
+        self.check_history(cx);
+        self.check_sharing(cx);
+        self.map_update(self.page.as_ref().is_none_or(|p| p.route != "map"), cx);
+        self.watch_current_share();
         let Some(item) = self.catalog.items.get(&self.nav.current.id).cloned() else {
             return;
         };
@@ -557,6 +565,7 @@ impl Workspace {
                 self.inspector.picker = None;
                 self.dialog = None;
             }
+            self.inspector.list = None;
             self.inspector.checked.clear();
             self.inspector.reveal = None;
             self.stash_header();
@@ -583,6 +592,9 @@ impl Workspace {
                     Arc::new(p)
                 });
                 if let Some(page) = &v.page {
+                    if let Some(fields) = &mut v.inspector.list {
+                        fields.reload_covers(page, cx);
+                    }
                     if v.cursor_id
                         .as_ref()
                         .is_none_or(|id| !page.order.contains(id))
@@ -594,14 +606,15 @@ impl Workspace {
                             .clone()
                             .filter(|id| page.order.contains(id));
                     }
+                    let waiting_for_share = page.route.starts_with("shared/")
+                        && v.library.demo.is_none()
+                        && v.library.shared(&page.route).is_none();
                     if v.nav
                         .current
                         .selection
                         .as_ref()
                         .is_some_and(|id| !page.albums.contains_key(id))
-                        && !(page.route.starts_with("shared/")
-                            && v.library.demo.is_none()
-                            && v.library.shared(&page.route).is_none())
+                        && !waiting_for_share
                     {
                         v.nav.current.standalone = false;
                         v.nav.current.selection = None;
@@ -614,9 +627,7 @@ impl Workspace {
                         }
                         v.message = Some("The album left this view.".into());
                     }
-                    if !(page.route.starts_with("shared/")
-                        && v.library.demo.is_none()
-                        && v.library.shared(&page.route).is_none())
+                    if !waiting_for_share
                         && let Some(id) = v.inspector.reveal.take()
                         && let Some(i) = page.order.iter().position(|key| key == &id)
                     {
@@ -983,6 +994,10 @@ impl Workspace {
         if !action.secondary {
             return;
         }
+        if self.dialog.is_none() && self.list_submit(w, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.dialog == Some(Dialog::Manage) {
             self.submit_manage(w, cx);
             cx.stop_propagation();
@@ -1037,7 +1052,7 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
-        if self.dialog.is_none() && self.settings.focused(w, cx) {
+        if self.dialog.is_none() && (self.settings.focused(w, cx) || self.list_key(e, w, cx)) {
             return;
         }
         if self.dialog.is_some() {
@@ -1120,6 +1135,11 @@ impl Workspace {
 }
 
 impl Workspace {
+    fn visible_page(&self) -> Option<Arc<page::Page>> {
+        self.page
+            .clone()
+            .filter(|p| p.route == self.nav.current.id && self.catalog.items.contains_key(&p.route))
+    }
     fn history_step(&mut self, forward: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
         if self.dialog.is_none() {
             self.navigate(w, cx, |nav| nav.step(forward));
@@ -1186,10 +1206,8 @@ impl Render for Workspace {
         if layout.sidebar > 0. && !layout.drawer {
             body = body.child(self.tree_view(layout.sidebar, cx));
         }
-        let page = self.page.clone().filter(|p| {
-            p.route == self.nav.current.id && self.catalog.items.contains_key(&p.route)
-        });
-        if let Some(page) = page {
+        if let Some(page) = self.visible_page() {
+            self.prepare_list(&page, w, cx);
             if !self.nav.current.standalone
                 || !self.nav.current.panel
                 || self.nav.current.selection.is_none()

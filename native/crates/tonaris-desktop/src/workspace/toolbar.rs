@@ -304,7 +304,7 @@ impl Workspace {
                 tool("Display", "SlidersHorizontal", true)
                     .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Display, w, cx))),
             );
-        self.end_tools(strip, small, cx).children(right)
+        self.end_tools(strip, small, layout, cx).children(right)
     }
     fn owner_label(&self, root: &str, wide: bool) -> Div {
         let owner = self
@@ -323,7 +323,7 @@ impl Workspace {
             .max_w(px(if wide { 180. } else { 125. }))
             .child(hint(label).truncate())
     }
-    fn end_tools(&self, strip: Div, small: bool, cx: &Context<'_, Self>) -> Div {
+    fn end_tools(&self, strip: Div, small: bool, layout: &Layout, cx: &Context<'_, Self>) -> Div {
         strip
             .when(
                 self.library.demo.is_none() && self.library.shared(&self.nav.current.id).is_some(),
@@ -338,6 +338,9 @@ impl Workspace {
             .when(
                 self.library.demo.is_none()
                     && !self.nav.current.id.starts_with("shared/")
+                    && (!self.is_list()
+                        || layout.panel == 0.
+                        || self.nav.current.selection.is_some())
                     && self
                         .catalog
                         .items
@@ -366,7 +369,8 @@ impl Workspace {
                 |d| {
                     d.child(
                         tool("Toggle panel", "PanelRight", true)
-                            .on_click(cx.listener(|v, _, w, cx| v.toggle_panel(w, cx))),
+                            .on_click(cx.listener(|v, _, w, cx| v.toggle_panel(w, cx)))
+                            .test_support(),
                     )
                 },
             )

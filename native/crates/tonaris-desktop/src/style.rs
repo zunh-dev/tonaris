@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 use tonaris_sync::core::wire::ContainerColor;
 
+pub const BG_FIELD: u32 = 0x0023_2326;
 pub const BG_RAISED: u32 = 0x001f_1f22;
 pub const BG_HOVER: u32 = 0x0027_272a;
 pub const BG_SELECTED: u32 = 0x002c_2c30;
@@ -153,7 +154,7 @@ mod tests {
 
     #[test]
     fn desktop_contrast() {
-        for surface in [BG_APP, BG_PANEL, BG_RAISED, BG_HOVER, BG_SELECTED] {
+        for surface in [BG_APP, BG_PANEL, BG_FIELD, BG_RAISED, BG_HOVER, BG_SELECTED] {
             for ink in [FG_PRIMARY, FG_SECONDARY, FG_TERTIARY] {
                 check(ink, surface, if surface == BG_SELECTED { 4.5 } else { 5. });
             }
