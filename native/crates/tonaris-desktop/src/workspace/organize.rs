@@ -912,7 +912,7 @@ impl Workspace {
                 .child(
                     button("Choose icon")
                         .bg(rgb(style::BG_SELECTED))
-                        .size(px(28.))
+                        .size(px(32.))
                         .tooltip(|_, cx| gpui_cn::Tooltip::build("Choose icon", cx))
                         .child(icon(symbol, self.ink(f)).size(px(18.)))
                         .on_click(cx.listener(|v, _, w, cx| v.switch_picker(true, w, cx)))

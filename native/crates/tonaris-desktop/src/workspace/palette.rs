@@ -421,10 +421,14 @@ impl Workspace {
             style::input(&p.input)
                 .id("find")
                 .h(px(40.))
-                .px(px(11.))
+                .px(px(10.))
                 .text_size(px(15.))
                 .line_height(px(22.))
-                .prefix(style::icon("Search", style::FG_SECONDARY).size(px(18.)))
+                .prefix(
+                    style::icon("Search", style::FG_SECONDARY)
+                        .size(px(18.))
+                        .mr(px(3.)),
+                )
                 .accessibility_label("Search"),
         );
         if p.rows.is_empty() && p.local.is_none() && p.remote.is_none() {
@@ -741,6 +745,18 @@ mod tests {
     use super::super::tests::demo_window;
     use super::*;
     use gpui_kit::{TestAppContext, test::TestWindowExt as _};
+    fn open_search(w: &mut Window, cx: &mut gpui_kit::App) {
+        w.render_frame(cx);
+        w.press(
+            if cfg!(target_os = "macos") {
+                "cmd-k"
+            } else {
+                "ctrl-k"
+            },
+            cx,
+        );
+        w.render_frame(cx);
+    }
     #[gpui_kit::test]
     fn compact_search(cx: &mut TestAppContext) {
         let run = compact(cx);
@@ -749,16 +765,7 @@ mod tests {
     fn compact(cx: &mut TestAppContext) -> anyhow::Result<()> {
         let (shell, window, _events) = super::super::tests::demo_window_at(cx, false, 540., 480.)?;
         cx.update_window(window, |_, w, cx| {
-            w.render_frame(cx);
-            w.press(
-                if cfg!(target_os = "macos") {
-                    "cmd-k"
-                } else {
-                    "ctrl-k"
-                },
-                cx,
-            );
-            w.render_frame(cx);
+            open_search(w, cx);
             w.input(">", cx);
             w.render_frame(cx);
             w.press("up", cx);
@@ -833,16 +840,7 @@ mod tests {
     fn exercise(cx: &mut TestAppContext) -> anyhow::Result<()> {
         let (shell, window, _events) = demo_window(cx, true)?;
         cx.update_window(window, |_, w, cx| {
-            w.render_frame(cx);
-            w.press(
-                if cfg!(target_os = "macos") {
-                    "cmd-k"
-                } else {
-                    "ctrl-k"
-                },
-                cx,
-            );
-            w.render_frame(cx);
+            open_search(w, cx);
             assert!(shell.read(cx).dialog == Some(Dialog::Search));
             assert_eq!(w.find_all("find")[0].bounds().size.height, px(40.));
             w.input("a", cx);

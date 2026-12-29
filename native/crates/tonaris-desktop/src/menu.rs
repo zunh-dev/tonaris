@@ -1,6 +1,9 @@
 // GPUI generates the action types with PartialEq only.
 #![allow(clippy::derive_partial_eq_without_eq)]
-use gpui_kit::{App, KeyBinding, Menu, MenuItem, SystemMenuType};
+use gpui_kit::{
+    Action as _, App, KeyBinding, Menu, MenuItem, SystemMenuType, Unbind,
+    base::input::{IndentInline, OutdentInline},
+};
 
 gpui_kit::actions!(
     tonaris,
@@ -14,6 +17,13 @@ pub fn init(cx: &mut App) {
     let mac = cfg!(target_os = "macos");
     let workspace = Some("Workspace");
     cx.bind_keys([
+        // Tab moves between fields. Leave focus traversal and modal containment to Root.
+        KeyBinding::new("tab", Unbind(IndentInline.name().into()), Some("Input")),
+        KeyBinding::new(
+            "shift-tab",
+            Unbind(OutdentInline.name().into()),
+            Some("Input"),
+        ),
         KeyBinding::new(if mac { "cmd-k" } else { "ctrl-k" }, Search, workspace),
         KeyBinding::new(if mac { "cmd-," } else { "ctrl-," }, Settings, workspace),
         KeyBinding::new(if mac { "cmd-[" } else { "alt-left" }, GoBack, workspace),

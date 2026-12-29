@@ -1092,6 +1092,44 @@ mod tests {
     use tokio::sync::mpsc;
 
     #[gpui_kit::test]
+    fn tab_between_album_fields(cx: &mut TestAppContext) {
+        let run = tab_fields(cx);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    fn tab_fields(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, _events) = super::super::tests::demo_window_at(cx, false, 960., 680.)?;
+        cx.update_window(window, |_, w, cx| {
+            w.activate_window();
+            w.render_frame(cx);
+            w.press("c", cx);
+            w.render_frame(cx);
+            w.click("Manual", cx);
+            w.render_frame(cx);
+            w.click("description", cx);
+            w.input("Sleeve notes", cx);
+            w.press("tab", cx);
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            w.render_frame(cx);
+            let area = shell.read(cx).dialog_scroll.bounds();
+            let url = w.find_all("edit-artworkUrl")[0].bounds();
+            w.input("https://example.com/art", cx);
+            w.render_frame(cx);
+            assert_eq!(
+                w.find_all("edit-artworkUrl")[0].value(),
+                Some("https://example.com/art")
+            );
+            assert!(url.bottom() <= area.bottom(), "{url:?} vs {area:?}");
+            w.press("shift-tab", cx);
+            w.input("!", cx);
+            w.render_frame(cx);
+            assert_eq!(w.find_all("description")[0].value(), Some("Sleeve notes!"));
+        })?;
+        Ok(())
+    }
+    #[gpui_kit::test]
     fn native_add_dialog(cx: &mut TestAppContext) {
         let run = exercise(cx);
         assert!(run.is_ok(), "{run:?}");

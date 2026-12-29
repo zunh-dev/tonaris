@@ -92,13 +92,51 @@ fn text(v: &Value) -> String {
         str::to_owned,
     )
 }
+impl Workspace {
+    // The text control scrolls its own caret. Bring the surrounding field and label
+    // into the visible part of a long form once, when focus moves there.
+    fn reveal_field(&self, bounds: gpui_kit::Bounds<gpui_kit::Pixels>) {
+        let scroll = if self.dialog.is_some() {
+            &self.dialog_scroll
+        } else if self.nav.current.id == "settings" {
+            &self.scroll
+        } else if self
+            .inspector
+            .editor
+            .as_ref()
+            .is_some_and(|e| e.inline.is_none())
+        {
+            &self.inspector.scroll
+        } else {
+            return;
+        };
+        let frame = scroll.bounds();
+        if bounds.size.height <= px(0.) || frame.size.height <= px(0.) {
+            return;
+        }
+        let delta = if bounds.top() < frame.top() + px(8.) {
+            frame.top() - bounds.top() + px(30.)
+        } else if bounds.bottom() > frame.bottom() - px(8.) {
+            frame.bottom() - bounds.bottom() - px(16.)
+        } else {
+            return;
+        };
+        let mut offset = scroll.offset();
+        offset.y += delta;
+        scroll.set_offset(offset);
+    }
+}
 pub(super) fn input(
     value: String,
     w: &mut Window,
     cx: &mut Context<'_, Workspace>,
 ) -> Entity<InputState> {
     let input = cx.new(|cx| InputState::new(w, cx).default_value(value));
-    cx.subscribe_in(&input, w, |view, _, event: &InputEvent, w, cx| {
+    cx.subscribe_in(&input, w, |view, field, event: &InputEvent, w, cx| {
+        if matches!(event, InputEvent::Focus) {
+            view.reveal_field(field.read(cx).input_bounds());
+            cx.notify();
+        }
         if matches!(event, InputEvent::Change) {
             cx.notify();
         }
@@ -197,8 +235,13 @@ impl Editor {
                 .rows(4)
                 .default_value(text(&base["description"]))
         });
-        cx.subscribe(&description, |_, _, _: &InputEvent, cx| cx.notify())
-            .detach();
+        cx.subscribe(&description, |view, field, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Focus) {
+                view.reveal_field(field.read(cx).input_bounds());
+            }
+            cx.notify();
+        })
+        .detach();
         let paths = if album.is_some() && inline.is_none() {
             Self::list_paths(view, &lists)
         } else {

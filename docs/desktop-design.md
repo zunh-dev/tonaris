@@ -189,7 +189,7 @@ As built in #735, paste a private link into **Pending approvals** to open a prop
 
 ## DS-144. Keyboard and focus
 
-Register one action for each command. Use it in menus, shortcut help, the palette and the corresponding control. Label icon buttons, expose expansion and selection separately and give each interactive item a visible focus treatment. Scroll the focused group into view when using Tab. Announce mode changes, moves and failures without moving focus.
+Register one action for each command. Use it in menus, shortcut help, the palette and the corresponding control. Label icon buttons, expose expansion and selection separately and give each interactive item a visible focus treatment. Tab and Shift+Tab move between form controls, including multiline fields. Keep the focused control in view. Announce mode changes, moves and failures without moving focus.
 
 | Action | macOS | Linux |
 | --- | --- | --- |
