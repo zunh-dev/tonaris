@@ -226,6 +226,46 @@ fn remove_entry(db: &Connection, dirty: &mut Dirty, row: &Value) -> Result<()> {
     Ok(())
 }
 
+fn deselect(db: &Connection, dirty: &mut Dirty, field: &str, option: &str) -> Result<()> {
+    let ids: Vec<String> = db
+        .prepare_cached(
+            "SELECT id FROM records WHERE kind='fieldValue' AND target=? AND visible!='null'",
+        )?
+        .query_map([field], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in ids {
+        let mut row = value(db, "fieldValue", &id)?;
+        if tonaris_core::fields::deselect(&mut row["value"], option) {
+            put(db, dirty, "fieldValue", &id, &row, true)?;
+        }
+    }
+    Ok(())
+}
+
+fn membership(
+    db: &Connection,
+    stamp: i64,
+    dirty: &mut Dirty,
+    album: &str,
+    list: &str,
+) -> Result<()> {
+    let key = format!("{list}:{album}");
+    if value(db, "membership", &key)?.is_null() {
+        forget(db, dirty, "unsorted", album)?;
+        let at = OffsetDateTime::from_unix_timestamp_nanos(i128::from(stamp) * 1_000_000)?
+            .format(&Rfc3339)?;
+        put(
+            db,
+            dirty,
+            "membership",
+            &key,
+            &json!({"listId":list,"albumId":album,"addedAt":at}),
+            true,
+        )?;
+    }
+    Ok(())
+}
+
 pub fn project(
     db: &Connection,
     dirty: &mut Dirty,
@@ -252,23 +292,7 @@ pub fn project(
     }
     let (kind, id) = target(name, args, account)?;
     let mut row = value(db, &kind, &id)?;
-    let membership = |dirty: &mut Dirty, album: &str, list: &str| -> Result<()> {
-        let key = format!("{list}:{album}");
-        if value(db, "membership", &key)?.is_null() {
-            forget(db, dirty, "unsorted", album)?;
-            let at = OffsetDateTime::from_unix_timestamp_nanos(i128::from(stamp) * 1_000_000)?
-                .format(&Rfc3339)?;
-            put(
-                db,
-                dirty,
-                "membership",
-                &key,
-                &json!({"listId":list,"albumId":album,"addedAt":at}),
-                true,
-            )?;
-        }
-        Ok(())
-    };
+
     match name {
         "album.delete" | "container.delete" | "field.delete" => {
             hide_related(db, dirty, &kind, &id)?;
@@ -286,13 +310,19 @@ pub fn project(
             row = json!({"artworkUrl":null,"description":null});
             patch(&mut row, args)?;
             if let Some(list) = args["listId"].as_str() {
-                membership(dirty, &id, list)?;
+                membership(db, stamp, dirty, &id, list)?;
             } else {
                 unsorted_top(db, dirty, &id, false)?;
             }
         }
         "membership.add" => {
-            return membership(dirty, text(args, "albumId")?, text(args, "listId")?);
+            return membership(
+                db,
+                stamp,
+                dirty,
+                text(args, "albumId")?,
+                text(args, "listId")?,
+            );
         }
         "container.create" if row.is_null() => {
             row = json!({"description":null,"color":null,"icon":null});
@@ -300,6 +330,9 @@ pub fn project(
         }
         "field.create" if row.is_null() => row = args.clone(),
         "field.addOption" | "field.removeOption" | "field.renameOption" => {
+            if name == "field.removeOption" {
+                deselect(db, dirty, &id, text(args, "optionId")?)?;
+            }
             option(&mut row, name, args);
         }
         "fieldValue.apply" if row.is_null() => {
@@ -320,6 +353,14 @@ pub fn project(
         _ if row.is_null() => return Ok(()),
         _ => {
             patch(&mut row, args)?;
+            if name == "field.changeType"
+                && !matches!(
+                    args["type"].as_str(),
+                    Some("single_choice" | "multiple_choice")
+                )
+            {
+                row["options"] = json!([]);
+            }
             if name == "album.setArtwork" {
                 row.as_object_mut()
                     .context("album")?

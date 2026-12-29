@@ -1,7 +1,7 @@
 use super::{Workspace, capture::command, content::note, editor::input, page};
 use crate::style;
-use gpui_cn::{Input, InputState};
-use gpui_kit::{App, Div, Entity, Window, div, prelude::*, px, rgb};
+use gpui_cn::{Input, InputState, Textarea, TextareaState};
+use gpui_kit::{App, Div, Entity, TestSupportExt as _, Window, div, prelude::*, px, rgb};
 use serde_json::{Value, json};
 use tonaris_sync::core::{
     fields::entered,
@@ -13,23 +13,93 @@ pub(super) struct Entry {
     applied: bool,
     input: Entity<InputState>,
     choice: Value,
+    calendar: Option<(i32, time::Month)>,
+    text: Option<Entity<TextareaState>>,
+    base: Option<Value>,
 }
 impl Entry {
     pub const fn applied(&self) -> bool {
         self.applied
     }
     pub fn new(field: Field, w: &mut Window, cx: &mut Context<'_, Workspace>) -> Self {
+        Self::with_value(field, None, w, cx)
+    }
+    pub fn with_value(
+        field: Field,
+        base: Option<Value>,
+        w: &mut Window,
+        cx: &mut Context<'_, Workspace>,
+    ) -> Self {
+        let value = base.clone().unwrap_or_default();
+        let initial = value.as_str().unwrap_or_default().to_owned();
+        let text = (field.r#type == FieldType::Text).then(|| {
+            let area = cx.new(|cx| TextareaState::new(w, cx).rows(3));
+            cx.observe(&area, |_, _, cx| cx.notify()).detach();
+            area.update(cx, |v, cx| v.set_value(initial.clone(), w, cx));
+            area
+        });
         Self {
             field,
-            applied: false,
-            input: input(String::new(), w, cx),
-            choice: Value::Null,
+            applied: base.is_some(),
+            base,
+            input: input(initial, w, cx),
+            choice: value,
+            calendar: None,
+            text,
         }
+    }
+    #[cfg(test)]
+    pub fn type_value(&self, raw: &str, w: &mut Window, cx: &mut Context<'_, Workspace>) {
+        if let Some(area) = &self.text {
+            area.update(cx, |v, cx| v.set_value(raw.to_owned(), w, cx));
+        } else {
+            self.input
+                .update(cx, |v, cx| v.set_value(raw.to_owned(), w, cx));
+        }
+    }
+    pub fn clear(&mut self, w: &mut Window, cx: &mut Context<'_, Workspace>) {
+        self.choice = Value::Null;
+        self.input.update(cx, |v, cx| v.set_value("", w, cx));
+        if let Some(text) = &self.text {
+            text.update(cx, |v, cx| v.set_value("", w, cx));
+        }
+    }
+    pub fn changes(&self, album: &str, cx: &App) -> Result<Vec<Mutation>, String> {
+        let mut edits = vec![];
+        if let Some(base) = &self.base {
+            let args = json!({"fieldId":self.field.id,"albumId":album});
+            if self.applied {
+                let value = self.value(cx)?;
+                if &value != base {
+                    let mut args = args;
+                    args["value"] = value;
+                    edits.push(
+                        page::edit("fieldValue.set", args, json!({"value":base}))
+                            .ok_or("Couldn’t save the field.")?,
+                    );
+                }
+            } else {
+                edits.push(command("fieldValue.remove", args)?);
+            }
+        } else {
+            self.create(album, &mut edits, cx)?;
+        }
+        Ok(edits)
+    }
+    pub const fn existing(&self) -> bool {
+        self.base.is_some()
+    }
+    pub const fn apply(&mut self, apply: bool) {
+        self.applied = apply;
     }
     fn value(&self, cx: &App) -> Result<Value, String> {
         match self.field.r#type {
             FieldType::Text | FieldType::Number | FieldType::Date => {
-                entered(&self.field.r#type, &self.input.read(cx).value())
+                let raw = self.text.as_ref().map_or_else(
+                    || self.input.read(cx).value().to_string(),
+                    |t| t.read(cx).value().to_string(),
+                );
+                entered(&self.field.r#type, &raw)
                     .map(|value| json!(value))
                     .map_err(|e| format!("{}. {e}", self.field.name))
             }
@@ -76,7 +146,7 @@ impl Entry {
     }
     pub fn render(&self, index: usize, cx: &Context<'_, Workspace>) -> Div {
         let name = self.field.name.clone();
-        let mut row = div().flex().flex_col().gap(px(5.)).child(
+        let row = div().flex().flex_col().gap(px(5.)).child(
             div()
                 .id(format!("apply-{}", self.field.id))
                 .focusable()
@@ -86,16 +156,37 @@ impl Entry {
                 .gap(px(9.))
                 .cursor_pointer()
                 .child(if self.applied { "✓" } else { "○" })
-                .child(name.clone())
-                .on_click(cx.listener(move |v, _, _, cx| {
+                .child(name)
+                .on_click(cx.listener(move |v, _, w, cx| {
                     if let Some(entry) = v.form.fields.get_mut(index) {
                         entry.applied = !entry.applied;
+                        if !entry.applied {
+                            entry.clear(w, cx);
+                        }
                     }
                     cx.notify();
                 })),
         );
         if !self.applied {
             return row;
+        }
+        row.child(self.controls(index, cx))
+    }
+    pub fn controls(&self, index: usize, cx: &Context<'_, Workspace>) -> Div {
+        let name = self.field.name.clone();
+        let row = div().flex().flex_col().gap(px(6.));
+        if let Some(text) = &self.text {
+            return row
+                .child(
+                    Textarea::new(text)
+                        .id(format!("text-{}", self.field.id))
+                        .accessibility_label(name)
+                        .h(px(90.)),
+                )
+                .child(note(format!(
+                    "{} / 2,000 characters",
+                    text.read(cx).value().chars().count()
+                )));
         }
         let choices = match self.field.r#type {
             FieldType::YesNo => vec![
@@ -109,18 +200,33 @@ impl Entry {
                 .map(|o| (o.label.clone(), json!(o.id)))
                 .collect(),
             _ => {
-                return row.child(
-                    Input::new(&self.input)
-                        .id(format!("value-{}", self.field.id))
-                        .accessibility_label(name),
-                );
+                let row = row
+                    .child(note(if self.field.r#type == FieldType::Date {
+                        "Date · YYYY-MM-DD"
+                    } else {
+                        "Decimal number"
+                    }))
+                    .child(
+                        Input::new(&self.input)
+                            .id(format!("value-{}", self.field.id))
+                            .accessibility_label(name),
+                    );
+                return if self.field.r#type == FieldType::Date {
+                    row.child(self.date_picker(index, cx))
+                } else {
+                    row
+                };
             }
         };
+        if choices.is_empty() {
+            return row.child(note("No options yet."));
+        }
         let mut group = div().flex().flex_wrap().gap(px(4.));
         for (i, (label, value)) in choices.into_iter().enumerate() {
             group = group.child(
                 div()
                     .id(format!("option-{index}-{i}"))
+                    .test_support()
                     .focusable()
                     .tab_stop(true)
                     .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
@@ -129,16 +235,121 @@ impl Entry {
                     .rounded_md()
                     .cursor_pointer()
                     .when(self.includes(&value), |d| d.bg(rgb(style::BG_SELECTED)))
-                    .child(note(label))
+                    .aria_label(label.clone())
+                    .child(note(if self.includes(&value) {
+                        format!("✓ {label}")
+                    } else {
+                        label
+                    }))
                     .on_click(cx.listener(move |v, _, _, cx| {
-                        if let Some(entry) = v.form.fields.get_mut(index) {
+                        if let Some(entry) = v.active_field(index) {
                             entry.toggle(&value);
                         }
                         cx.notify();
                     })),
             );
         }
-        row = row.child(group);
-        row
+        row.child(group)
+    }
+}
+impl Entry {
+    fn date_picker(&self, index: usize, cx: &Context<'_, Workspace>) -> Div {
+        use super::toolbar::button;
+        use time::{Date, Month, OffsetDateTime};
+        let raw = self.input.read(cx).value().to_string();
+        let initial = raw
+            .split_once('-')
+            .and_then(|(y, rest)| {
+                let year = y.parse::<i32>().ok().filter(|y| (100..=9999).contains(y))?;
+                let month = Month::try_from(rest.split_once('-')?.0.parse::<u8>().ok()?).ok()?;
+                Some((year, month))
+            })
+            .unwrap_or_else(|| {
+                let now = OffsetDateTime::now_utc();
+                (now.year(), now.month())
+            });
+        let mut body = div().flex().flex_col().gap(px(4.)).w(px(252.)).child(
+            button("Choose date")
+                .child(if self.calendar.is_some() {
+                    "Hide calendar"
+                } else {
+                    "Choose date…"
+                })
+                .test_support()
+                .on_click(cx.listener(move |v, _, _, cx| {
+                    if let Some(e) = v.active_field(index) {
+                        e.calendar = e.calendar.is_none().then_some(initial);
+                    }
+                    cx.notify();
+                })),
+        );
+        let Some((year, month)) = self.calendar else {
+            return body;
+        };
+        let Ok(first) = Date::from_calendar_date(year, month, 1) else {
+            return body;
+        };
+        let previous = (year - i32::from(month == Month::January), month.previous());
+        let next = (year + i32::from(month == Month::December), month.next());
+        let change = |id, label: &'static str, target: (i32, Month)| {
+            button(id)
+                .w(px(32.))
+                .child(label)
+                .on_click(cx.listener(move |v, _, _, cx| {
+                    if (100..=9999).contains(&target.0)
+                        && let Some(e) = v.active_field(index)
+                    {
+                        e.calendar = Some(target);
+                    }
+                    cx.notify();
+                }))
+        };
+        body = body.child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(change("Previous month", "‹", previous))
+                .child(format!("{month} {year}"))
+                .child(change("Next month", "›", next)),
+        );
+        let mut grid = div().flex().flex_wrap();
+        for day in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] {
+            grid = grid.child(note(day).w(px(36.)).text_center().text_size(px(11.)));
+        }
+        for _ in 0..first.weekday().number_days_from_monday() {
+            grid = grid.child(div().w(px(36.)));
+        }
+        for day in 1..=month.length(year) {
+            let label = format!("{year:04}-{:02}-{day:02}", u8::from(month));
+            grid = grid.child(
+                div()
+                    .id(format!("day-{day}"))
+                    .aria_label(label.clone())
+                    .w(px(36.))
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+                    .rounded_md()
+                    .hover(|h| h.bg(rgb(style::BG_HOVER)))
+                    .cursor_pointer()
+                    .when(raw == label, |d| d.bg(rgb(style::BG_SELECTED)))
+                    .child(day.to_string())
+                    .test_support()
+                    .on_click(cx.listener(move |v, _, w, cx| {
+                        if let Some(e) = v.active_field(index) {
+                            e.input
+                                .update(cx, |field, cx| field.set_value(label.clone(), w, cx));
+                            e.calendar = None;
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
+        body.child(grid)
     }
 }

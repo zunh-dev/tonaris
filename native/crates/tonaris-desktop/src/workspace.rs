@@ -8,6 +8,7 @@ mod dialogs;
 mod display;
 mod editor;
 mod field_form;
+mod fields;
 mod fold;
 mod inspector;
 mod markdown;
@@ -37,6 +38,7 @@ use tonaris_sync::Device;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dialog {
+    Field,
     Search,
     Account,
     Path,
@@ -91,6 +93,7 @@ pub struct Workspace {
     keyboard: bool,
     organize: organize::Organizer,
     form: add::Form,
+    fields: fields::Fields,
     inspector: inspector::Inspector,
     page: Option<Arc<page::Page>>,
     page_load: Option<Task<()>>,
@@ -164,6 +167,7 @@ impl Workspace {
             keyboard: false,
             organize: organize::Organizer::default(),
             form: add::Form::new(w, cx),
+            fields: fields::Fields::default(),
             inspector: inspector::Inspector::default(),
             page: None,
             page_load: None,
@@ -221,18 +225,20 @@ impl Workspace {
             let saves = library.copy.saves().unwrap_or_default();
             let results = capture::ResultRow::rows(&saves);
             let operations = trash::operations(&saves);
+            let fields = fields::Definitions::read(&library.copy, library.demo.is_some(), &saves)?;
             Catalog::read(
                 &library.copy,
                 library.inbox.as_deref().unwrap_or(&empty),
                 library.demo.as_deref(),
                 library.creator,
             )
-            .map(|catalog| (catalog, results, operations))
+            .map(|catalog| (catalog, results, operations, fields))
         });
         self.load = Some(cx.spawn(async move |view, cx| {
             let next = build.await;
             let _ = view.update(cx, |v, cx| {
-                if let Ok((catalog, results, operations)) = next {
+                if let Ok((catalog, results, operations, fields)) = next {
+                    v.fields.data = fields;
                     v.form.results = results;
                     v.install(catalog);
                     v.observe_trash(operations);
@@ -594,6 +600,9 @@ impl Workspace {
         cx.notify();
     }
     fn close(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.dialog == Some(Dialog::Field) {
+            self.fields.close();
+        }
         if self.dialog == Some(Dialog::Artwork) {
             self.inspector.picker = None;
         }
@@ -650,6 +659,11 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.dialog == Some(Dialog::Field) && action.secondary {
+            self.save_field(false, w, cx);
+            cx.stop_propagation();
+            return;
+        }
         if !action.secondary {
             return;
         }
@@ -672,29 +686,44 @@ impl Workspace {
             cx.stop_propagation();
         }
     }
+    fn dialog_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let key = e.keystroke.key.as_str();
+
+        if key == "enter" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
+            match self.dialog {
+                Some(Dialog::Field) => self.save_field(false, w, cx),
+                Some(Dialog::Manage) => self.submit_manage(w, cx),
+                Some(Dialog::Add) => self.submit_add(w, cx),
+                _ => return,
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if self.dialog == Some(Dialog::Path) && key != "escape" {
+            self.path_key(key, w, cx);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::Index | Dialog::Position)) && key == "enter" {
+            self.jump(w, cx);
+            return;
+        }
+        if key == "escape" {
+            self.close(w, cx);
+        }
+    }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
         let key = e.keystroke.key.as_str();
+        if self.dialog.is_none()
+            && self.nav.current.id == "settings"
+            && key == "3"
+            && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control)
+        {
+            self.field_settings(cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.dialog.is_some() {
-            if key == "enter" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
-                match self.dialog {
-                    Some(Dialog::Manage) => self.submit_manage(w, cx),
-                    Some(Dialog::Add) => self.submit_add(w, cx),
-                    _ => return,
-                }
-                cx.stop_propagation();
-                return;
-            }
-            if self.dialog == Some(Dialog::Path) && key != "escape" {
-                self.path_key(key, w, cx);
-                return;
-            }
-            if matches!(self.dialog, Some(Dialog::Index | Dialog::Position)) && key == "enter" {
-                self.jump(w, cx);
-                return;
-            }
-            if key == "escape" {
-                self.close(w, cx);
-            }
+            self.dialog_key(e, w, cx);
             return;
         }
         if self

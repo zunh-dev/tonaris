@@ -88,6 +88,27 @@ impl Sample {
                 "This action needs a live account."
             );
             edits::project(&tx, &mut dirty, &self.account, &envelope, outbox::now()?)?;
+            if name == "field.delete" {
+                tx.execute("DELETE FROM recycled WHERE kind='fieldValue' AND json_extract(body,'$.fieldId')=?", [text(args,"id")?])?;
+            } else if name == "field.removeOption" {
+                let field = text(args, "fieldId")?;
+                let option = text(args, "optionId")?;
+                let mut query=tx.prepare("SELECT id,body FROM recycled WHERE kind='fieldValue' AND json_extract(body,'$.fieldId')=?")?;
+                let rows = query
+                    .query_map([field], |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                for (id, body) in rows {
+                    let mut row: Value = serde_json::from_str(&body)?;
+                    if tonaris_core::fields::deselect(&mut row["value"], option) {
+                        tx.execute(
+                            "UPDATE recycled SET body=? WHERE kind='fieldValue' AND id=?",
+                            [row.to_string(), id],
+                        )?;
+                    }
+                }
+            }
             if matches!(name, "album.delete" | "container.delete") {
                 recycle(&tx, &mut dirty, args, name == "album.delete")?;
             }

@@ -67,7 +67,7 @@ impl Stats {
         stats
     }
 }
-fn section(name: &str) -> Div {
+pub(super) fn section(name: &str) -> Div {
     div()
         .w_full()
         .border_t_1()
@@ -336,38 +336,38 @@ impl Workspace {
         body = body
             .child(section("Links"))
             .child(Self::service_list(p, &a.id, cx));
-        if !p.route.starts_with("shared/") {
-            body = body.child(div().id("custom-fields"));
-            if let Ok(rows) = self.library.copy.memberships(&a.id) {
-                body = body.child(section("Lists"));
-                if rows.is_empty() {
-                    body = body.child(note("Unsorted"));
-                }
-                let mut chips = div().flex().flex_wrap().gap(px(6.));
-                for row in &*rows {
-                    if let Some(item) = row["listId"]
-                        .as_str()
-                        .and_then(|key| self.catalog.items.get(key))
-                    {
-                        let key = item.id.clone();
-                        chips = chips.child(
-                            div()
-                                .id(format!("chip-{key}"))
-                                .cursor_pointer()
-                                .max_w_full()
-                                .rounded_md()
-                                .px(px(8.))
-                                .py(px(4.))
-                                .bg(rgb(style::BG_SELECTED))
-                                .text_size(px(12.))
-                                .truncate()
-                                .child(item.name.clone())
-                                .on_click(cx.listener(move |v, _, w, cx| v.go(&key, w, cx))),
-                        );
-                    }
-                }
-                body = body.child(chips);
+        body = self.album_fields(body, &a.id, cx);
+        if !p.route.starts_with("shared/")
+            && let Ok(rows) = self.library.copy.memberships(&a.id)
+        {
+            body = body.child(section("Lists"));
+            if rows.is_empty() {
+                body = body.child(note("Unsorted"));
             }
+            let mut chips = div().flex().flex_wrap().gap(px(6.));
+            for row in &*rows {
+                if let Some(item) = row["listId"]
+                    .as_str()
+                    .and_then(|key| self.catalog.items.get(key))
+                {
+                    let key = item.id.clone();
+                    chips = chips.child(
+                        div()
+                            .id(format!("chip-{key}"))
+                            .cursor_pointer()
+                            .max_w_full()
+                            .rounded_md()
+                            .px(px(8.))
+                            .py(px(4.))
+                            .bg(rgb(style::BG_SELECTED))
+                            .text_size(px(12.))
+                            .truncate()
+                            .child(item.name.clone())
+                            .on_click(cx.listener(move |v, _, w, cx| v.go(&key, w, cx))),
+                    );
+                }
+            }
+            body = body.child(chips);
         }
         body
     }

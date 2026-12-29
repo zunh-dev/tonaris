@@ -159,6 +159,8 @@ Open Settings at Preferences with six sections in keyboard order. Keep the secti
 
 In Album, unused fields appear in **Add field**. Applied fields show a value or **Empty**. Show unresolved values as unknown. Clearing a value keeps its field. Removing the field clears its value and returns it to Add field. Provide a text area with counter, decimal input, date picker, Yes or No, single choice and multiple choice.
 
+As built in #731, expand a field in Settings to add, rename or remove options. **Edit** opens the name and type together. Usage includes empty fields. If the affected albums change, **Review again** gets a new count before you confirm. In Album, switch to Edit and choose **Add field** to see unused definitions. Choose **Clear value** and save to keep an empty field, or **Remove from album** to take it off. Type a date as YYYY-MM-DD or pick a day in the calendar.
+
 ## DS-143. Approvals, proposals and Creator Admin
 
 **Pending approvals** opens a queue and review panel. Name the connected app, exact targets, sharing effects, recoverability and time left before Approve or Decline. Block expired decisions. A private **Proposals** link opens a separate, initially unchecked list with before and after values, dependencies, expiry, Discard and an action showing the number chosen. Show per-change outcomes, including conflicts. Keep private review links scoped to the intended account.

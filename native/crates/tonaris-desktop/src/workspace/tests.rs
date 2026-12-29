@@ -608,6 +608,7 @@ async fn sync_positions(
     assert_eq!(updated.albums[id].artwork_url.as_ref(), Some(&cover));
     assert_eq!(updated.albums[id].recording_year_start, Some(2001));
     assert_eq!(updated.links[id].len(), 1);
+    super::fields::live(session, &reader, api, id).await?;
     super::trash::live(session, &reader, api).await?;
     reader.stop().await;
     Ok(())
