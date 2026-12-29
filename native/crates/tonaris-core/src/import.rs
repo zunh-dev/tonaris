@@ -129,7 +129,7 @@ struct Row {
     artist: Option<Artist>,
 }
 
-fn year(date: &str) -> Option<u64> {
+pub(crate) fn year(date: &str) -> Option<u64> {
     let mut parts = date.trim_matches(space).split('-');
     let number = |raw: &str, size| {
         (raw.len() == size && raw.bytes().all(|c| c.is_ascii_digit()))

@@ -385,6 +385,133 @@ impl Store {
         self.publish(&Dirty::default(), HashSet::new())
     }
 
+    /// Resolve an addition in place. Pass no replacement to retry its original input,
+    /// or an empty slice to dismiss. Keep the original bases on retry.
+    ///
+    /// # Errors
+    /// Storage errors roll back both the new submissions and dismissal.
+    pub fn replace_attempt(
+        &mut self,
+        original: &str,
+        replacement: Option<&[Mutation]>,
+    ) -> Result<bool> {
+        ensure!(
+            self.writable() && self.snapshot().seq.is_some(),
+            "collection is not editable"
+        );
+        let tx = self.db.transaction()?;
+        let mut old = {
+            let mut query = tx.prepare(
+                "WITH attempt AS (
+                    SELECT id,report FROM saves WHERE id=? AND dismissed=0 AND
+                    (stage='failed' OR (? AND (stage='needs_input' OR
+                        (stage='confirmed' AND json_type(answer,'$.result.keptLink')='object'))))
+                )
+                SELECT s.envelope FROM saves s JOIN attempt a ON s.report=a.report
+                WHERE s.dismissed=0 AND (s.id=a.id OR
+                    (s.stage='skipped' AND a.id IN (SELECT value FROM json_each(s.dependencies))))
+                ORDER BY s.place",
+            )?;
+            let mut rows = query.query(params![original, replacement.is_some()])?;
+            let mut old = Vec::<Mutation>::new();
+            while let Some(row) = rows.next()? {
+                old.push(serde_json::from_slice(row.get_ref(0)?.as_bytes()?)?);
+            }
+            old
+        };
+        if old.is_empty() {
+            return Ok(false);
+        }
+        // Resolving a kept-link prompt leaves the successful addition in the report.
+        let kept = tx.execute(
+            "UPDATE saves SET answer=json_set(answer,'$.result.keptLink',null)
+            WHERE id=? AND stage='confirmed'",
+            [original],
+        )?;
+        for item in old.iter().skip(kept) {
+            tx.execute(
+                "UPDATE saves SET dismissed=1 WHERE id=?",
+                [&item.mutation_id],
+            )?;
+        }
+        let items = if let Some(items) = replacement {
+            items
+        } else {
+            for item in &mut old {
+                item.mutation_id = new_id(&mut self.ids)?;
+            }
+            &old
+        };
+        if let Some(first) = items.first() {
+            add(&tx, &mut self.ids, items, self.share.is_some())?;
+            // Leave room for optional fields if a manual entry replaces one failed link.
+            let extra = i64::try_from(items.len() + kept - 1)?;
+            tx.execute("UPDATE saves SET place=place+? WHERE report=(SELECT report FROM saves WHERE id=?) AND place>(SELECT place FROM saves WHERE id=?)",params![extra,original,original])?;
+            tx.execute("UPDATE saves SET report=(SELECT report FROM saves WHERE id=?),place=place+?+(SELECT place FROM saves WHERE id=?) WHERE report=(SELECT report FROM saves WHERE id=?)",params![original,i64::try_from(kept)?,original,first.mutation_id])?;
+        }
+        let mut dirty = Dirty::default();
+        rebase(&tx, &mut dirty, &self.paths.account)?;
+        tx.commit()?;
+        self.publish(&dirty, HashSet::new())?;
+        Ok(true)
+    }
+
+    /// Replace a capture prompt or failure in its report without losing the link on restart.
+    /// A second click on a stale prompt is harmless.
+    ///
+    /// # Errors
+    /// Rejects a different capture or an invalid answer. Storage errors roll back both changes.
+    pub fn answer_capture(&mut self, original: &str, replacement: &Mutation) -> Result<bool> {
+        ensure!(
+            self.writable() && self.snapshot().seq.is_some(),
+            "collection is not editable"
+        );
+        let tx = self.db.transaction()?;
+        let raw: Option<(String, Option<String>)> = tx
+            .query_row(
+                "SELECT envelope,json_extract(answer,'$.need') FROM saves
+             WHERE id=? AND lane='capture' AND stage IN ('needs_input','failed') AND dismissed=0",
+                [original],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((raw, need)) = raw else {
+            return Ok(false);
+        };
+        let before: serde_json::Value = serde_json::from_str(&raw)?;
+        let after = serde_json::to_value(replacement)?;
+        ensure!(
+            after["name"] == "album.capture"
+                && ["albumId", "listId", "link"]
+                    .into_iter()
+                    .all(|key| before["args"][key] == after["args"][key]),
+            "capture changed"
+        );
+        let args = &after["args"];
+        // An identified release can itself need details, for example a missing year (TS-26).
+        let valid = match need.as_deref() {
+            Some("match") => args["details"].is_object() || args["releaseGroupId"].is_string(),
+            Some("details") => {
+                args["details"].is_object()
+                    && args["releaseGroupId"] == before["args"]["releaseGroupId"]
+            }
+            None => before["args"] == *args,
+            Some(_) => false,
+        };
+        ensure!(valid, "unexpected capture decision");
+        add(
+            &tx,
+            &mut self.ids,
+            std::slice::from_ref(replacement),
+            self.share.is_some(),
+        )?;
+        tx.execute("UPDATE saves SET (report,place)=(SELECT report,place FROM saves WHERE id=?) WHERE id=?",[original,&replacement.mutation_id])?;
+        tx.execute("UPDATE saves SET dismissed=1 WHERE id=?", [original])?;
+        tx.commit()?;
+        self.publish(&Dirty::default(), HashSet::new())?;
+        Ok(true)
+    }
+
     /// # Errors
     /// Resubmits reviewed attempts atomically, each with a fresh ID and current base.
     pub fn resubmit(&mut self, ids: &[String]) -> Result<Vec<Resubmitted>> {

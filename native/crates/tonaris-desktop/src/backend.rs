@@ -85,6 +85,36 @@ impl DesktopBackend for DemoBackend {
 }
 
 impl LiveBackend {
+    pub async fn replace_attempt(
+        &mut self,
+        original: String,
+        items: Option<Vec<Mutation>>,
+    ) -> anyhow::Result<()> {
+        match self {
+            Self::Connected(session) => {
+                session
+                    .local(move |s| s.replace_attempt(&original, items.as_deref()))
+                    .await?
+            }
+            Self::Offline(store) => store.replace_attempt(&original, items.as_deref())?,
+        };
+        Ok(())
+    }
+    pub async fn capture_answer(
+        &mut self,
+        original: String,
+        replacement: Mutation,
+    ) -> anyhow::Result<()> {
+        match self {
+            Self::Connected(session) => {
+                session
+                    .local(move |s| s.answer_capture(&original, &replacement))
+                    .await?
+            }
+            Self::Offline(store) => store.answer_capture(&original, &replacement)?,
+        };
+        Ok(())
+    }
     pub async fn remember(&mut self, device: tonaris_sync::Device) -> anyhow::Result<()> {
         match self {
             Self::Connected(session) => session.local(move |s| s.remember(&device)).await,

@@ -1,10 +1,13 @@
+mod add;
 mod art;
 #[cfg(test)]
 mod benchmark;
+mod capture;
 mod content;
 mod dialogs;
 mod display;
 mod editor;
+mod field_form;
 mod fold;
 mod inspector;
 mod markdown;
@@ -83,7 +86,7 @@ pub struct Workspace {
     load: Option<Task<()>>,
     pending_share: Option<String>,
     keyboard: bool,
-    form: dialogs::Form,
+    form: add::Form,
     inspector: inspector::Inspector,
     page: Option<Arc<page::Page>>,
     page_load: Option<Task<()>>,
@@ -155,7 +158,7 @@ impl Workspace {
             load: None,
             pending_share: None,
             keyboard: false,
-            form: dialogs::Form::new(w, cx),
+            form: add::Form::new(w, cx),
             inspector: inspector::Inspector::default(),
             page: None,
             page_load: None,
@@ -210,17 +213,20 @@ impl Workspace {
             .update(cx, |v, cx| v.update_copy(library.copy.clone(), cx));
         let build = cx.background_spawn(async move {
             let empty = crate::navigation::Inbox::default();
+            let results = capture::ResultRow::rows(&library.copy.saves().unwrap_or_default());
             Catalog::read(
                 &library.copy,
                 library.inbox.as_deref().unwrap_or(&empty),
                 library.demo.as_deref(),
                 library.creator,
             )
+            .map(|catalog| (catalog, results))
         });
         self.load = Some(cx.spawn(async move |view, cx| {
             let next = build.await;
             let _ = view.update(cx, |v, cx| {
-                if let Ok(catalog) = next {
+                if let Ok((catalog, results)) = next {
+                    v.form.results = results;
                     v.install(catalog);
                     v.refresh_page(cx);
                 }
@@ -557,8 +563,9 @@ impl Workspace {
         self.dialog = Some(dialog);
         self.dialog_focus.focus(w, cx);
         if dialog == Dialog::Add {
-            self.form.destination = Some(self.nav.current.id.clone());
-            self.form.focus(w, cx);
+            self.device.editing = true;
+            self.save();
+            self.form.open(&self.nav.current.id, w, cx);
         }
         if dialog == Dialog::Position {
             self.move_target = self.page.as_ref().and_then(|p| {
@@ -582,9 +589,7 @@ impl Workspace {
         if self.dialog == Some(Dialog::Artwork) {
             self.inspector.picker = None;
         }
-        if self.dialog == Some(Dialog::Add) {
-            self.form = dialogs::Form::new(w, cx);
-        }
+
         if self.dialog.take().is_some() {
             self.previous
                 .take()
@@ -624,9 +629,41 @@ impl Workspace {
         self.dialog_scroll.scroll_to_item(self.path_cursor);
         cx.notify();
     }
+    // A focused GPUI text field binds the platform submit chord before key-down.
+    fn submit_input(
+        &mut self,
+        action: &gpui_kit::base::input::Enter,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !action.secondary {
+            return;
+        }
+        if self.dialog == Some(Dialog::Add) {
+            self.submit_add(w, cx);
+            cx.stop_propagation();
+        } else if self.dialog.is_none()
+            && self
+                .inspector
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.focused(w, cx))
+        {
+            self.save_editor(w, cx);
+            cx.stop_propagation();
+        }
+    }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {
         let key = e.keystroke.key.as_str();
         if self.dialog.is_some() {
+            if self.dialog == Some(Dialog::Add)
+                && key == "enter"
+                && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control)
+            {
+                self.submit_add(w, cx);
+                cx.stop_propagation();
+                return;
+            }
             if self.dialog == Some(Dialog::Path) && key != "escape" {
                 self.path_key(key, w, cx);
                 return;
@@ -651,6 +688,16 @@ impl Workspace {
             }
             if key == "enter" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
                 self.save_editor(w, cx);
+            }
+            return;
+        }
+        if key == "v"
+            && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control)
+            && self.can_add()
+        {
+            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                self.pasted(&text, w, cx);
+                cx.stop_propagation();
             }
             return;
         }
@@ -712,7 +759,9 @@ impl Render for Workspace {
             .bg(rgb(style::BG_PANEL))
             .track_focus(&self.focus)
             .key_context("Workspace")
+            .capture_action(cx.listener(Self::submit_input))
             .on_key_down(cx.listener(Self::key))
+            .on_drop(cx.listener(Self::dropped))
             .on_action(cx.listener(|v, _: &menu::Search, w, cx| v.open(Dialog::Search, w, cx)))
             .on_action(cx.listener(|v, _: &menu::Sidebar, w, cx| v.toggle_sidebar(w, cx)))
             .on_action(cx.listener(|v, _: &menu::ToggleEdit, w, cx| v.toggle_edit(w, cx)))

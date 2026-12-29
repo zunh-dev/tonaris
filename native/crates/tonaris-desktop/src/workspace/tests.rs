@@ -189,6 +189,7 @@ pub async fn live(
         browser,
     )
     .await?;
+    super::capture::live(api, origin, &user.id).await?;
     let device = check_routes(data)?;
     let saved = device.clone();
     session.local(move |s| s.remember(&saved)).await?;
@@ -365,10 +366,9 @@ fn check_destinations(shell: &Entity<Workspace>, id: &str, w: &mut Window, cx: &
     w.press("c", cx);
     assert!(shell.read(cx).dialog == Some(Dialog::Add));
     shell.update(cx, |v, cx| {
-        v.form.fill(w, cx);
         v.catalog.items.remove(id);
         v.nav.reconcile(&v.catalog);
-        v.add(w, cx);
+        v.close(w, cx);
     });
 }
 
@@ -793,7 +793,7 @@ fn verify_form(
     );
     Ok(())
 }
-fn take_edits(
+pub(super) fn take_edits(
     rx: &mut mpsc::UnboundedReceiver<Action>,
 ) -> anyhow::Result<Vec<tonaris_sync::core::wire::Mutation>> {
     std::iter::from_fn(|| rx.try_recv().ok())

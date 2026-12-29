@@ -379,3 +379,89 @@ fn offline_placement_forgets_departures_and_leads_unsorted() -> Result<()> {
     assert_eq!(position(&store)?.context("returned")?["key"], "Zz");
     Ok(())
 }
+
+#[test]
+fn capture_answer_survives_a_restart_in_its_original_report() -> Result<()> {
+    let (_dir, paths, mut store, _) = setup()?;
+    let item = |id: &str| {
+        serde_json::from_value::<Mutation>(
+            json!({"name":"album.capture","mutationId":id,"args":{"albumId":id,"listId":"list","link":"https://tidal.com/album/1"}}),
+        )
+    };
+    store.enqueue(&[item("first")?, item("second")?])?;
+    let _ = store.next(Lane::Capture)?;
+    store.answered(&[serde_json::from_value(json!({"mutationId":"first","outcome":{"status":"needs_input","need":"match","candidates":[{"releaseGroupId":"r","albumId":null,"title":"Choice"}]}}))?])?;
+    let report = store.snapshot().reports()?[0].batch.clone();
+    drop(store);
+    let mut again = Store::open(paths.clone(), None)?;
+    let saved = again.snapshot().saves()?;
+    assert_eq!(saved[0].stage, Stage::NeedsInput);
+    let mut answer = serde_json::to_value(&saved[0].mutation)?;
+    answer["args"]["releaseGroupId"] = json!("r");
+    answer["mutationId"] = json!("next");
+    let edit = serde_json::from_value(answer)?;
+    assert!(again.answer_capture("first", &item("second")?).is_err());
+    assert!(again.answer_capture("first", &edit)?);
+    assert!(!again.answer_capture("first", &edit)?);
+    drop(again);
+    let reopened = Store::open(paths, None)?;
+    let all = reopened.snapshot().reports()?;
+    assert_eq!(all[0].batch, report);
+    assert_eq!(all[0].items.len(), 2);
+    assert_eq!(all[0].items[0].mutation.mutation_id, "next");
+    assert_eq!(all[0].items[1].mutation.mutation_id, "second");
+    let mut store = reopened;
+    store.answered(&[serde_json::from_value(json!({"mutationId":"next","outcome":{"status":"needs_input","need":"details","candidates":[{"prefill":{"source":"musicbrainz","values":{"title":"Choice"}}}]}}))?])?;
+    let mut details = serde_json::to_value(&edit)?;
+    details["mutationId"] = json!("final");
+    details["args"]["details"] = json!({"title":"Choice","artistCredit":"Someone","originalYear":2006,"recordingYearStart":null,"recordingYearEnd":null,"releaseType":null,"isLive":null});
+    assert!(store.answer_capture("next", &serde_json::from_value(details)?)?);
+    let resolved = store.snapshot().saves()?;
+    assert_eq!(json!(resolved[0].mutation)["args"]["releaseGroupId"], "r");
+    store.answered(&[serde_json::from_value(
+        json!({"mutationId":"final","outcome":{"status":"confirmed","seq":0,"result":{}}}),
+    )?])?;
+    assert_eq!(store.snapshot().saves()?[0].stage, Stage::Confirmed);
+    Ok(())
+}
+
+#[test]
+fn retry_addition_preserves_optional_details_and_dependencies() -> Result<()> {
+    let (_dir, paths, mut store, _) = setup()?;
+    let create = serde_json::from_value(
+        json!({"name":"album.create","mutationId":"new","args":{"id":"a","listId":null,"artistCredit":"Manual","title":"Studio","originalYear":1990,"recordingYearStart":null,"recordingYearEnd":null,"releaseType":"album","isLive":false}}),
+    )?;
+    let link = serde_json::from_value(
+        json!({"name":"link.set","mutationId":"link","args":{"albumId":"a","service":"spotify","url":"https://spotify.link/example"},"base":{"url":null}}),
+    )?;
+    store.enqueue(&[create, link])?;
+    assert!(!store.replace_attempt("new", None)?);
+    let report = store.snapshot().saves()?[0].batch.clone();
+    let _ = store.next(Lane::Main)?;
+    store.answered(&[
+        serde_json::from_value(json!({"mutationId":"new","outcome":{"status":"failed","code":"capacity_exceeded","problem":{"status":409,"title":"Failed","detail":"Full","code":"capacity_exceeded","type":"about:blank"}}}))?,
+        serde_json::from_value(json!({"mutationId":"link","outcome":{"status":"skipped","dependsOn":"new","because":"failed"}}))?
+    ])?;
+    drop(store);
+    let mut again = Store::open(paths, None)?;
+    assert!(again.replace_attempt("new", None)?);
+    assert!(!again.replace_attempt("new", None)?);
+    let saves = again.snapshot().saves()?;
+    assert_eq!(saves.len(), 2);
+    assert!(
+        saves
+            .iter()
+            .all(|s| s.batch == report && s.stage == Stage::Pending)
+    );
+    let Some(Request::Many(batch)) = again.next(Lane::Main)? else {
+        anyhow::bail!("expected both edits");
+    };
+    let id = &batch.items[0].mutation.mutation_id;
+    assert_ne!(id, "new");
+    assert_eq!(batch.items[1].depends_on, [id.as_str()]);
+    assert_eq!(
+        json!(batch.items[1].mutation)["args"]["url"],
+        "https://spotify.link/example"
+    );
+    Ok(())
+}
