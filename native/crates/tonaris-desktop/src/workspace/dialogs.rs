@@ -199,7 +199,9 @@ impl Workspace {
                     .occlude()
                     .on_mouse_down(MouseButton::Left, cx.listener(|v, _, w, cx| v.close(w, cx))),
             )
-            .child(card.focus_trap("modal", &self.dialog_focus))
+            // The trap supplies the AccessKit node ID. Reusing it for another
+            // dialog can make Orca announce the previous dialog's title.
+            .child(card.focus_trap(format!("modal-{title}"), &self.dialog_focus))
     }
     fn popup_body(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
