@@ -37,7 +37,7 @@ const config = apiConfig({
   API_ORIGIN: `http://localhost:${port}`,
   WEB_ORIGIN: process.env.WEB_ORIGIN ?? "http://localhost:3100",
 });
-const { hub, worker, app } = createRuntime({
+const { hub, worker, app, auth } = createRuntime({
   db: database.db,
   config,
   transport: smtpEmail(config),
@@ -58,6 +58,8 @@ const { hub, worker, app } = createRuntime({
   imageFetch: fixtureImageFetch,
   covers: fixtureCovers,
 });
+// Wait for Better Auth to create the /v1 resource that the desktop client references.
+await auth.$context;
 await registerDesktopClient(database.db, config.apiOrigin);
 app.listen({ port, maxRequestBodySize });
 console.log(`e2e API on ${app.server?.url.href}, schema ${database.schema}`);
