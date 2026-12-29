@@ -727,6 +727,15 @@ impl Workspace {
             .group("fieldValue", album)
             .ok()
     }
+    fn field_marker(&self, f: &Field, album: &str) -> Div {
+        div()
+            .flex()
+            .gap(px(6.))
+            .child(note(f.name.clone()).text_size(px(12.)))
+            .when(!self.nav.current.id.starts_with("shared/"), |d| {
+                d.children(self.activity.marker(&format!("{album}:{}", f.id), false))
+            })
+    }
     pub(super) fn album_fields(&self, mut body: Div, album: &str, cx: &Context<'_, Self>) -> Div {
         let Some(definitions) = self.visible_definitions() else {
             return body;
@@ -785,7 +794,7 @@ impl Workspace {
                 .flex_col()
                 .gap(px(3.))
                 .w_full()
-                .child(note(f.name.clone()).text_size(px(12.)))
+                .child(self.field_marker(f, album))
                 .child(
                     div()
                         .when(value.is_none_or(Value::is_null), |d| {

@@ -76,6 +76,7 @@ impl Workspace {
     }
     pub(super) fn popup(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let (title, width) = match kind {
+            Dialog::Review => ("Review change", 480.),
             Dialog::Field => (self.field_title(), 480.),
             Dialog::Manage => (self.manage_title(), 500.),
             Dialog::Index => ("Go to album", 410.),
@@ -141,7 +142,7 @@ impl Workspace {
             .when(
                 matches!(
                     kind,
-                    Dialog::Manage | Dialog::Add | Dialog::Field | Dialog::Search
+                    Dialog::Manage | Dialog::Add | Dialog::Field | Dialog::Search | Dialog::Review
                 ),
                 |d| d.bg(gpui_kit::rgba((style::BG_APP << 8) | 0x99)),
             )
@@ -152,7 +153,10 @@ impl Workspace {
             .pb(px(20.))
             .px(px(12.))
             .items_center()
-            .when(kind == Dialog::Display, gpui_kit::Styled::items_end)
+            .when(
+                matches!(kind, Dialog::Review | Dialog::Display),
+                gpui_kit::Styled::items_end,
+            )
             .when(kind == Dialog::Account, gpui_kit::Styled::items_start)
             .child(
                 div()
@@ -166,6 +170,7 @@ impl Workspace {
     fn popup_body(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
         match kind {
+            Dialog::Review => self.conflict_body(body, cx),
             Dialog::Field => self.field_body(body, cx),
             Dialog::Manage => self.manage_body(body, cx),
             Dialog::Index | Dialog::Position => self.index_form(body, cx),

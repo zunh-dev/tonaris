@@ -345,6 +345,24 @@ impl CollectionSnapshot {
         self.check()?;
         crate::outbox::reports(&locked(&self.read)?.db)
     }
+
+    /// The exact replacement the user would submit by choosing Apply mine.
+    /// # Errors
+    /// Returns storage, permission and decoding errors.
+    pub fn comparison(&self, save: &Save) -> Result<crate::Comparison> {
+        self.check()?;
+        ensure!(save.stage == crate::Stage::Conflict, "not a conflict");
+        let read = locked(&self.read)?;
+        let account: String = read.db.query_row(
+            "SELECT coalesce((SELECT id FROM records WHERE kind='defaults' LIMIT 1),'')",
+            [],
+            |row| row.get(0),
+        )?;
+        let result =
+            crate::edits::refresh(&read.db, &account, serde_json::to_value(&save.mutation)?);
+        drop(read);
+        result
+    }
     /// Only the in-memory demo stores trashed album details locally.
     /// # Errors
     /// Fails for a server-backed collection or invalid demo records.

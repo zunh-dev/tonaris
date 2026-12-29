@@ -131,6 +131,7 @@ pub enum Action {
     Download,
     Help,
     Edit(Vec<Mutation>),
+    Resolve(tonaris_sync::Resolution, mpsc::UnboundedSender<bool>),
     ReplaceAttempt(String, Option<Vec<Mutation>>),
     CaptureAnswer(String, Box<Mutation>),
     Remember(tonaris_sync::Device),
@@ -448,6 +449,7 @@ impl Controller {
             tokio::select! {
                 action=self.next()=>match action{
                     Some(choice @ (Action::SignOut|Action::SignOutWithDraft)) if self.confirm(account,matches!(choice,Action::SignOutWithDraft)).await?=>return Ok(true),
+                    Some(Action::Resolve(choice,reply))=>{let _=reply.send(backend.resolve(choice).await.unwrap_or(false));},
                     Some(Action::ReplaceAttempt(old,items))=>backend.replace_attempt(old,items).await.map_err(|_|Fault::Local)?,
                     Some(Action::CaptureAnswer(old,next))=>backend.capture_answer(old,*next).await.map_err(|_|Fault::Local)?,
                     Some(Action::Edit(items))=>backend.edit(items).await.map_err(|_|Fault::Local)?,

@@ -1,15 +1,18 @@
+mod activity;
 mod add;
 mod art;
 #[cfg(test)]
 mod benchmark;
 mod capture;
 mod content;
+mod controls;
 mod dialogs;
 mod display;
 mod editor;
 mod field_form;
 mod fields;
 mod fold;
+mod history;
 mod inspector;
 mod map;
 mod markdown;
@@ -39,6 +42,7 @@ use tonaris_sync::Device;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dialog {
+    Review,
     Shortcuts,
     Field,
     Search,
@@ -90,6 +94,8 @@ pub struct Workspace {
     drawer: bool,
     drag: Option<Edge>,
     palette: palette::Palette,
+    activity: activity::Activity,
+    history: history::Model,
     map: map::Map,
     load: Option<Task<()>>,
     pending_share: Option<String>,
@@ -158,6 +164,8 @@ impl Workspace {
             drawer: false,
             drag: None,
             palette,
+            activity: activity::Activity::default(),
+            history: history::Model::default(),
             map: map::Map::new(w, cx),
             load: None,
             pending_share: None,
@@ -214,6 +222,7 @@ impl Workspace {
             self.covers = art::Covers::default();
         }
         let changed = changed
+            || self.library.offline != library.offline
             || !Arc::ptr_eq(&self.library.copy, &library.copy)
             || match (&self.library.inbox, &library.inbox) {
                 (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
@@ -241,11 +250,14 @@ impl Workspace {
             self.nav.reconcile(&self.catalog);
             self.rebuild(false);
         }
+        let previous = self.library.copy.clone();
         self.library = library.clone();
         self.palette.changing();
         let build = cx.background_spawn(async move {
             let empty = crate::navigation::Inbox::default();
             let saves = library.copy.saves().unwrap_or_default();
+            let mut activity = activity::Queue::read(&library.copy, &saves);
+            activity.changes(&previous, &library.copy);
             let results = capture::ResultRow::rows(&saves);
             let operations = trash::operations(&saves);
             let fields = fields::Definitions::read(&library.copy, library.demo.is_some(), &saves)?;
@@ -255,12 +267,13 @@ impl Workspace {
                 library.demo.as_deref(),
                 library.creator,
             )
-            .map(|catalog| (catalog, results, operations, fields))
+            .map(|catalog| (catalog, results, operations, fields, activity))
         });
         self.load = Some(cx.spawn(async move |view, cx| {
             let next = build.await;
             let _ = view.update(cx, |v, cx| {
-                if let Ok((catalog, results, operations, fields)) = next {
+                if let Ok((catalog, results, operations, fields, activity)) = next {
+                    v.observe_saves(activity, cx);
                     v.fields.data = fields;
                     v.form.results = results;
                     v.install(catalog);
@@ -313,6 +326,7 @@ impl Workspace {
     }
     fn refresh_page(&mut self, cx: &Context<'_, Self>) {
         self.check_fields(cx);
+        self.check_history(cx);
         self.map_update(self.page.as_ref().is_none_or(|p| p.route != "map"), cx);
         let root = crate::active_share::root(&self.nav.current.id);
         if self.library.demo.is_none() && self.watching.as_deref() != root {
@@ -650,6 +664,9 @@ impl Workspace {
     fn close(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
         if self.dialog == Some(Dialog::Search) {
             self.palette.clear();
+        }
+        if self.dialog == Some(Dialog::Review) {
+            self.activity.review = None;
         }
         if self.dialog == Some(Dialog::Field) {
             self.fields.close();

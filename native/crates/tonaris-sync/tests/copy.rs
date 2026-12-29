@@ -505,3 +505,75 @@ fn desktop_moves_and_duplicate_recovery_require_the_first_step() -> Result<()> {
     assert_eq!(batch.items[1].depends_on, ["delete"]);
     Ok(())
 }
+
+#[test]
+fn retry_in_report_keeps_the_earlier_base_and_blocked_steps() -> Result<()> {
+    use tonaris_sync::Resolution;
+    let (_dir, paths, mut store, trace) = setup()?;
+    let create = serde_json::from_value(
+        json!({"name":"container.create","mutationId":"new","args":{"kind":"folder","id":"one","name":"Folder","parentId":null}}),
+    )?;
+    let child = serde_json::from_value(
+        json!({"name":"container.create","mutationId":"child","args":{"kind":"list","id":"two","name":"List","parentId":"one"}}),
+    )?;
+    let step = serde_json::from_value(
+        json!({"name":"view.set","mutationId":"view","args":{"viewKey":"two","grouped":true},"base":{"grouped":null}}),
+    )?;
+    let mut previous = trace["writes"][0]["mutation"].clone();
+    previous["mutationId"] = json!("edit");
+    store.enqueue(&[create, child, step, serde_json::from_value(previous)?])?;
+    let batch = store.snapshot().saves()?[0].batch.clone();
+    let fail = json!({"status":"failed","code":"denied","problem":{"status":403,"title":"Denied","code":"denied","type":"about:blank"}});
+    store.answered(&serde_json::from_value::<Vec<_>>(json!([
+        {"mutationId":"new","outcome":fail},
+        {"mutationId":"child","outcome":{"status":"skipped","dependsOn":"new","because":"failed"}},
+        {"mutationId":"view","outcome":{"status":"skipped","dependsOn":"child","because":"skipped"}},
+        {"mutationId":"edit","outcome":fail}
+    ]))?)?;
+    drop(store);
+    let mut store = Store::open(paths, None)?;
+    assert!(!store.resolve(Resolution::Retry(vec!["child".into()]))?);
+    assert!(store.resolve(Resolution::Retry(vec!["new".into(), "edit".into()]))?);
+    let report = store.snapshot().reports()?.remove(0);
+    assert_eq!(report.batch, batch);
+    assert_eq!(report.items.len(), 4);
+    let Some(Request::Many(next)) = store.next(Lane::Main)? else {
+        anyhow::bail!("missing batch");
+    };
+    assert_eq!(next.items.len(), 4);
+    for i in [1, 2] {
+        assert_eq!(
+            next.items[i].depends_on,
+            [next.items[i - 1].mutation.mutation_id.as_str()]
+        );
+    }
+    assert_eq!(json!(next.items[3])["base"]["title"], "Old Town");
+    Ok(())
+}
+
+#[test]
+fn apply_mine_requires_the_same_comparison_after_a_new_edit() -> Result<()> {
+    use tonaris_sync::{Comparison, Resolution};
+    let (_dir, _, mut store, trace) = setup()?;
+    store.enqueue(&[serde_json::from_value(
+        trace["writes"][0]["mutation"].clone(),
+    )?])?;
+    store.answered(&[serde_json::from_value(
+        trace["writes"][0]["responses"][1]["body"].clone(),
+    )?])?;
+    let snap = store.snapshot();
+    let save = snap.saves()?.remove(0);
+    let Comparison::New(preview) = snap.comparison(&save)? else {
+        anyhow::bail!("missing comparison");
+    };
+    store.apply(&serde_json::from_value::<Vec<_>>(
+        trace["streams"][0]["changes"].clone(),
+    )?)?;
+    let id = save.mutation.mutation_id;
+    assert!(!store.resolve(Resolution::Apply(id.clone(), preview))?);
+    assert_eq!(store.snapshot().saves()?[0].stage, Stage::Conflict);
+    assert!(store.resolve(Resolution::Dismiss(id))?);
+    assert!(store.snapshot().saves()?.is_empty());
+    assert_eq!(store.snapshot().all("album")?[0]["title"], "Shore");
+    Ok(())
+}

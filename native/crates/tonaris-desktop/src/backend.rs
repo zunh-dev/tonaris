@@ -85,6 +85,12 @@ impl DesktopBackend for DemoBackend {
 }
 
 impl LiveBackend {
+    pub async fn resolve(&mut self, choice: tonaris_sync::Resolution) -> anyhow::Result<bool> {
+        match self {
+            Self::Connected(session) => session.local(move |store| store.resolve(choice)).await,
+            Self::Offline(store) => store.resolve(choice),
+        }
+    }
     pub async fn replace_attempt(
         &mut self,
         original: String,
@@ -150,6 +156,49 @@ pub async fn inbox(api: &tonaris_sync::Client) -> crate::navigation::Inbox {
         invitations: invites.map_or(0, |v| v.invitations.len()),
         approvals: approvals.map_or(0, |v| v.approvals.len()),
     }
+}
+
+/// Distinguish an explicit refusal from a lost reply. Callers must reuse
+/// the same operation ID when the outcome is uncertain.
+#[derive(Debug)]
+pub enum ReplyError {
+    Refused(String),
+    Unconfirmed,
+}
+pub async fn post<T: serde::de::DeserializeOwned>(
+    api: &tonaris_sync::Client,
+    path: &str,
+    data: &serde_json::Value,
+) -> std::result::Result<T, ReplyError> {
+    let request = api
+        .request(reqwest::Method::POST, path)
+        .map_err(|_| ReplyError::Unconfirmed)?
+        .timeout(std::time::Duration::from_secs(10))
+        .json(data);
+    let response = api
+        .execute(request)
+        .await
+        .map_err(|_| ReplyError::Unconfirmed)?;
+    if response.status().is_client_error() {
+        let message = response
+            .json::<serde_json::Value>()
+            .await
+            .ok()
+            .and_then(|v| {
+                v["detail"]
+                    .as_str()
+                    .or_else(|| v["title"].as_str())
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| "Check the latest changes and try again.".to_owned());
+        return Err(ReplyError::Refused(message));
+    }
+    response
+        .error_for_status()
+        .map_err(|_| ReplyError::Unconfirmed)?
+        .json()
+        .await
+        .map_err(|_| ReplyError::Unconfirmed)
 }
 
 #[cfg(test)]

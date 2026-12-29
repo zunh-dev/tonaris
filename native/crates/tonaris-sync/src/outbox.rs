@@ -565,6 +565,7 @@ impl Store {
         for (original, result) in ids.iter().zip(&results) {
             if let Resubmitted::Sent(fresh) = result {
                 tx.execute("UPDATE saves SET (report,place)=(SELECT report,place FROM saves WHERE id=?) WHERE id=?",[original,fresh])?;
+                reconnect_skipped(&tx, original, fresh)?;
             }
         }
         let mut dirty = Dirty::default();
@@ -573,4 +574,132 @@ impl Store {
         self.publish(&dirty, HashSet::new())?;
         Ok(results)
     }
+}
+
+/// A decision about saved attempts on this device.
+#[derive(Debug, Clone)]
+pub enum Resolution {
+    Dismiss(String),
+    Apply(String, serde_json::Value),
+    Retry(Vec<String>),
+}
+impl Store {
+    /// Must run under the session's writer lock. Rebuild the preview under that
+    /// same lock so a newly arrived edit can never silently become the base.
+    /// # Errors
+    /// Fails for storage errors, corrupted attempts or missing write access.
+    pub fn resolve(&mut self, choice: Resolution) -> Result<bool> {
+        match choice {
+            Resolution::Dismiss(id) => {
+                self.dismiss(&id)?;
+                Ok(true)
+            }
+            Resolution::Apply(id, expected) => {
+                let snapshot = self.snapshot();
+                let Some(save) = snapshot
+                    .saves()?
+                    .into_iter()
+                    .find(|s| s.mutation.mutation_id == id && s.stage == Stage::Conflict)
+                else {
+                    return Ok(false);
+                };
+                if snapshot.comparison(&save)? != Retry::New(expected) {
+                    return Ok(false);
+                }
+                Ok(matches!(
+                    self.resubmit(&[id])?.first(),
+                    Some(Resubmitted::Sent(_))
+                ))
+            }
+            Resolution::Retry(ids) => self.retry_failed(&ids),
+        }
+    }
+
+    // Only failed roots and their blocked dependents get new IDs. Keep every
+    // original CAS base and dependency, including moves and explicit restores.
+    fn retry_failed(&mut self, ids: &[String]) -> Result<bool> {
+        ensure!(
+            self.writable() && self.snapshot().seq.is_some(),
+            "collection is not editable"
+        );
+        let tx = self.db.transaction()?;
+        let mut mapping = BTreeMap::new();
+        let mut next = vec![];
+        let mut dependencies = vec![];
+        let mut selected = ids.iter().collect::<HashSet<_>>();
+        let mut rows=tx.prepare("SELECT id,stage,envelope,dependencies FROM saves WHERE dismissed=0 AND stage IN ('failed','skipped') ORDER BY report,place,clock")?;
+        let mut cursor = rows.query([])?;
+        while let Some(row) = cursor.next()? {
+            let old: String = row.get(0)?;
+            let stage: String = row.get(1)?;
+            let mut deps: Vec<String> = serde_json::from_slice(row.get_ref(3)?.as_bytes()?)?;
+            let asked = selected.remove(&old);
+            if !(asked || stage == "skipped" && deps.iter().any(|id| mapping.contains_key(id))) {
+                continue;
+            }
+            let mut ready = true;
+            for dep in &mut deps {
+                if let Some(new) = mapping.get(dep) {
+                    dep.clone_from(new);
+                } else if !tx
+                    .prepare_cached("SELECT 1 FROM saves WHERE id=? AND stage='confirmed'")?
+                    .exists([dep.as_str()])?
+                {
+                    ready = false;
+                }
+            }
+            if !ready {
+                continue;
+            }
+            let mut item: Mutation = serde_json::from_slice(row.get_ref(2)?.as_bytes()?)?;
+            item.mutation_id = new_id(&mut self.ids)?;
+            mapping.insert(old, item.mutation_id.clone());
+            next.push(item);
+            dependencies.push(deps);
+        }
+        drop(cursor);
+        drop(rows);
+        if next.is_empty() {
+            return Ok(false);
+        }
+        add(&tx, &mut self.ids, &next, self.share.is_some())?;
+        for (item, deps) in next.iter().zip(dependencies) {
+            tx.execute(
+                "UPDATE saves SET dependencies=? WHERE id=?",
+                params![serde_json::to_string(&deps)?, item.mutation_id],
+            )?;
+        }
+        for (old, new) in mapping {
+            tx.execute("UPDATE saves SET dismissed=1 WHERE id=?", [&old])?;
+            tx.execute("UPDATE saves SET (report,place)=(SELECT report,place FROM saves WHERE id=?) WHERE id=?",params![old,new])?;
+        }
+        let mut dirty = Dirty::default();
+        rebase(&tx, &mut dirty, &self.paths.account)?;
+        tx.commit()?;
+        self.publish(&dirty, HashSet::new())?;
+        Ok(true)
+    }
+}
+
+// A blocked step still needs the replacement to succeed before it can run.
+fn reconnect_skipped(db: &Connection, original: &str, fresh: &str) -> Result<()> {
+    let mut statement=db.prepare("SELECT id,dependencies FROM saves WHERE dismissed=0 AND stage='skipped' AND report=(SELECT report FROM saves WHERE id=?)")?;
+    let rows = statement
+        .query_map([original], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, raw) in rows {
+        let mut deps: Vec<String> = serde_json::from_str(&raw)?;
+        for dep in &mut deps {
+            if dep == original {
+                fresh.clone_into(dep);
+            }
+        }
+        db.execute(
+            "UPDATE saves SET dependencies=? WHERE id=?",
+            params![serde_json::to_string(&deps)?, id],
+        )?;
+    }
+    Ok(())
 }

@@ -375,6 +375,7 @@ pub fn online(name: &str) -> bool {
     name.starts_with("share.") || name.starts_with("account.") || name.starts_with("people.")
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Retry {
     Gone,
     Unchanged,

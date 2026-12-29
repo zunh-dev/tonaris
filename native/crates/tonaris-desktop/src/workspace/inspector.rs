@@ -273,6 +273,63 @@ impl Workspace {
         }
         body
     }
+    fn album_header(&self, a: &Album, p: &Page, width: f32) -> Div {
+        let owned = !p.route.starts_with("shared/");
+        let field = |key, d| {
+            if owned {
+                self.activity.field(&a.id, key, d)
+            } else {
+                d
+            }
+        };
+        let standalone = self.nav.current.standalone && width > 610.;
+        let mut details = div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .gap(px(9.))
+            .flex_1()
+            .child(field(
+                "title",
+                heading(a.title.clone())
+                    .when(standalone, |d| d.text_size(px(24.)).line_height(px(30.))),
+            ))
+            .child(field("artistCredit", note(a.artist_credit.clone())))
+            .when(owned, |d| d.children(self.activity.marker(&a.id, false)));
+        let kind = a
+            .release_type
+            .as_ref()
+            .map_or("Unclassified", |k| release(k.as_str()));
+        details = details.child(field(
+            "releaseType",
+            pair(
+                if a.is_live == Some(true) {
+                    "Live"
+                } else {
+                    "Release"
+                },
+                kind.to_owned(),
+            ),
+        ));
+        if let Some(original) = a.original_year {
+            details = details.child(field(
+                "originalYear",
+                pair("Original year", original.to_string()),
+            ));
+        }
+        if a.recording_year_start.is_some() {
+            details = details.child(field("recordingYearStart", pair("Recorded", year(a))));
+        }
+        div()
+            .flex()
+            .gap(px(if standalone { 24. } else { 9. }))
+            .when(!standalone, gpui_kit::Styled::flex_col)
+            .child(
+                self.covers
+                    .sleeve(a, (width - 36.).min(if standalone { 288. } else { 230. })),
+            )
+            .child(details)
+    }
     fn album_details(&self, a: &Album, p: &Page, width: f32, cx: &Context<'_, Self>) -> Div {
         let mut body = div()
             .flex()
@@ -280,27 +337,8 @@ impl Workspace {
             .p(px(18.))
             .gap(px(9.))
             .w_full()
-            .child(self.covers.sleeve(a, (width - 36.).min(230.)))
-            .child(heading(a.title.clone()))
-            .child(note(a.artist_credit.clone()));
-        let kind = a
-            .release_type
-            .as_ref()
-            .map_or("Unclassified", |k| release(k.as_str()));
-        body = body.child(pair(
-            if a.is_live == Some(true) {
-                "Live"
-            } else {
-                "Release"
-            },
-            kind.to_owned(),
-        ));
-        if let Some(original) = a.original_year {
-            body = body.child(pair("Original year", original.to_string()));
-        }
-        if a.recording_year_start.is_some() {
-            body = body.child(pair("Recorded", year(a)));
-        }
+            .max_w(px(940.))
+            .child(self.album_header(a, p, width));
         if self.device.editing && !p.route.starts_with("shared/") {
             body = body.child(
                 button("Edit album")
@@ -331,7 +369,11 @@ impl Workspace {
             }
         }
         if let Some(text) = a.description.as_ref().and_then(Option::as_ref) {
-            body = body.child(Self::description(text, cx));
+            body = body.child(self.activity.field(
+                &a.id,
+                "description",
+                Self::description(text, cx),
+            ));
         }
         body = body
             .child(section("Links"))
