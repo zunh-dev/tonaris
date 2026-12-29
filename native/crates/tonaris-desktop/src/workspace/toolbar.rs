@@ -6,7 +6,7 @@ use gpui_kit::{Div, FontWeight, MouseButton, Stateful, Window, div, prelude::*, 
 use tonaris_sync::Status;
 
 pub(super) fn button(id: &'static str) -> Stateful<Div> {
-    plain(id).hover(|h| {
+    super::motion::press(plain(id)).hover(|h| {
         h.bg(rgb(style::BG_HOVER))
             .text_color(rgb(style::FG_PRIMARY))
     })
@@ -14,6 +14,7 @@ pub(super) fn button(id: &'static str) -> Stateful<Div> {
 pub(super) fn primary(id: &'static str, label: impl Into<String>, enabled: bool) -> Stateful<Div> {
     let label = label.into();
     base_button(id)
+        .when(enabled, super::motion::press)
         .aria_label(label.clone())
         .h(px(32.))
         .px(px(16.))
@@ -80,7 +81,9 @@ fn base_button(id: &'static str) -> Stateful<Div> {
 }
 fn tool(id: &'static str, key: &str, enabled: bool) -> Stateful<Div> {
     plain(id)
-        .when(enabled, |d| d.hover(|h| h.bg(rgb(style::BG_HOVER))))
+        .when(enabled, |d| {
+            super::motion::press(d).hover(|h| h.bg(rgb(style::BG_HOVER)))
+        })
         .w(px(28.))
         .tooltip(move |_, cx| Tooltip::build(id, cx))
         .when(!enabled, |d| {
@@ -273,32 +276,35 @@ impl Workspace {
         }
         let description = format!("Sync status, {status}. Open Activity");
         let tooltip = format!("{status}. Open Activity to review changes.");
-        Some(
-            div().flex().flex_shrink_0().child(
-                button("Sync status")
-                    .aria_label(description)
-                    .px(px(6.))
-                    .gap(px(6.))
-                    .when(wide, |d| {
-                        d.child(div().rounded_full().size(px(7.)).bg(rgb(color)))
-                            .child(status.clone())
-                    })
-                    .when(!wide, |d| {
-                        d.child(icon(
-                            match status.as_str() {
-                                "Offline" | "Reconnecting" => "CloudOff",
-                                "Connecting" | "Saving…" => "Activity",
-                                _ if status.starts_with("Catching up") => "Activity",
-                                _ => "CircleAlert",
-                            },
-                            color,
-                        ))
-                    })
-                    .tooltip(move |_, cx| Tooltip::build(tooltip.clone(), cx))
-                    .on_click(cx.listener(|v, _, w, cx| v.go("activity", w, cx)))
-                    .test_support(),
-            ),
-        )
+        Some(super::anchored_control(
+            &self.status_anchor,
+            button("Sync status")
+                .aria_expanded(self.dialog == Some(Dialog::Activity))
+                .aria_label(description)
+                .px(px(6.))
+                .gap(px(6.))
+                .when(wide, |d| {
+                    d.child(div().rounded_full().size(px(7.)).bg(rgb(color)))
+                        .child(status.clone())
+                })
+                .when(!wide, |d| {
+                    d.child(icon(
+                        match status.as_str() {
+                            "Offline" | "Reconnecting" => "CloudOff",
+                            "Connecting" | "Saving…" => "Activity",
+                            _ if status.starts_with("Catching up") => "Activity",
+                            _ => "CircleAlert",
+                        },
+                        color,
+                    ))
+                })
+                .tooltip(move |_, cx| Tooltip::build(tooltip.clone(), cx))
+                .on_click(cx.listener(|v, _, w, cx| {
+                    v.open(Dialog::Activity, w, cx);
+                    v.opener = super::Opener::Status;
+                }))
+                .test_support(),
+        ))
     }
 
     pub(super) fn status(&self) -> (String, u32) {
@@ -317,7 +323,18 @@ impl Workspace {
         }
     }
 
-    fn mode(&self, cx: &Context<'_, Self>) -> Div {
+    fn mode(&self, w: &mut Window, cx: &mut Context<'_, Self>) -> Div {
+        use super::motion;
+        const WIDTH: f32 = 48.;
+        let t = gpui_kit::base::transition(
+            "mode-pill",
+            f32::from(self.device.editing),
+            motion::slide(motion::duration(motion::MODE, w)),
+            w,
+            cx,
+        );
+        let x = px((t * WIDTH).round());
+        let resting = x == px(f32::from(self.device.editing) * WIDTH);
         let mut mode = div()
             .flex()
             .items_center()
@@ -330,28 +347,69 @@ impl Workspace {
         for (label, editing) in [("View", false), ("Edit", true)] {
             let active = self.device.editing == editing;
             mode = mode.child(
-                plain(label)
+                base_button(label)
+                    .rounded(px(5.))
                     .aria_selected(active)
                     .h(px(24.))
-                    .px(px(11.))
+                    .w(px(WIDTH))
                     .child(label)
                     .when(!active, |d| d.hover(|h| h.bg(rgb(style::BG_HOVER))))
-                    .when(active, |d| {
+                    .when(active && resting, |d| {
                         d.bg(rgb(style::ACCENT_FILL))
                             .text_color(rgb(style::ON_ACCENT))
-                            .hover(|h| {
-                                h.bg(rgb(style::ACCENT_FILL))
-                                    .text_color(rgb(style::ON_ACCENT))
-                            })
+                    })
+                    .focus_visible(move |h| {
+                        h.border_2().border_color(rgb(if active {
+                            style::BORDER_STRONG
+                        } else {
+                            style::FOCUS
+                        }))
                     })
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if v.device.editing != editing {
                             v.toggle_edit(w, cx);
                         }
-                    })),
+                    }))
+                    .test_support(),
             );
         }
-        mode
+        if resting {
+            return mode;
+        }
+        // Clip the inverse labels to the moving thumb so text always
+        // contrasts with the surface directly behind it.
+        let mut labels = div()
+            .absolute()
+            .left(-x)
+            .h_full()
+            .flex()
+            .text_size(px(12.))
+            .font_weight(FontWeight(510.))
+            .text_color(rgb(style::ON_ACCENT));
+        for label in ["View", "Edit"] {
+            labels = labels.child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .w(px(WIDTH))
+                    .h_full()
+                    .items_center()
+                    .justify_center()
+                    .child(label),
+            );
+        }
+        mode.relative().child(
+            div()
+                .absolute()
+                .left(px(2.) + x)
+                .top(px(2.))
+                .rounded(px(5.))
+                .w(px(WIDTH))
+                .h(px(24.))
+                .overflow_hidden()
+                .bg(rgb(style::ACCENT_FILL))
+                .child(labels),
+        )
     }
     fn badges(&self, cx: &Context<'_, Self>) -> Div {
         let mut badges = div().flex().items_center();
@@ -389,8 +447,8 @@ impl Workspace {
         &self,
         width: f32,
         layout: &Layout,
-        w: &Window,
-        cx: &Context<'_, Self>,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
     ) -> Div {
         let (left, right) = controls(w, cx);
         let wide = width >= 1100.;
@@ -418,7 +476,8 @@ impl Workspace {
             .children(left)
             .child(
                 tool("Toggle sidebar", "PanelLeft", true)
-                    .on_click(cx.listener(|v, _, w, cx| v.toggle_sidebar(w, cx))),
+                    .on_click(cx.listener(|v, _, w, cx| v.toggle_sidebar(w, cx)))
+                    .test_support(),
             )
             .when(!small, |d| {
                 d.child(
@@ -447,7 +506,7 @@ impl Workspace {
             .when_some(self.shared_root(), |d, root| {
                 d.child(self.owner_label(root, wide))
             })
-            .when(mode, |d| d.child(self.mode(cx)))
+            .when(mode, |d| d.child(self.mode(w, cx)))
             .when(self.can_display(), |d| {
                 d.child(super::anchored_control(
                     &self.display_anchor,

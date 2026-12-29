@@ -1,10 +1,14 @@
 // The Rust crate uses these small, immutable data tables without a JS runtime (TS-29).
 import * as limits from "../../../packages/domain/src/limits";
 import { latinSpellings } from "../../../packages/domain/src/spellings";
+import { iconKinds, iconName } from "../src/features/collection/container-glyphs";
 import {
   entries,
   genreWord,
   iconKeys,
+  iconsOn,
+  shelves,
+  suitsOf,
   skipped,
   suggestionCount,
 } from "../src/features/collection/icon-guide";
@@ -42,10 +46,20 @@ const text = [
   "];",
   "",
   "#[rustfmt::skip]",
+  "pub static SHELVES: &[(&str, &str, &[&str])] = &[",
+  ...shelves.map(({ id, name }) => `    (${quote(id)}, ${quote(name)}, ${strings(iconsOn(id))}),`),
+  "];",
+  "",
+  "#[rustfmt::skip]",
+  "pub static ICON_KINDS: &[(&str, &[&str])] = &[",
+  ...iconKinds.map(({ title, icons }) => `    (${quote(title)}, ${strings(icons)}),`),
+  "];",
+  "",
+  "#[rustfmt::skip]",
   "pub static DRAWINGS: &[Drawing] = &[",
   ...iconKeys.map(
     ({ icon, name, words }) =>
-      `    Drawing { icon: ${quote(icon)}, name: ${strings(name)}, words: ${strings(words)} },`,
+      `    Drawing { icon: ${quote(icon)}, label: ${quote(iconName(icon))}, suits: ${strings(suitsOf(icon).slice(0, 4))}, name: ${strings(name)}, words: ${strings(words)} },`,
   ),
   "];",
   "",

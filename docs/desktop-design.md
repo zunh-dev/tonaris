@@ -40,7 +40,25 @@ For the desktop token test, measure final sRGB after blending. Require 5:1 for o
 
 Use bundled Inter Variable for UI, platform fallbacks for missing glyphs and natural direction for user text. Use a bundled monospaced face for years, counts and key hints. Follow DS-13 for 11/16 hints, 12/16 metadata, 13/20 body, 14/20 inputs and 15/22 section headings. Set the Panorama and Gatefold title in Iowan Old Style, Baskerville, Georgia or the system book serif at 32–48 with a line height of 1.1.
 
-Use 4 px spacing steps, 24 px chips, 28 px toolbar and menu controls and 32 px form controls and dialog buttons. Use the same input type size for the placeholder, selection and entered text. Give multiline fields room for their rows at a 20 px line height. Keep the DS-15 radii. Use a single DS-16 shadow on floating surfaces. Keep state transitions under 160 ms. Reduced motion removes sliding, interpolated zoom, flashes and fades. A static marker still identifies remote edits.
+Use 4 px spacing steps, 24 px chips, 28 px toolbar and menu controls and 32 px form controls and dialog buttons. Use the same input type size for the placeholder, selection and entered text. Give multiline fields room for their rows at a 20 px line height. Keep the DS-15 radii. Use a single DS-16 shadow on floating surfaces.
+
+For pointer actions, start the change on the first frame. If the person reverses a control, continue from its current position. Stop requesting frames when the transition ends.
+
+| Desktop interaction | Motion | Duration |
+| --- | --- | --- |
+| Button press and release | Lighten the surface under the label | 70 ms |
+| Checkboxes, switches and album selection | Change the check, switch position or sleeve outline | 100 ms |
+| Dropdowns opened with a button | Fade in and expand the surface from its anchor | 100 ms |
+| Folder disclosure | Rotate the chevron as the branch opens or closes | 120 ms |
+| Segmented controls | Slide the highlight to fit the selected label | 120 ms |
+| View and Edit | Slide the selection and invert the text inside it | 140 ms |
+| Dialogs | Fade in and expand the surface from 98% at its center | 150 ms |
+| Inspector | Slide 14 px and fade on entry and exit | 160 ms |
+| Manual reordering | Move the dropped album and its displaced neighbors into place | 160 ms |
+| Sidebar | Reveal or hide the saved width | 180 ms |
+| Undo notices | Slide and fade in and out | 180 ms |
+
+Keep hit targets and input focus available from the first frame. Show right-click menus, menu highlights, search results and keyboard navigation immediately. Dismiss tooltips at once. Scrolling and opening a location never replay selection effects. With Reduce Motion on, show the final state immediately. A static marker still identifies remote edits.
 
 ## DS-132. Welcome and return
 
@@ -54,15 +72,17 @@ Center a quiet 400 px column below the titlebar, with Chorus, Tonaris, one sente
 
 ## DS-133. Sidebar and paths
 
-Keep the Chorus mark and Tonaris above the scrolling tree. Under the mark, show the avatar, name and a pair of chevrons in one button. Anchor its menu just below the button. Group settings, help, legal links and sign out with thin dividers. Align the icons and labels on the left. Pin Settings above Activity at the foot of the sidebar. Give the middle space to the open branch. Place Collection, Unsorted and Trash first, then the owned tree, Shared with me and its available tree, People, Invitations, Pending approvals, History and Map. Show Creator Admin only to the creator. Use live counts for Unsorted and Trash and numbered badges for pending invitations and approvals. A count of zero clears the badge.
+Show people and link icons beside shared names in the tree and collection. Dim inherited indicators. Keep the Chorus mark and Tonaris above the scrolling tree. Under the mark, show the avatar, name and a pair of chevrons in one button. Anchor its menu just below the button. Group settings, help, legal links and sign out with thin dividers. Align the icons and labels on the left. Pin Settings above Activity at the foot of the sidebar. Give the middle space to the open branch. Place Collection, Unsorted and Trash first, then the owned tree, Shared with me and its available tree, People, Invitations, Pending approvals, History and Map. Show Creator Admin only to the creator. Use live counts for Unsorted and Trash and numbered badges for pending invitations and approvals. A count of zero clears the badge.
 
-Virtualize the visible rows across up to 10,000 containers and 32 levels. Use 28 px rows, 16 px symbols, a separate disclosure target and 12 px branch steps. Keep selection inside the branch guide. Cap indentation when the label would have less than 96 px. Reveal the entire path in a tooltip and in the path menu, including by keyboard. Expanding preserves the active item. Opening a result expands its ancestors. Keep the saved sidebar width, collapsed state and expansions on this device. Keep the full tree open in Grid, Rows and Gatefold unless the person collapses it. The sidebar toggle restores the same branch and scroll position.
+Virtualize the visible rows across up to 10,000 containers and 32 levels. Use 28 px rows, 16 px symbols, a separate disclosure target and 12 px branch steps. Keep selection inside the branch guide. Cap indentation when the label would have less than 96 px. Keep path tooltips off sidebar rows. Show the full path in the toolbar and its keyboard-accessible path menu. Expanding preserves the active item. Opening a result expands its ancestors. Keep the saved sidebar width, collapsed state and expansions on this device. Keep the full tree open in Grid, Rows and Gatefold unless the person collapses it. The sidebar toggle restores the same branch and scroll position.
 
 Show a container's color or its nearest ancestor's color on its symbol and map branch. The custom icon belongs only to that container. Keep a folder or list kind in the accessible name. Back and Forward restore location, selection, panel, scroll and map camera. A refreshed or reordered collection keeps the item by ID.
 
 *As built in #760.* Select a visible parent in the toolbar to open it. The path expands again when you make the window wider or hide a toolbar control.
 
-*As built in #726.* The native shell uses the web icon drawings, bundled Inter Variable and JetBrains Mono. It uses a static change of state for navigation, including when reduced motion is on. The sidebar draws only visible rows. Its selected row has a plain fill and a medium label. In the tree, Left closes a folder or goes to its parent, Right opens it or reaches its first child, and Enter visits the focused location. F6 moves focus between the collection and the tree. Select the current name or press ⌘L on macOS or Ctrl+L on Linux to open the path. Use Up, Down and Enter to visit a parent.
+*As built in #726.* The native shell uses bundled Inter Variable and JetBrains Mono. Keep the Chorus mark. Show the destination immediately when navigating. The sidebar draws only visible rows. Its selected row has a plain fill and a medium label. In the tree, Left closes a folder or goes to its parent, Right opens it or reaches its first child, and Enter visits the focused location. F6 moves focus between the collection and the tree. Select the current name or press ⌘L on macOS or Ctrl+L on Linux to open the path. Use Up, Down and Enter to visit a parent.
+
+*As built in #766.* Desktop icons use custom 24-unit drawings with open strokes, solid details and translucent planes sized for 16 px readability, matching the shared 120-icon catalog names.
 
 The demo starts in Late night. A live account starts at Collection or its last accessible location. The toolbar and tree stay in place while switching destinations. The initial cover preview, manual entry and sort controls exercise navigation. The full browsing views belong to #727 and the album inspector to #728. The other destinations gain their own tools in the following issues.
 
@@ -136,9 +156,11 @@ Create and rename in place. Show name, parent, Markdown description, a palette w
 
 Removing a membership offers Undo. For a folder deletion, name the folder, descendants and sharing impact and explain where albums remain. Confirm collection-wide album deletion separately. Use the share-specific scope for editors (FR-07.21). Preserve the web Undo behavior for a list (DS-50).
 
-Trash shows each recoverable unit, contents, deletion date and expiry. Restore asks for an active destination when the parent is missing and a new name or destination on a collision. Preview inherited access and any direct shares that will resume before recovering a container or album. On a duplicate release, pause and show both albums (DS-56). Focus **Keep the active album**. Offer **Delete the active album, then restore** with confirmation before retrying. Cancel leaves both records untouched. Report skipped memberships. Confirm permanent removal with the selection count, including **Clear all Trash**. Show progress across batches.
+Filter Trash by name. Show each recoverable unit, contents, deletion date, expiry and former folder. Mark a parent still in Trash. Restore asks for an active destination when the parent is missing and a new name or destination on a collision. Preview inherited access and any direct shares that will resume before recovering a container or album. On a duplicate release, pause and show both albums (DS-56). Focus **Keep the active album**. Offer **Delete the active album, then restore** with confirmation before retrying. Cancel leaves both records untouched. Report skipped memberships. Confirm permanent removal with the selection count, including **Clear all Trash**. Show progress across batches.
 
-As built in #730, right-click an owned tree row or use F2 to edit its name, Markdown, color and icon in the current window. The inspector also offers these controls. The color beside Clear previews inheritance. Enter a name before opening the icon grid for suggestions. Move to and tree drops share the same checks. If the sharing preview fails, the dialog warns that access may change. In Trash, Review restore reopens outstanding choices. Permanent removal requires confirmation. The demo keeps deleted records in memory until the window closes.
+Show an ellipsis in place of the count on hover or keyboard focus. Open the same menu from the ellipsis, right-click or Shift+F10. Anchor it to the row and flip it above when needed. Group creation, editing and deletion as in DS-27. Show shortcut hints, a checked Color submenu and a red Delete action. Highlight the row under the pointer immediately. Keep the swatches open briefly when the pointer moves diagonally toward them. Keep the current view in place. The inspector still offers the full details form.
+
+Follow DS-27 for the 480 px icon picker. Give the search field initial focus. Keep the heading, field and hint in place while the results scroll. Choosing an icon from the row menu applies it immediately. Inside a form, return the choice to the draft. Move to and tree drops share the same checks. If the sharing preview fails, the dialog warns that access may change. In Trash, Review restore reopens outstanding choices. Permanent removal requires confirmation. The demo keeps deleted records in memory until the window closes.
 
 ## DS-140. Sharing, invitations and people
 
@@ -156,7 +178,7 @@ Inside a share, the toolbar names the owner and role. An editor uses the same in
 
 ## DS-141. Save state, conflicts and History
 
-When sync is current and the queue is empty, leave the toolbar clear. Activity shows **Up to date**. Use the toolbar to show Connecting, Reconnecting, Catching up with a count, Offline and changes in progress or needing review. Selecting a status opens Activity. Keep confirmation quiet (DS-80). While offline show **Queued on this device** for local edits. Distinguish pending from unconfirmed with a clock or question mark and a text explanation. Show failures and conflicts until resolved. A remote edit highlights only the changed value.
+When sync is current and the queue is empty, leave the toolbar clear. Activity shows **Up to date**. Use the toolbar to show Connecting, Reconnecting, Catching up with a count, Offline and changes in progress or needing review. Selecting a status or Activity opens a popover. Keep the underlying selection and scroll position. Open the full report from the popover for pending work or failures. Keep confirmation quiet (DS-80). While offline show **Queued on this device** for local edits. Distinguish pending from unconfirmed with a clock or question mark and a text explanation. Show failures and conflicts until resolved. A remote edit highlights only the changed value.
 
 - Open conflicts in a right drawer. For each field show the original, current and attempted values. Offer **Keep current** and **Apply mine**. If the current value changed again, refresh the comparison. Keep unresolved work across restarts.
 - Failure cards show the reason, input, Retry and Dismiss. Follow DS-84 for report order and counts. Close a successful batch automatically. Retain the report for decisions, conflicts, failures and skips. Reconcile unconfirmed items before offering retry. Update the original report when retrying eligible failures or skips.
@@ -168,7 +190,7 @@ In History, choose **Recent changes** or **24 hours ago**. Select changes from o
 
 ## DS-142. Settings and fields
 
-Open Settings at Preferences with six sections in keyboard order. Keep the section title and a row of tabs above the scrolling form. Underline the active tab. When the tabs no longer fit, open a section menu from the title. Keep preference fields in a 384 px column with labels above the controls. Use switches for service visibility and aligned arrows for ordering.
+Open Settings at Preferences with six sections in keyboard order. Keep the section title and a row of tabs above the scrolling form. Underline the active tab. When the tabs no longer fit, open a section menu from the title. Keep preference fields in a 384 px column with labels above the controls. Use switches for service visibility, drag handles, Option/Alt+Up/Down and aligned arrows for ordering.
 
 1. **Preferences** sets sort, direction, grouping, layout and service choices, including service order, which empty fields to show and whether links open in an app or browser.
 2. **Profile** shows display name, automatic or chosen avatar hue, About with a 160-character counter and up to four favorites. Explain why the display name must stay filled while sharing.
@@ -207,6 +229,7 @@ Register one action for each command. Use it in menus, shortcut help, the palett
 | View or Edit, Display | E, V | E, V |
 | Add albums, paste links or an album list | C, ⌘V | C, Ctrl+V |
 | New list, new folder | N, Shift+N | N, Shift+N |
+| Open sidebar row menu | Shift+F10 | Shift+F10 |
 | Rename or edit title | F2 | F2 |
 | Open, select, extend | Enter, X, Shift+Up/Down | Enter, X, Shift+Up/Down |
 | Move in a grid, previous or next row | Arrows, K or J | Arrows, K or J |
@@ -225,7 +248,7 @@ Resolve each key once in the innermost GPUI context. Preserve platform text edit
 
 - **Dialog** traps Tab and Shift+Tab. Focus the first field or the safe action. A menu or palette uses arrows and Enter. Keep menus compact, with 28 px rows and no repeated heading. Center forms over a dimmed workspace. Place search near the top with key hints below the results. Esc dismisses one layer and restores its opener or the nearest surviving row. A nested input keeps editing keys. Never forward a key from a modal to the collection.
 - **Input** owns printable characters, clipboard commands, arrows, deletion and undo. Outside a modal allow the palette shortcut. Restore the draft, selection and insertion point on return. Esc cancels an active composition first, then the field draft. Submit only through the owning form.
-- **Sidebar** uses Up and Down for visible rows, Right to expand or enter, Left to collapse or move to the parent, Home and End for the extremes and Enter to open. After applicable shortcuts, type to find a name. J and K are letters here. On a divider use Left and Right to resize and Home and End for both limits.
+- **Sidebar** uses Up and Down for visible rows, Right to expand or enter, Left to collapse or move to the parent, Home and End for the extremes and Enter to open. After applicable shortcuts, type to find a name. Combine letters typed within 700 ms and cycle matches on repeated letters. J and K are letters here. On a divider use Left and Right to resize and Home and End for both limits.
 - **Workspace** owns the collection commands. Cancel the G prefix after 1.5 seconds, a focus change or Esc. With an album open, J and K follow the current order. Space or Enter toggles a focused group. In Map move between nodes with arrows, pan with Shift+arrows and open with Enter. Esc closes an inspector back to List before clearing selection. Provide menu equivalents when the OS reserves a binding.
 
 ## Checks for the native screens

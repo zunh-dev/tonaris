@@ -272,7 +272,9 @@ impl Workspace {
         self.load_sharing(cx);
     }
     pub(super) fn share_current(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
-        let key = &self.nav.current.id;
+        self.share_target(&self.nav.current.id.clone(), w, cx);
+    }
+    pub(super) fn share_target(&mut self, key: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
         if !key.starts_with("shared/")
             && self
                 .catalog
@@ -280,7 +282,7 @@ impl Workspace {
                 .get(key)
                 .is_some_and(|i| i.kind.is_some())
         {
-            self.sharing_dialog(Place::Owner(key.clone()), w, cx);
+            self.sharing_dialog(Place::Owner(key.to_owned()), w, cx);
         }
     }
     fn confirm_share(&mut self, prompt: impl Into<String>, name: &'static str, args: Value) {

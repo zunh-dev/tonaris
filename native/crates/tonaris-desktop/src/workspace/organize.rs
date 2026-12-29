@@ -1,9 +1,11 @@
 //! The inspector, keyboard, tree and drag targets all use the same commands.
+mod picker;
 use super::{
     Dialog, Workspace,
     capture::{command, id},
     content::note,
     editor::input,
+    motion,
     page::edit,
     toolbar::button,
     trash,
@@ -14,7 +16,7 @@ use crate::{
     startup::Action,
     style::{self, icon},
 };
-use gpui_cn::{InputState, TextareaState, Tooltip};
+use gpui_cn::{InputState, TextareaState};
 use gpui_kit::{
     App, Context, Div, Entity, KeyDownEvent, ScrollHandle, Task, TestSupportExt as _, Window, div,
     prelude::*, px, rgb,
@@ -22,9 +24,8 @@ use gpui_kit::{
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use tonaris_sync::core::{
-    icons,
     normalize::{matches, space},
-    tables::{DRAWINGS, MAX_CONTAINER_DEPTH, MAX_CONTAINERS},
+    tables::{MAX_CONTAINER_DEPTH, MAX_CONTAINERS},
     tree::{MoveError, Tree},
     wire::{Container, ContainerColor, ContainerKind, Mutation, TrashUnitKind},
 };
@@ -34,8 +35,9 @@ pub(super) struct Organizer {
     pub form: Option<Form>,
     pub selected: HashSet<String>,
     pub operations: Vec<trash::Operation>,
-    pub undo: Option<(String, String)>,
+    pub undo: Option<(String, String, Option<String>)>,
     expiry: Option<Task<()>>,
+    notice: Option<String>,
     pub undo_entries: Option<(String, Vec<Mutation>)>,
 }
 
@@ -52,9 +54,23 @@ pub(super) enum Mode {
     Skipped,
 }
 
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum Quick {
+    #[default]
+    Details,
+    Rename,
+    Icon,
+    DraftIcon,
+}
+impl Quick {
+    const fn icons(&self) -> bool {
+        matches!(self, Self::Icon | Self::DraftIcon)
+    }
+}
 pub(super) struct Form {
     pub mode: Mode,
     pub key: String,
+    pub share_root: Option<String>,
     pub base: Value,
     pub name: Entity<InputState>,
     description: Entity<TextareaState>,
@@ -63,7 +79,8 @@ pub(super) struct Form {
     pub ids: Vec<String>,
     color: Option<ContainerColor>,
     symbol: Option<String>,
-    icons: bool,
+    chooser: picker::Chooser,
+    pub quick: Quick,
     pub picking: bool,
     pub error: Option<String>,
     pub effect: Vec<String>,
@@ -122,6 +139,13 @@ impl Form {
         w: &mut Window,
         cx: &mut Context<'_, Workspace>,
     ) -> Self {
+        let query = input(String::new(), w, cx);
+        cx.subscribe(&query, |view, field, event: &gpui_cn::InputEvent, cx| {
+            if matches!(event, gpui_cn::InputEvent::Change) {
+                view.refresh_icons(&field, cx);
+            }
+        })
+        .detach();
         let name = input(base["name"].as_str().unwrap_or_default().into(), w, cx);
         let description = cx.new(|cx| TextareaState::new(w, cx).rows(3));
         description.update(cx, |v, cx| {
@@ -136,13 +160,15 @@ impl Form {
             description,
             mode,
             key,
-            query: input(String::new(), w, cx),
+            share_root: None,
+            query,
             symbol: base["icon"].as_str().map(str::to_owned),
             color: serde_json::from_value(base["color"].clone()).ok(),
             destination: Some(base["parentId"].as_str().unwrap_or("root").to_owned()),
             base,
             ids: vec![],
-            icons: false,
+            quick: Quick::default(),
+            chooser: picker::Chooser::default(),
             picking: false,
             error: None,
             effect: vec![],
@@ -205,7 +231,10 @@ impl Form {
             ("container.setColor", "color", json!(self.color)),
             ("container.setIcon", "icon", json!(self.symbol)),
         ] {
-            if (creating && field == "name") || self.base[field] == next {
+            if (creating && field == "name")
+                || (self.quick == Quick::Rename && field != "name")
+                || self.base[field] == next
+            {
                 continue;
             }
             edits.push(
@@ -238,9 +267,6 @@ impl Form {
 }
 impl Workspace {
     pub(super) fn manage_title(&self) -> &'static str {
-        if self.organize.form.as_ref().is_some_and(|f| f.icons) {
-            return "Choose an icon";
-        }
         match self.organize.form.as_ref().map(|f| f.mode) {
             Some(Mode::List) => "New list",
             Some(Mode::Folder) => "New folder",
@@ -282,6 +308,12 @@ impl Workspace {
         self.preview_effect(cx);
         cx.notify();
     }
+    pub(super) fn share_editable(&self, share: Option<&str>) -> bool {
+        share.is_none_or(|root| self.shared_root() == Some(root) && self.field_access())
+    }
+    pub(super) fn form_catalog(&self, f: &Form) -> &Catalog {
+        self.catalog.for_share(f.share_root.as_deref())
+    }
     pub(super) fn new_container(
         &mut self,
         folder: bool,
@@ -289,10 +321,11 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let share = crate::active_share::root(parent).map(str::to_owned);
         let parent = super::page::raw(parent);
-        if !self.field_access()
-            || (self.shared_root().is_some() && parent == "root")
-            || !valid_parent(self.scope(), parent)
+        if !self.share_editable(share.as_deref())
+            || (share.is_some() && parent == "root")
+            || !valid_parent(self.catalog.for_share(share.as_deref()), parent)
             || !self.finish_editor(w, cx)
         {
             return;
@@ -303,13 +336,14 @@ impl Workspace {
             (Mode::List, "list")
         };
         if let Ok(key) = id() {
-            let form = Form::new(
+            let mut form = Form::new(
                 mode,
                 key,
                 json!({"kind":kind,"parentId":location(parent)}),
                 w,
                 cx,
             );
+            form.share_root = share;
             self.show_manage(form, w, cx);
         }
     }
@@ -324,23 +358,33 @@ impl Workspace {
         if !self.finish_editor(w, cx) {
             return;
         }
+        let share = crate::active_share::root(key).map(str::to_owned);
         let key = super::page::raw(key);
-        if !self.field_access() || self.shared_root() == Some(key) && mode != Mode::Edit {
+        if !self.share_editable(share.as_deref())
+            || share.as_deref() == Some(key) && mode != Mode::Edit
+        {
             return;
         }
-        let Some(row) = self.scope().owned.iter().find(|r| r.id == key) else {
+        let Some(row) = self
+            .catalog
+            .for_share(share.as_deref())
+            .owned
+            .iter()
+            .find(|r| r.id == key)
+        else {
             return;
         };
         if mode == Mode::Remove && row.kind == ContainerKind::List {
-            self.delete_list(key, w, cx);
+            self.delete_list(key, share.as_deref(), w, cx);
             return;
         }
         let mut form = Form::new(mode, key.into(), model(row), w, cx);
+        form.share_root = share;
         if mode == Mode::Move {
             form.destination = destination.map(str::to_owned);
             form.picking = true;
             if let Some(dest) = destination {
-                match Tree::new(&self.scope().owned).check_move(key, location(dest)) {
+                match Tree::new(&self.form_catalog(&form).owned).check_move(key, location(dest)) {
                     Ok(()) if row.parent_id.as_deref() != location(dest) => form.picking = false,
                     Ok(()) => return,
                     Err(e) => form.error = Some(reason(&e).into()),
@@ -368,10 +412,11 @@ impl Workspace {
         }
         .unwrap_or(&route)
         .clone();
-        if crate::active_share::root(&target) != self.shared_root() || !self.field_access() {
-            return false;
-        }
-        if mods.alt {
+        let target_share = crate::active_share::root(&target);
+        if !self.share_editable(target_share)
+            || (target_share.is_none() && !sidebar && self.shared_root().is_some())
+            || mods.alt
+        {
             return false;
         }
         if mods.control || mods.platform {
@@ -386,7 +431,8 @@ impl Workspace {
         }
         if key == "n" {
             let parent = if sidebar { &target } else { &route };
-            let parent = if valid_parent(self.scope(), super::page::raw(parent)) {
+            let catalog = self.catalog.scope(parent);
+            let parent = if valid_parent(catalog, super::page::raw(parent)) {
                 parent.clone()
             } else if let Some(p) = self
                 .catalog
@@ -411,7 +457,8 @@ impl Workspace {
             return true;
         }
         if !self
-            .scope()
+            .catalog
+            .for_share(target_share)
             .owned
             .iter()
             .any(|r| r.id == super::page::raw(&target))
@@ -426,8 +473,24 @@ impl Workspace {
         }
         match key {
             "m" => self.manage(&target, Mode::Move, None, w, cx),
+            "f2" if sidebar => self.rename_row(&target, w, cx),
             "f2" => self.manage(&target, Mode::Edit, None, w, cx),
-            "backspace" if sidebar || target != route => {
+            "s" if mods.shift && self.can_share_row(&target) => self.share_target(&target, w, cx),
+            "f10" if sidebar && mods.shift => self.show_actions(
+                &target,
+                self.tree_anchor.get(),
+                super::tree_menu::Invocation::Keyboard,
+                w,
+                cx,
+            ),
+            "contextmenu" | "menu" if sidebar => self.show_actions(
+                &target,
+                self.tree_anchor.get(),
+                super::tree_menu::Invocation::Keyboard,
+                w,
+                cx,
+            ),
+            "backspace" | "delete" if sidebar || target != route => {
                 self.manage(&target, Mode::Remove, None, w, cx);
             }
             _ => return false,
@@ -438,12 +501,13 @@ impl Workspace {
         let Some(f) = &self.organize.form else {
             return;
         };
-        if f.picking || f.icons || f.reading.is_some() {
+        if f.picking || f.quick.icons() || f.reading.is_some() {
             return;
         }
+        let catalog = self.form_catalog(f);
         let result = match f.mode {
-            Mode::Folder | Mode::List | Mode::Edit => f.edits(self.scope(), cx),
-            Mode::Move => f.move_item(self.scope()),
+            Mode::Folder | Mode::List | Mode::Edit => f.edits(catalog, cx),
+            Mode::Move => f.move_item(catalog),
             Mode::Restore if f.base["active"].is_null() => {
                 self.submit_trash(w, cx);
                 return;
@@ -453,18 +517,21 @@ impl Workspace {
         match result {
             Ok(items) => {
                 if !items.is_empty() {
+                    let share = f.share_root.clone();
                     if let Some(parent) = f.parent() {
-                        self.nav.expanded.insert(self.route_in_scope(parent));
+                        self.nav
+                            .expanded
+                            .insert(Self::route_for(share.as_deref(), parent));
                     }
                     if f.mode == Mode::Move {
                         let name = f.title(cx);
                         let place = f
                             .parent()
-                            .and_then(|id| self.scope().items.get(id))
+                            .and_then(|id| self.form_catalog(f).items.get(id))
                             .map_or("Collection", |item| item.name.as_str());
                         self.message = Some(format!("Moved {name} to {place}"));
                     }
-                    self.content_action(Action::Edit(items));
+                    self.action_for(share.as_deref(), Action::Edit(items));
                 }
                 self.close(w, cx);
             }
@@ -589,10 +656,10 @@ impl Workspace {
         let Some(f) = &mut self.organize.form else {
             return false;
         };
-        if !(f.icons || (f.picking && f.destination.is_some())) {
+        if !(f.quick == Quick::DraftIcon || (f.picking && f.destination.is_some())) {
             return false;
         }
-        f.icons = false;
+        f.quick = Quick::Details;
         f.picking = false;
         self.dialog_scroll = ScrollHandle::new();
         self.dialog_focus.focus(w, cx);
@@ -600,13 +667,36 @@ impl Workspace {
         cx.notify();
         true
     }
-    fn switch_picker(&mut self, icons: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn switch_picker(
+        &mut self,
+        icons: bool,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let chooser = self
+            .organize
+            .form
+            .as_ref()
+            .filter(|_| icons)
+            .map(|f| picker::Chooser::new(f, self.form_catalog(f), cx));
         if let Some(f) = &mut self.organize.form {
             f.picking = !icons;
-            f.icons = icons;
+            if icons && f.quick != Quick::Icon {
+                f.quick = Quick::DraftIcon;
+            }
+            f.chooser = chooser.unwrap_or_default();
             f.reading = None;
             f.error = None;
             f.query.update(cx, |v, cx| {
+                v.set_placeholder(
+                    if icons {
+                        "Try a genre, a mood or a thing"
+                    } else {
+                        "Find a folder"
+                    },
+                    w,
+                    cx,
+                );
                 v.set_value("", w, cx);
                 v.focus(w, cx);
             });
@@ -618,7 +708,7 @@ impl Workspace {
         let name = f
             .destination
             .as_ref()
-            .and_then(|id| self.scope().items.get(id))
+            .and_then(|id| self.form_catalog(f).items.get(id))
             .map_or("Choose a folder", |i| i.name.as_str());
         div().child(
             super::toolbar::destination("Choose location", "Location", name)
@@ -626,11 +716,12 @@ impl Workspace {
                 .test_support(),
         )
     }
-    fn folder_options(&self, query: &str, limit: usize) -> Vec<&str> {
+    fn folder_options<'a>(&'a self, f: &'a Form, query: &str, limit: usize) -> Vec<&'a str> {
+        let catalog = self.form_catalog(f);
         let mut options = Vec::new();
-        let mut stack = vec![self.shared_root().unwrap_or("root")];
+        let mut stack = vec![f.share_root.as_deref().unwrap_or("root")];
         while let Some(key) = stack.pop() {
-            let Some(item) = self.scope().items.get(key) else {
+            let Some(item) = catalog.items.get(key) else {
                 continue;
             };
             if key != "root" && !item.folder() {
@@ -638,8 +729,7 @@ impl Workspace {
             }
             if query.is_empty()
                 || matches(
-                    &self
-                        .scope()
+                    &catalog
                         .path(key)
                         .iter()
                         .map(|p| p.name.as_str())
@@ -659,27 +749,27 @@ impl Workspace {
     }
     fn destinations(&self, mut body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
         let query = f.query.read(cx).value();
+        let catalog = self.form_catalog(f);
         body = body.child(
             style::input(&f.query)
                 .id("folder-query")
                 .accessibility_label("Find a folder"),
         );
         body = body.child(note("Find a folder"));
-        let tree = Tree::new(&self.scope().owned);
-        let options = self.folder_options(&query, f.limit);
+        let tree = Tree::new(&catalog.owned);
+        let options = self.folder_options(f, &query, f.limit);
         let more = options.len() > f.limit;
         if options.is_empty() {
             body = body.child(note("No matching folders."));
         }
         for key in options.into_iter().take(f.limit) {
-            let path = self
-                .scope()
+            let path = catalog
                 .path(key)
                 .iter()
                 .map(|p| p.name.as_str())
                 .collect::<Vec<_>>()
                 .join("  /  ");
-            let item = &self.scope().items[key];
+            let item = &catalog.items[key];
             let to = key.to_owned();
             let disabled = if f.mode == Mode::Move {
                 if f.base["parentId"] == json!(location(key)) {
@@ -690,7 +780,7 @@ impl Workspace {
                         .map(|e| reason(&e).into())
                 }
             } else {
-                check_site(self.scope(), key, trash::height(&f.base)).err()
+                check_site(catalog, key, trash::height(&f.base)).err()
             };
             let mut line = div()
                 .id(format!("place-{key}"))
@@ -743,7 +833,7 @@ impl Workspace {
 
     fn ink(&self, f: &Form) -> u32 {
         if f.color.is_none()
-            && let Some(item) = f.parent().and_then(|p| self.scope().items.get(p))
+            && let Some(item) = f.parent().and_then(|p| self.form_catalog(f).items.get(p))
         {
             return item.color;
         }
@@ -783,7 +873,7 @@ impl Workspace {
         }
         let inherited = f
             .parent()
-            .and_then(|p| self.scope().items.get(p))
+            .and_then(|p| self.form_catalog(f).items.get(p))
             .map_or(style::FG_SECONDARY, |i| i.color);
         palette.child(
             button("Clear color")
@@ -802,100 +892,6 @@ impl Workspace {
         )
     }
 
-    fn symbols(&self, mut body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
-        let path = self
-            .scope()
-            .path(f.destination.as_deref().unwrap_or("root"));
-        let name = f.title(cx);
-        let mut names = path
-            .iter()
-            .skip(1)
-            .map(|p| p.name.as_str())
-            .collect::<Vec<_>>();
-        names.push(&name);
-        let q = f.query.read(cx).value();
-        let all = q.trim().is_empty();
-        let choices = if all {
-            DRAWINGS.iter().map(|d| d.icon).collect::<Vec<_>>()
-        } else {
-            icons::find(&q, icons::guide_for(&names).map(|e| e.shelf))
-        };
-        body = body
-            .child(
-                style::input(&f.query)
-                    .id("symbol-query")
-                    .prefix(icon("Search", style::FG_TERTIARY))
-                    .accessibility_label("Find an icon"),
-            )
-            .child(note("Search by genre, mood, decade or object"));
-        let row = |keys: &[&'static str], prefix: &str| {
-            let mut line = div().flex().gap(px(4.));
-            for &key in keys {
-                let title = DRAWINGS
-                    .iter()
-                    .find(|d| d.icon == key)
-                    .map_or_else(|| key.to_owned(), |d| d.name.join(" "));
-                line = line.child(
-                    div()
-                        .id(format!("{prefix}-{key}"))
-                        .role(gpui_kit::Role::Button)
-                        .aria_label(title.clone())
-                        .size(px(35.))
-                        .rounded_md()
-                        .cursor_pointer()
-                        .focusable()
-                        .tab_stop(true)
-                        .focus_visible(|s| s.border_2().border_color(rgb(style::FOCUS)))
-                        .flex()
-                        .justify_center()
-                        .items_center()
-                        .when(f.symbol.as_deref() == Some(key), |d| {
-                            d.bg(rgb(style::BG_SELECTED))
-                        })
-                        .tooltip(move |_, cx| Tooltip::build(title.clone(), cx))
-                        .hover(|h| h.bg(rgb(style::BG_HOVER)))
-                        .child(icon(key, self.ink(f)).size(px(21.)))
-                        .on_click(cx.listener(move |v, _, w, cx| v.set_symbol(Some(key), w, cx)))
-                        .test_support(),
-                );
-            }
-            line
-        };
-        if all {
-            let suggested = icons::suggestions(&names);
-            if !suggested.is_empty() {
-                body = body
-                    .child(note("Suggested"))
-                    .child(row(&suggested, "suggestion"));
-            }
-        }
-        body = body.child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(note(format!("{} icons", choices.len())))
-                .child(
-                    button("Clear icon")
-                        .px(px(8.))
-                        .child("Clear icon")
-                        .on_click(cx.listener(|v, _, w, cx| v.set_symbol(None, w, cx))),
-                ),
-        );
-        for set in choices.chunks(12) {
-            body = body.child(row(set, "icon"));
-        }
-        body
-    }
-    fn set_symbol(&mut self, symbol: Option<&str>, w: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(f) = &mut self.organize.form {
-            f.symbol = symbol.map(str::to_owned);
-            f.icons = false;
-            f.name.update(cx, |i, cx| i.focus(w, cx));
-        }
-        self.dialog_scroll = ScrollHandle::new();
-        cx.notify();
-    }
     fn details_form(&self, body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
         let symbol = f.symbol.as_deref().unwrap_or_else(|| {
             if f.base["kind"] == "folder" {
@@ -946,9 +942,6 @@ impl Workspace {
         if let Some(error) = &f.error {
             body = body.child(note(error.clone()));
         }
-        if f.icons {
-            return self.symbols(body, f, cx);
-        }
         if f.picking {
             return self.destinations(body, f, cx);
         }
@@ -964,10 +957,10 @@ impl Workspace {
                 body = self.details_form(body, f, cx);
                 if f.mode == Mode::Edit {
                     for (name, mode) in [("Move to", Mode::Move), ("Move to Trash", Mode::Remove)] {
-                        if self.shared_root() == Some(&f.key) {
+                        if f.share_root.as_deref() == Some(&f.key) {
                             continue;
                         }
-                        let key = f.key.clone();
+                        let key = Self::route_for(f.share_root.as_deref(), &f.key);
                         footer = footer.child(
                             button(name)
                                 .h(px(32.))
@@ -1174,19 +1167,44 @@ impl Workspace {
             });
         }));
     }
-    pub(super) fn undo_notice(&self, cx: &Context<'_, Self>) -> Option<Div> {
-        let message = if let Some((id, name)) = &self.organize.undo {
-            if self.shared_root().is_none() && !self.catalog.trash.iter().any(|u| u.id == *id) {
+    fn undo_message(&self) -> Option<String> {
+        let message = if let Some((id, name, share)) = &self.organize.undo {
+            if share.is_none() && !self.catalog.trash.iter().any(|u| u.id == *id) {
                 return None;
             }
             format!("Moved {name} to Trash")
         } else {
             self.organize.undo_entries.as_ref()?.0.clone()
         };
+        Some(message)
+    }
+    pub(super) fn undo_notice(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<Div> {
+        use gpui_kit::base::{Presence, Transition};
+        let message = self.undo_message();
+        let active = message.is_some();
+        if !active && self.organize.notice.is_none() {
+            return None;
+        }
+        let sample = Presence::new("notice", active)
+            .transition(Transition::new(motion::NOTICE))
+            .sample(w, cx);
+        if !sample.should_render() {
+            self.organize.notice = None;
+            return None;
+        }
+        if active {
+            self.organize.notice = message;
+        }
+        let message = self.organize.notice.clone()?;
         Some(
             div()
                 .absolute()
-                .bottom(px(20.))
+                .opacity(sample.progress)
+                .bottom(px(sample.progress.mul_add(10., 10.)))
                 .left_0()
                 .right_0()
                 .flex()
@@ -1218,15 +1236,19 @@ impl Workspace {
                         )
                         .child(
                             button("Undo")
+                                .tab_stop(active)
                                 .px(px(6.))
                                 .child("Undo")
                                 .on_click(cx.listener(|v, _, w, cx| {
-                                    if let Some((key, _)) = v.organize.undo.take() {
-                                        if v.shared_root().is_some() {
+                                    if let Some((key, _, share)) = v.organize.undo.take() {
+                                        if share.is_some() {
                                             if let Ok(restore) =
                                                 command("trash.recover", json!({"unitId":key}))
                                             {
-                                                v.content_action(Action::Edit(vec![restore]));
+                                                v.action_for(
+                                                    share.as_deref(),
+                                                    Action::Edit(vec![restore]),
+                                                );
                                             }
                                         } else {
                                             v.restore(&key, w, cx);
@@ -1241,13 +1263,15 @@ impl Workspace {
                         )
                         .child(
                             button("Dismiss notice")
+                                .tab_stop(active)
                                 .child(icon("X", style::FG_SECONDARY))
                                 .on_click(cx.listener(|v, _, _, cx| {
                                     v.organize.undo = None;
                                     v.organize.undo_entries = None;
                                     cx.notify();
                                 })),
-                        ),
+                        )
+                        .when(!active, |d| d.child(div().absolute().inset_0().occlude())),
                 ),
         )
     }

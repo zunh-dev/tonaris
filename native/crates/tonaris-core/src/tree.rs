@@ -3,9 +3,30 @@
 use crate::{
     normalize::{name_key, space},
     tables::{MAX_CONTAINER_DEPTH, MAX_NAME_LENGTH},
-    wire::{Container, ContainerColor, ContainerIcon, ContainerKind},
+    wire::{Audience, Container, ContainerColor, ContainerIcon, ContainerKind},
 };
 use std::collections::{HashMap, HashSet};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SharingBadge {
+    pub people: bool,
+    pub link: bool,
+    pub inherited: bool,
+}
+
+impl SharingBadge {
+    pub const fn label(self) -> &'static str {
+        match (self.people, self.link, self.inherited) {
+            (true, true, true) => "Shared with people and by link through a folder above",
+            (true, false, true) => "Shared with people through a folder above",
+            (false, true, true) => "Shared by link through a folder above",
+            (true, true, false) => "Shared with people and by link",
+            (true, false, false) => "Shared with people",
+            (false, true, false) => "Shared by link",
+            (false, false, _) => "",
+        }
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum MoveError {
@@ -67,6 +88,54 @@ impl<'a> Tree<'a> {
             .into_iter()
             .rev()
             .find_map(|r| r.color.as_ref())
+    }
+
+    /// Resolve direct and inherited sharing badges for the owner's tree.
+    /// Direct shares take precedence on that row while descendants inherit the
+    /// union of all ancestor grants.
+    pub fn sharing(&self, own: &Audience) -> HashMap<&'a str, SharingBadge> {
+        let mut badges = HashMap::new();
+        if own.shared.is_empty() {
+            return badges;
+        }
+        let direct: HashMap<_, _> = own
+            .shared
+            .iter()
+            .map(|s| (s.container_id.as_str(), s))
+            .collect();
+        let mut stack: Vec<(&'a Container, SharingBadge)> = self
+            .roots
+            .iter()
+            .map(|&row| (row, SharingBadge::default()))
+            .collect();
+        let mut seen = HashSet::new();
+        while let Some((row, above)) = stack.pop() {
+            if !seen.insert(row.id.as_str()) {
+                continue;
+            }
+            let mut below = above;
+            if let Some(share) = direct.get(row.id.as_str()) {
+                badges.insert(
+                    row.id.as_str(),
+                    SharingBadge {
+                        people: share.people,
+                        link: share.link,
+                        inherited: false,
+                    },
+                );
+                below.people |= share.people;
+                below.link |= share.link;
+                below.inherited = true;
+            } else if above.people || above.link {
+                badges.insert(row.id.as_str(), above);
+            }
+            stack.extend(
+                self.children(Some(row.id.as_str()))
+                    .iter()
+                    .map(|&child| (child, below)),
+            );
+        }
+        badges
     }
 
     /// # Errors
@@ -137,5 +206,50 @@ pub fn glyph(row: &Container) -> &str {
         Some(icon) if !matches!(icon, ContainerIcon::Unknown(_)) => icon.as_str(),
         _ if row.kind == ContainerKind::Folder => "folder",
         _ => "list",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn sharing_uses_direct_access_then_inherits_both_types() {
+        let rows: Vec<Container> = serde_json::from_value(json!([
+            {"id":"a","kind":"folder","name":"A","parentId":null,"description":null,"color":null,"icon":null,"position":"a0","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},
+            {"id":"b","kind":"folder","name":"B","parentId":null,"description":null,"color":null,"icon":null,"position":"a1","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},
+            {"id":"c","kind":"folder","name":"C","parentId":"a","description":null,"color":null,"icon":null,"position":"a0","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},
+            {"id":"d","kind":"list","name":"D","parentId":"c","description":null,"color":null,"icon":null,"position":"a0","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}
+        ]))
+        .unwrap_or_default();
+        let own: Audience = serde_json::from_value(json!({"shared":[
+            {"containerId":"a","people":true,"link":false},
+            {"containerId":"c","people":false,"link":true}
+        ]}))
+        .unwrap_or(Audience { shared: vec![] });
+        let badges = Tree::new(&rows).sharing(&own);
+        assert!(!badges.contains_key("b"));
+        assert_eq!(
+            badges.get("c").copied(),
+            Some(SharingBadge {
+                people: false,
+                link: true,
+                inherited: false,
+            })
+        );
+        assert_eq!(
+            badges.get("d").copied(),
+            Some(SharingBadge {
+                people: true,
+                link: true,
+                inherited: true,
+            })
+        );
+        assert!(
+            badges["d"]
+                .label()
+                .contains("Shared with people and by link through a folder above")
+        );
     }
 }

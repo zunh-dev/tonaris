@@ -1,3 +1,5 @@
+// GPUI’s IntoElement derive refers to the facade by this name.
+extern crate gpui_kit as gpui;
 mod active_share;
 mod auth;
 mod backend;

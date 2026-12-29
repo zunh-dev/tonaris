@@ -186,6 +186,43 @@ pub async fn live(
 }
 
 #[gpui_kit::test]
+fn service_drag_and_keyboard_reorder(cx: &mut TestAppContext) {
+    let result = check_service_order(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn check_service_order(cx: &mut TestAppContext) -> Result<()> {
+    let (shell, window, mut events) = super::super::tests::demo_window_at(cx, false, 1100., 1550.)?;
+    cx.update_window(window, |_, w, cx| {
+        shell.update(cx, |v, cx| v.go("settings", w, cx));
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> Result<()> {
+        w.render_frame(cx);
+        let defaults = &shell.read(cx).page.as_ref().context("settings")?.defaults;
+        let current: Vec<wire::Service> =
+            serde_json::from_value(defaults["serviceOrder"].clone()).unwrap_or_default();
+        let services = tonaris_sync::core::links::services_in_order(&current);
+        let first = services[0].as_str();
+        let third = services[2].as_str();
+        w.drag_to(format!("drag-{first}"), format!("service-{third}"), cx);
+        let edits = take_edits(&mut events)?;
+        let order = &json!(edits[0])["args"]["serviceOrder"];
+        assert_eq!(order[0], services[1].as_str());
+        assert_eq!(order[1], third);
+        assert_eq!(order[2], first);
+        w.click(format!("move-{third}-up"), cx);
+        let _ = take_edits(&mut events)?;
+        w.render_frame(cx);
+        w.press("alt-down", cx);
+        let edits = take_edits(&mut events)?;
+        let order = &json!(edits[0])["args"]["serviceOrder"];
+        assert_eq!(order[3], third);
+        Ok(())
+    })?
+}
+
+#[gpui_kit::test]
 fn settings_shortcuts(cx: &mut TestAppContext) {
     let result = exercise(cx);
     assert!(result.is_ok(), "{result:?}");

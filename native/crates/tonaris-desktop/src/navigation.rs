@@ -3,13 +3,16 @@ use crate::style;
 use anyhow::Result;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
+pub use tonaris_sync::core::tree::SharingBadge;
 use tonaris_sync::{
     CollectionSnapshot, Device, Stage,
     core::{
+        normalize::SearchText,
         order,
         tree::{Tree, glyph},
         wire::{
-            Container, ContainerKind, Position, Shared, SharedSnapshot, SortDir, SortMode, View,
+            Container, ContainerKind, Position, Shared, SharedSnapshot, SortDir, SortMode,
+            TrashUnitKind, View,
         },
     },
 };
@@ -17,14 +20,17 @@ use tonaris_sync::{
 #[derive(Default, Debug)]
 pub struct Inbox {
     pub shared: Option<Shared>,
+    pub sharing: Option<tonaris_sync::core::wire::Audience>,
     pub invitations: usize,
     pub approvals: Option<tonaris_sync::core::wire::Approvals>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Item {
+    pub sharing: Option<SharingBadge>,
     pub id: String,
     pub name: String,
+    pub search: SearchText,
     pub description: String,
     pub owner: Option<String>,
     pub icon: String,
@@ -39,8 +45,10 @@ impl Item {
         Self {
             id: id.into(),
             name: name.into(),
+            search: SearchText::new(name),
             description: String::new(),
             owner: None,
+            sharing: None,
             icon: icon.into(),
             color: style::FG_SECONDARY,
             count,
@@ -57,6 +65,10 @@ impl Item {
     }
     pub fn accessible_name(&self) -> String {
         let mut name = self.label();
+        if let Some(badge) = self.sharing {
+            name.push_str(", ");
+            name.push_str(badge.label());
+        }
         if let Some(owner) = &self.owner {
             name.push_str(", shared by ");
             name.push_str(owner);
@@ -137,8 +149,24 @@ pub struct Catalog {
     active: Option<(String, Box<Self>)>,
     pub owned: Vec<Container>,
     pub trash: Vec<tonaris_sync::core::wire::TrashUnit>,
+    pub trash_search: Vec<SearchText>,
+    pub trash_folders: HashMap<String, String>,
 }
 impl Catalog {
+    pub fn index_trash(&mut self) {
+        self.trash_search.clear();
+        self.trash_search.reserve(self.trash.len());
+        self.trash_folders.clear();
+        for unit in &self.trash {
+            self.trash_search.push(SearchText::new(&unit.name));
+            if unit.kind == TrashUnitKind::Folder {
+                self.trash_folders
+                    .insert(unit.root_id.clone(), unit.name.clone());
+                self.trash_folders
+                    .extend(unit.members.iter().map(|m| (m.id.clone(), m.name.clone())));
+            }
+        }
+    }
     pub fn read(
         copy: &CollectionSnapshot,
         inbox: &Inbox,
@@ -153,6 +181,7 @@ impl Catalog {
             .map(tonaris_sync::core::wire::TrashUnit::deserialize)
             .collect::<std::result::Result<_, _>>()?;
         result.trash.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
+        result.index_trash();
         for (id, name, icon, badge) in [
             ("root", "Collection", "Library", Some(count)),
             (
@@ -202,6 +231,9 @@ impl Catalog {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         result.add(&rows, None, &arrange, &copy.list_counts()?);
         result.owned = rows;
+        if let Some(own) = &inbox.sharing {
+            result.sharing_badges(own);
+        }
         if let Some(shared) = demo {
             let mut counts = HashMap::new();
             for entry in &shared.memberships {
@@ -221,8 +253,11 @@ impl Catalog {
         Ok(result)
     }
     pub fn scope(&self, route: &str) -> &Self {
+        self.for_share(crate::active_share::root(route))
+    }
+    pub fn for_share(&self, root: Option<&str>) -> &Self {
         static EMPTY: std::sync::LazyLock<Catalog> = std::sync::LazyLock::new(Catalog::default);
-        let Some(root) = crate::active_share::root(route) else {
+        let Some(root) = root else {
             return self;
         };
         self.active
@@ -318,6 +353,16 @@ impl Catalog {
             }));
             self.add(&rows, Some(&entry.container_id), arrange, &HashMap::new());
             self.owner(&entry.container_id, entry.owner.display_name.as_ref());
+        }
+    }
+
+    // Delegate sharing inheritance to tonaris-core so web and desktop share one rule.
+    fn sharing_badges(&mut self, own: &tonaris_sync::core::wire::Audience) {
+        let badges = Tree::new(&self.owned).sharing(own);
+        for (id, badge) in badges {
+            if let Some(item) = self.items.get_mut(id) {
+                item.sharing = Some(badge);
+            }
         }
     }
 
@@ -580,6 +625,58 @@ impl Navigation {
 mod tests {
     use super::*;
     use tonaris_sync::core::wire::{ContainerColor, ContainerIcon};
+    #[test]
+    fn sharing_uses_direct_access_then_inherits_both_types() -> anyhow::Result<()> {
+        let mut catalog = Catalog {
+            owned: serde_json::from_value(serde_json::json!([
+                {"id":"a","kind":"folder","name":"a","parentId":null,"description":null,"color":null,"icon":null,"position":"a0","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},
+                {"id":"b","kind":"folder","name":"b","parentId":null,"description":null,"color":null,"icon":null,"position":"a1","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},
+                {"id":"c","kind":"folder","name":"c","parentId":"a","description":null,"color":null,"icon":null,"position":"a0","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"},
+                {"id":"d","kind":"list","name":"d","parentId":"c","description":null,"color":null,"icon":null,"position":"a0","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}
+            ]))?,
+            ..Catalog::default()
+        };
+        for (id, children) in [
+            ("root", vec!["a", "b"]),
+            ("a", vec!["c"]),
+            ("b", vec![]),
+            ("c", vec!["d"]),
+            ("d", vec![]),
+        ] {
+            let mut item = Item::new(id, id, "folder", None);
+            item.children = children.into_iter().map(str::to_owned).collect();
+            catalog.items.insert(id.into(), item);
+        }
+        let sharing = serde_json::from_value(serde_json::json!({"shared":[
+            {"containerId":"a","people":true,"link":false},
+            {"containerId":"c","people":false,"link":true}
+        ]}))?;
+        catalog.sharing_badges(&sharing);
+        assert!(catalog.items["b"].sharing.is_none());
+        assert_eq!(
+            catalog.items["c"].sharing,
+            Some(SharingBadge {
+                people: false,
+                link: true,
+                inherited: false
+            })
+        );
+        assert_eq!(
+            catalog.items["d"].sharing,
+            Some(SharingBadge {
+                people: true,
+                link: true,
+                inherited: true
+            })
+        );
+        assert!(
+            catalog.items["d"]
+                .accessible_name()
+                .contains("through a folder above")
+        );
+        Ok(())
+    }
+
     #[test]
     fn large_tree_keeps_both_paths_and_uses_unknown_icon_fallback() {
         let mut catalog = Catalog::default();

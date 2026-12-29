@@ -31,6 +31,7 @@ pub(super) struct Palette {
     shared: Vec<SharedResult>,
     offline: bool,
     rows: Vec<Row>,
+    empty_message: Option<String>,
     cursor: usize,
     restore: Option<Target>,
     scroll: UniformListScrollHandle,
@@ -68,6 +69,7 @@ impl Palette {
             shared: vec![],
             offline: false,
             rows: vec![],
+            empty_message: None,
             cursor: 0,
             restore: None,
             scroll: UniformListScrollHandle::new(),
@@ -82,12 +84,16 @@ impl Palette {
         self.clear();
         self.restore = prior;
     }
-    pub fn clear(&mut self) {
+    fn cancel_search(&mut self) {
         self.local = None;
         self.remote = None;
-        self.hits.items.clear();
         self.shared.clear();
+    }
+    pub fn clear(&mut self) {
+        self.cancel_search();
+        self.hits.items.clear();
         self.rows.clear();
+        self.empty_message = None;
         self.cursor = 0;
     }
     fn show(&self) {
@@ -95,6 +101,9 @@ impl Palette {
             .scroll_to_item(self.cursor, ScrollStrategy::Nearest);
     }
     fn move_cursor(&mut self, down: bool) {
+        if self.local.is_some() {
+            return;
+        }
         let n = self.rows.len();
         for _ in 0..n {
             self.cursor = if down {
@@ -131,11 +140,13 @@ impl Workspace {
         if self.dialog != Some(Dialog::Search) {
             return;
         }
-        self.palette.clear();
+        // Cancel superseded work without tearing down the visible list between frames.
+        // Closing the palette or changing the library still clears it immediately.
+        self.palette.cancel_search();
         self.palette.offline = self.library.offline;
         let q = &self.palette.query;
-        self.palette.key = latin_key(q.strip_prefix('>').unwrap_or(q).trim_start());
         if q.is_empty() || q.starts_with('>') {
+            let mut hits = Results::default();
             if q.is_empty() {
                 let mut seen = HashSet::new();
                 for place in self.nav.back.iter().rev() {
@@ -144,9 +155,7 @@ impl Workspace {
                         && self.catalog.items.contains_key(&place.id)
                         && seen.insert(&place.id)
                     {
-                        self.palette
-                            .hits
-                            .items
+                        hits.items
                             .push((Group::Recent, Target::Item(place.id.clone())));
                         if seen.len() >= 4 {
                             break;
@@ -154,7 +163,7 @@ impl Workspace {
                     }
                 }
             }
-            self.fill_results();
+            self.replace_results(hits);
             return;
         }
         let query = q.clone();
@@ -164,13 +173,20 @@ impl Workspace {
         self.palette.local = Some(cx.spawn(async move |view, cx| {
             let hits = task.await;
             let _ = view.update(cx, |v, cx| {
-                v.palette.local = None;
-                v.palette.hits = hits.unwrap_or_default();
-                v.fill_results();
+                v.replace_results(hits.unwrap_or_default());
                 cx.notify();
             });
         }));
         self.search_shared(cx);
+    }
+    fn replace_results(&mut self, hits: Results) {
+        let p = &mut self.palette;
+        p.local = None;
+        p.key = latin_key(p.query.strip_prefix('>').unwrap_or(&p.query).trim_start());
+        p.hits = hits;
+        // Old row indices belong to the previous query, even if the new list is as long.
+        p.rows.clear();
+        self.fill_results();
     }
     fn search_shared(&mut self, cx: &Context<'_, Self>) {
         let query = browse::shared_query(&self.palette.query);
@@ -258,6 +274,8 @@ impl Workspace {
         let count = commands.len();
         p.hits
             .group(Group::Commands, commands.into_iter(), count, &p.expanded);
+        p.empty_message = (p.hits.items.is_empty() && p.remote.is_none())
+            .then(|| format!("No results for ‘{}’.", p.query));
         p.rows.clear();
         let mut previous = None;
         for (i, (group, _)) in p.hits.items.iter().enumerate() {
@@ -317,6 +335,9 @@ impl Workspace {
         self.pick(self.palette.cursor, true, w, cx);
     }
     fn pick(&mut self, i: usize, standalone: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.palette.local.is_some() {
+            return;
+        }
         let Some(target) = self.palette.target(i).cloned() else {
             return;
         };
@@ -431,9 +452,17 @@ impl Workspace {
                 )
                 .accessibility_label("Search"),
         );
-        if p.rows.is_empty() && p.local.is_none() && p.remote.is_none() {
-            body = body.child(note(format!("No results for ‘{}’.", p.query)).truncate());
-        } else if !p.rows.is_empty() {
+        if p.rows.is_empty() {
+            let message = p.empty_message.as_deref().unwrap_or("Searching…");
+            body = body.child(
+                div()
+                    .h(px(42.))
+                    .flex()
+                    .items_center()
+                    .px(px(8.))
+                    .child(note(message).truncate()),
+            );
+        } else {
             let list = uniform_list(
                 "results",
                 p.rows.len(),
@@ -462,12 +491,10 @@ impl Workspace {
             .pt(px(8.))
             .border_t_1()
             .border_color(rgb(style::BORDER_SUBTLE));
-        if p.offline || p.remote.is_some() {
-            info = info.child(super::controls::muted(if p.offline {
-                "Only your collection · Shared search unavailable"
-            } else {
-                "Searching Shared with me…"
-            }));
+        if p.offline {
+            info = info.child(super::controls::muted(
+                "Only your collection · Shared search unavailable",
+            ));
         } else {
             for (key, action) in [("↑ ↓", "Choose"), ("Enter", "Open"), ("Esc", "Close")] {
                 info = info
@@ -537,7 +564,7 @@ impl Workspace {
             .gap(px(10.))
             .when(index == p.cursor, |d| d.bg(rgb(style::BG_SELECTED)))
             .on_mouse_move(cx.listener(move |v, _, _, cx| {
-                if v.palette.cursor != index {
+                if v.palette.local.is_none() && v.palette.cursor != index {
                     v.palette.cursor = index;
                     cx.notify();
                 }
@@ -629,33 +656,155 @@ impl Workspace {
             Target::Expand(_, total) => format!("Show all {total}"),
         }
     }
-    pub(super) fn shortcuts(mut body: Div) -> Div {
-        let modifier = if cfg!(target_os = "macos") {
-            "⌘"
-        } else {
-            "Ctrl+"
-        };
-        for (label, key) in [("Search", "K"), ("Settings", ","), ("Path", "L")] {
-            body = body.child(shortcut(label, &format!("{modifier}{key}")));
+    pub(super) fn scroll_shortcuts(&self, key: &str) -> bool {
+        let scroll = &self.dialog_scroll;
+        let mut at = scroll.offset();
+        let page = (scroll.bounds().size.height - px(32.)).max(px(24.));
+        let end = -scroll.max_offset().y;
+        at.y = match key {
+            "up" => at.y + px(48.),
+            "down" => at.y - px(48.),
+            "pageup" => at.y + page,
+            "pagedown" => at.y - page,
+            "home" => px(0.),
+            "end" => end,
+            _ => return false,
         }
-        for (label, key) in [
-            ("Tree", "F6"),
-            ("Show sidebar", "["),
-            ("View or Edit", "E"),
-            ("Add albums", "C"),
+        .clamp(end, px(0.));
+        scroll.set_offset(at);
+        true
+    }
+
+    pub(super) fn shortcuts(body: Div, wide: bool) -> Div {
+        let column = |groups: &[ShortcutGroup]| {
+            super::controls::column()
+                .flex_1()
+                .gap(px(18.))
+                .children(groups.iter().map(|&(heading, rows)| {
+                    super::controls::column()
+                        .gap(px(4.))
+                        .flex_shrink_0()
+                        .child(
+                            super::controls::title(heading)
+                                .pb(px(5.))
+                                .mb(px(3.))
+                                .border_b_1()
+                                .border_color(rgb(style::BORDER_SUBTLE)),
+                        )
+                        .children(rows.iter().map(|(label, key)| shortcut(label, key)))
+                }))
+        };
+        if wide {
+            let (left, right) = SHORTCUTS.split_at(3);
+            body.flex_row()
+                .gap(px(32.))
+                .child(column(left))
+                .child(column(right))
+        } else {
+            body.child(column(SHORTCUTS))
+        }
+    }
+}
+type ShortcutGroup = (&'static str, &'static [(&'static str, &'static str)]);
+const HISTORY_KEYS: &str = if cfg!(target_os = "macos") {
+    "⌘[ / ⌘]"
+} else {
+    "Alt+← / →"
+};
+const SHORTCUTS: &[ShortcutGroup] = &[
+    (
+        "Navigation",
+        &[
+            ("Search", "⌘K"),
+            ("Previous / next location", HISTORY_KEYS),
+            ("Path", "⌘L"),
+            ("Toggle sidebar", "["),
+            ("Switch focus between tree and page", "F6"),
+            ("Toggle View and Edit", "E"),
             ("Display", "V"),
+            ("Keyboard shortcuts", "?"),
+            ("Close or cancel", "Esc"),
+        ],
+    ),
+    (
+        "Search",
+        &[
+            ("Show commands", ">"),
+            ("Choose a result", "↑ / ↓"),
+            ("Open result", "Enter"),
+            ("Open album on its own", "⌘Enter"),
+        ],
+    ),
+    (
+        "Folders and lists",
+        &[
+            ("Find a visible name in the tree", "Type letters"),
+            ("Previous / next item", "↑ / ↓"),
+            ("Collapse or go to parent", "←"),
+            ("Expand or go to first child", "→"),
+            ("First / last item", "Home / End"),
             ("Open", "Enter"),
+            ("Open tree menu", "Shift+F10"),
             ("New list", "N"),
             ("New folder", "Shift+N"),
             ("Rename", "F2"),
             ("Move to", "M"),
-            ("Close", "Esc"),
-        ] {
-            body = body.child(shortcut(label, key));
-        }
-        body
-    }
-}
+            ("Share", "Shift+S"),
+            ("Delete selected item", "Backspace / Delete"),
+        ],
+    ),
+    (
+        "Collection",
+        &[
+            ("Move selection", "← ↑ ↓ →"),
+            ("Next / previous item", "J / K"),
+            ("Start / end of row or list", "Home / End"),
+            ("First / last item", "⌘Home / ⌘End"),
+            ("Open selection", "Enter"),
+            ("Open in a streaming service", "O"),
+            ("Gatefold index", "/"),
+            ("Move up / down", "Alt+↑ / ↓"),
+            ("Move to first / last position", "Alt+Shift+↑ / ↓"),
+        ],
+    ),
+    (
+        "Editing",
+        &[
+            ("Add albums", "C"),
+            ("Paste links", "⌘V"),
+            ("Add open album to a list", "L"),
+            ("Submit form", "⌘Enter"),
+            ("Revert current field", "Esc"),
+            ("Remove from list in Edit", "Backspace"),
+            ("Delete album from collection", "⌘Backspace"),
+        ],
+    ),
+    (
+        "Trash",
+        &[
+            ("Restore focused or selected item", "R"),
+            ("Review permanent deletion", "Backspace"),
+        ],
+    ),
+    (
+        "Map",
+        &[
+            ("Find a branch", "/ or ⌘F"),
+            ("Move between branches", "← ↑ ↓ →"),
+            ("Pan", "Shift+arrows"),
+            ("Zoom in / out", "+ / −"),
+            ("Reset view", "0"),
+        ],
+    ),
+    (
+        "Settings",
+        &[
+            ("Open Settings", "⌘,"),
+            ("Select section", "⌘1–6"),
+            ("Move focused service", "Alt+↑ / ↓"),
+        ],
+    ),
+];
 fn keycap(key: &str) -> Div {
     note(key)
         .text_size(px(11.))
@@ -668,12 +817,22 @@ fn keycap(key: &str) -> Div {
         .bg(rgb(style::BG_FIELD))
 }
 fn shortcut(label: &'static str, key: &str) -> Div {
+    let key = if cfg!(target_os = "macos") {
+        key.replace("Alt+", "⌥")
+            .replace("Shift+", "⇧")
+            .replace("Backspace", "⌫")
+    } else {
+        key.replace('⌘', "Ctrl+")
+    };
     div()
+        .gap(px(8.))
+        .text_size(px(12.))
+        .text_color(rgb(style::FG_SECONDARY))
         .flex()
         .items_center()
         .justify_between()
         .child(label)
-        .child(keycap(key))
+        .child(keycap(&key).flex_shrink_0())
 }
 
 fn lines(title: String, sub: String, key: &str) -> Div {
@@ -782,6 +941,84 @@ mod tests {
         })?;
         Ok(())
     }
+    #[gpui_kit::test]
+    fn search_keeps_the_previous_frame_while_typing(cx: &mut TestAppContext) {
+        let run = typing(cx);
+        assert!(run.is_ok(), "{run:?}");
+    }
+
+    fn typing(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, _events) = demo_window(cx, false)?;
+        cx.update_window(window, |_, w, cx| open_search(w, cx))?;
+        cx.run_until_parked();
+        for letter in ["j", "a", "z", "z"] {
+            let before = cx.update_window(window, |_, w, cx| {
+                w.render_frame(cx);
+                let p = &shell.read(cx).palette;
+                let frame = (
+                    w.find_all("find")[0].bounds(),
+                    w.find_all("search-hints")[0].bounds(),
+                    p.target(p.cursor).cloned(),
+                    p.key.clone(),
+                );
+                w.input(letter, cx);
+                frame
+            })?;
+            // Draw before giving the background search a chance to finish.
+            cx.update_window(window, |_, w, cx| {
+                // Simulate the shared-search debounce that the demo normally skips.
+                shell.update(cx, |v, cx| {
+                    v.palette.remote =
+                        Some(cx.background_executor().timer(Duration::from_millis(150)));
+                    cx.notify();
+                });
+                w.render_frame(cx);
+                let p = &shell.read(cx).palette;
+                assert!(p.local.is_some());
+                assert_eq!(w.find_all("find")[0].bounds(), before.0);
+                assert_eq!(w.find_all("search-hints")[0].bounds(), before.1);
+                assert_eq!(p.target(p.cursor), before.2.as_ref());
+                assert_eq!(p.key, before.3);
+                assert!(!w.find_all("hit-1").is_empty());
+                w.press("enter", cx);
+                assert!(shell.read(cx).dialog == Some(Dialog::Search));
+            })?;
+            cx.run_until_parked();
+        }
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            let view = shell.read(cx);
+            let p = &view.palette;
+            assert!(p.local.is_none());
+            assert_eq!(p.key, "jazz");
+            assert!(matches!(p.target(p.cursor), Some(Target::Item(id)) if view.catalog.items[id].name == "Jazz"));
+            w.input("xyz", cx);
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            let p = &shell.read(cx).palette;
+            assert_eq!(
+                p.empty_message.as_deref(),
+                Some("No results for ‘jazzxyz’.")
+            );
+            let footer = w.find_all("search-hints")[0].bounds();
+            for _ in 0..3 {
+                w.press("backspace", cx);
+                assert_eq!(w.find_all("search-hints")[0].bounds(), footer);
+            }
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            let p = &shell.read(cx).palette;
+            assert_eq!(p.key, "jazz");
+            assert!(p.empty_message.is_none());
+            assert!(!w.find_all("hit-1").is_empty());
+        })?;
+        Ok(())
+    }
+
     #[gpui_kit::test]
     fn native_search(cx: &mut TestAppContext) {
         let run = exercise(cx);

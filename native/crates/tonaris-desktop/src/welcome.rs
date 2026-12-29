@@ -17,6 +17,14 @@ pub struct Desktop {
 }
 impl Desktop {
     pub fn new(state: WindowState, w: &mut Window, cx: &mut Context<'_, Self>) -> Self {
+        // Base reads Reduce Motion on startup. macOS can change it while we are away.
+        #[cfg(target_os = "macos")]
+        cx.observe_window_activation(w, |_, w, cx| {
+            if w.is_window_active() {
+                gpui_kit::base::apply_system_reduce_motion(cx);
+            }
+        })
+        .detach();
         let mut screens = state.screens;
         let screen = screens.borrow_and_update().clone();
         let actions = state.actions;

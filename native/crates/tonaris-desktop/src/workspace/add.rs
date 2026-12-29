@@ -545,13 +545,20 @@ impl Workspace {
 
     fn add_tabs(&self, cx: &Context<'_, Self>) -> Div {
         let form = &self.form;
-        let mut tabs = super::controls::segmented().w_full().mb(px(6.));
-        for (tab, name) in [
+        let options = [
             (Tab::Links, "Links"),
             (Tab::Import, "Album list"),
             (Tab::Manual, "Manual"),
             (Tab::Results, "Results"),
-        ] {
+        ];
+        let active = options
+            .iter()
+            .position(|&(t, _)| t == form.tab)
+            .unwrap_or_default();
+        let mut tabs = super::motion::indicator(super::controls::segmented(), "add-tabs", active)
+            .w_full()
+            .mb(px(6.));
+        for (tab, name) in options {
             tabs = tabs.child(
                 super::controls::segment(name.into(), name, "", tab == form.tab)
                     .on_click(cx.listener(move |v, _, w, cx| v.select_tab(tab, w, cx)))

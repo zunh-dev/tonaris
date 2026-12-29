@@ -46,7 +46,7 @@ The native Rust and GPUI app offers the full workspace on Apple Silicon Macs and
 
 **DS-140 Sharing.** Show the owner, role and accessible path in shared views. Separate invitations, People and owner controls. (FR-07.19, FR-07.20, FR-07.24)
 
-**DS-141 Activity.** Distinguish queued edits from confirmed saves. Retain conflicts and batch reports. Preview selective undo in History. (FR-09.3, FR-09.4, FR-09.6, FR-13.5)
+**DS-141 Activity.** Open a compact status panel without leaving the collection. Offer a detailed report when there is work to review. Distinguish queued edits from confirmed saves. Retain conflicts and batch reports. Preview selective undo in History. (FR-09.3, FR-09.4, FR-09.6, FR-13.5)
 
 **DS-142 Settings.** Keep profile, preferences, field definitions, data, connections and account actions in one place. (FR-03.7, FR-08.1, FR-11.13)
 
@@ -224,7 +224,7 @@ Components consume semantic tokens only, never primitives. *(Q-10)*
 - **Lucide** at 16px with a 1.5 stroke; 14px inside dense rows and chips. It is consistent, tree-shakable, and matches the shadcn defaults.
 - **Services are named in plain text**: "Spotify", "Apple Music", "Qobuz", "Tidal", "YouTube Music". No logos, badges or brand colors (decided 19 October 2026, [G1 terms review](spikes/2026-10-19-g1-terms-review.md); Tidal added 20 October 2026, [Tidal spike](spikes/2026-10-20-g1-tidal.md); YouTube Music 31 October 2026, TON-131): Spotify forbids pairing its brand with others', Apple allows only its own badge artwork, Qobuz's logo needs its consent, and Tidal's marks belong to its developer program, which Tonaris doesn't use. No provider-sourced content needs attribution (G1).
 - Release types are written as text, not icons.
-- **Folder and list icons are our own drawings** (DS-27, TON-332), in `container-drawings.ts`; everything else stays Lucide. To draw another:
+- **Folder and list icons are our own drawings** (DS-27, TON-332), in `container-drawings.ts`; other web controls use Lucide. The native app uses the desktop drawings in `docs/desktop-design.md` for both sets. To draw another:
   - Use Lucide's 24 grid, its 1.5 stroke and its round caps and joins, with a little room at the edges.
   - The body is outlined and filled with the folder's color at 25%. Lines inside it say what it is, and small details, such as eyes, are solid.
   - Draw a creature, a place or a thing as well as an instrument. Name what is drawn, not a genre.
@@ -452,6 +452,8 @@ A reissue's release date never appears in the year column. Tonaris saves albums,
 - **Viewing mode** shows "Empty", `—` for an empty yes/no, Yes or No, and options by label, comma-separated.
 
 **DS-27 Tree navigation.**
+
+Use the same row actions, placement rules and icon guide on desktop. Keep the saved names, colors and meanings consistent across both sets of drawings.
 
 *As built in #634:* hover and selection start 6 px before the row icon, leaving the disclosure arrow and the branch guides clear. The guides sit 10 px apart. The whole row still takes clicks.
 

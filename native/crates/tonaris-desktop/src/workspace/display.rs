@@ -50,23 +50,31 @@ impl Workspace {
     }
     pub(super) fn layouts(&self, p: &Page, cx: &Context<'_, Self>) -> Div {
         let list = self.catalog.items[&p.route].albums();
-        let mut bar = segmented();
-        for &(name, key) in Choices::Layout(list).options().1 {
+        let options = Choices::Layout(list).options().1;
+        let active = if p.gatefold {
+            "gatefold"
+        } else {
+            p.layout.as_str()
+        };
+        let index = options
+            .iter()
+            .position(|&(_, key)| key == active)
+            .unwrap_or_default();
+        let mut bar = super::motion::indicator(segmented(), "page-layout", index);
+        for &(name, key) in options {
             let Some(glyph) = choice_icon(key) else {
                 continue;
             };
-            let selected = if p.gatefold {
-                key == "gatefold"
-            } else {
-                p.layout == key
-            };
+            let selected = key == active;
             bar = bar.child(
-                button(name)
+                super::toolbar::plain(name)
                     .w(px(30.))
                     .h(px(26.))
                     .rounded(px(4.))
                     .aria_selected(selected)
-                    .when(selected, |d| d.bg(rgb(style::BG_SELECTED)))
+                    .when(!selected, |d| {
+                        d.hover(|h| h.bg(rgb(style::BG_HOVER).opacity(0.55)))
+                    })
                     .tooltip(move |_, cx| gpui_cn::Tooltip::build(name, cx))
                     .child(icon(
                         glyph,

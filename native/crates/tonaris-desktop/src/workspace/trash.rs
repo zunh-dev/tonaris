@@ -11,7 +11,9 @@ use crate::{
     startup::Action,
     style::{self, icon},
 };
-use gpui_kit::{App, Context, Div, TestSupportExt as _, Window, div, prelude::*, px, rgb};
+use gpui_kit::{
+    App, Context, Div, Focusable as _, TestSupportExt as _, Window, div, prelude::*, px, rgb,
+};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use tonaris_sync::{
@@ -23,6 +25,45 @@ use tonaris_sync::{
     },
 };
 
+pub(super) struct Filter {
+    input: gpui_kit::Entity<gpui_cn::InputState>,
+    query: String,
+    visible: Vec<usize>,
+}
+impl Filter {
+    pub fn new(w: &mut Window, cx: &mut Context<'_, Workspace>) -> Self {
+        let input = cx.new(|cx| gpui_cn::InputState::new(w, cx).placeholder("Filter by name"));
+        cx.subscribe(&input, |v, field, event: &gpui_cn::InputEvent, cx| {
+            if matches!(event, gpui_cn::InputEvent::Change) {
+                v.trash.query = tonaris_sync::core::normalize::latin_key(&field.read(cx).value());
+                v.filter_trash();
+                v.scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
+                cx.notify();
+            }
+        })
+        .detach();
+        Self {
+            input,
+            query: String::new(),
+            visible: Vec::new(),
+        }
+    }
+    fn place(catalog: &Catalog, unit: &TrashUnit) -> String {
+        if unit.kind == TrashUnitKind::Album {
+            return "—".into();
+        }
+        let Some(id) = &unit.parent_id else {
+            return "Collection".into();
+        };
+        if let Some(item) = catalog.items.get(id) {
+            return item.name.clone();
+        }
+        catalog.trash_folders.get(id).map_or_else(
+            || "A deleted folder".into(),
+            |name| format!("{name} (in Trash)"),
+        )
+    }
+}
 pub(super) struct Operation {
     id: String,
     unit: String,
@@ -136,6 +177,67 @@ fn date(value: &str) -> &str {
     value.get(..10).unwrap_or(value)
 }
 
+const CONTENTS: f32 = 126.;
+const STAMP: f32 = 84.;
+const PLACE: f32 = 134.;
+const RESTORE: f32 = 106.;
+const DELETE: f32 = 134.;
+
+fn folder_contents(unit: &TrashUnit) -> String {
+    let mut parts = Vec::new();
+    if unit.folders > 0 {
+        parts.push(format!(
+            "{} {}",
+            unit.folders,
+            if unit.folders == 1 {
+                "folder"
+            } else {
+                "folders"
+            }
+        ));
+    }
+    if unit.lists > 0 {
+        parts.push(format!(
+            "{} {}",
+            unit.lists,
+            if unit.lists == 1 { "list" } else { "lists" }
+        ));
+    }
+    if parts.is_empty() {
+        "Empty folder".into()
+    } else {
+        parts.join(" · ")
+    }
+}
+
+fn trash_column(text: impl Into<String>, width: f32) -> Div {
+    note(text)
+        .text_size(px(12.))
+        .w(px(width))
+        .flex_shrink_0()
+        .truncate()
+}
+
+fn trash_columns() -> Div {
+    super::controls::line()
+        .gap(px(10.))
+        .pb(px(8.))
+        .border_b_1()
+        .border_color(rgb(style::BORDER_SUBTLE))
+        .child(
+            note("Name")
+                .flex_1()
+                .min_w_0()
+                .pl(px(58.))
+                .text_size(px(12.)),
+        )
+        .child(trash_column("Contents", CONTENTS))
+        .child(trash_column("Deleted", STAMP))
+        .child(trash_column("Expires", STAMP))
+        .child(trash_column("Was in", PLACE))
+        .child(div().w(px(RESTORE + DELETE + 10.)).flex_shrink_0())
+}
+
 impl Form {
     fn album_label(&self, cx: &App) -> String {
         if self.ids.len() == 1 {
@@ -146,15 +248,38 @@ impl Form {
     }
 }
 impl Workspace {
+    pub(super) fn trash_key_input(&self, w: &Window, cx: &App) -> bool {
+        self.trash.input.read(cx).focus_handle(cx).is_focused(w)
+    }
+    fn filter_trash(&mut self) {
+        let filter = &mut self.trash;
+        if filter.query.is_empty() {
+            filter.visible = (0..self.catalog.trash.len()).collect();
+        } else {
+            filter.visible = (0..self.catalog.trash.len())
+                .filter(|&i| {
+                    self.catalog
+                        .trash_search
+                        .get(i)
+                        .is_some_and(|text| text.tier(&filter.query).is_some())
+                })
+                .collect();
+        }
+        if !self.organize.selected.is_empty() {
+            let units = filter
+                .visible
+                .iter()
+                .map(|&i| &self.catalog.trash[i].id)
+                .collect::<HashSet<_>>();
+            self.organize.selected.retain(|key| units.contains(key));
+        }
+    }
     pub(super) fn observe_trash(&mut self, operations: Vec<Operation>) {
-        let units = self
-            .catalog
-            .trash
-            .iter()
-            .map(|u| &u.id)
-            .collect::<HashSet<_>>();
-        self.organize.selected.retain(|key| units.contains(key));
-        if self.organize.undo.as_ref().is_some_and(|(key, _)| {
+        if self.catalog.trash_search.len() != self.catalog.trash.len() {
+            self.catalog.index_trash();
+        }
+        self.filter_trash();
+        if self.organize.undo.as_ref().is_some_and(|(key, _, _)| {
             operations
                 .iter()
                 .any(|op| op.unit == *key && op.kind == "Delete" && op.stage == Stage::Failed)
@@ -169,12 +294,11 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> bool {
-        let Some(unit) = self
-            .catalog
-            .trash
-            .iter()
+        let mut visible = self.trash.visible.iter().map(|&i| &self.catalog.trash[i]);
+        let Some(unit) = visible
+            .clone()
             .find(|t| self.organize.selected.contains(&t.id))
-            .or_else(|| self.catalog.trash.first())
+            .or_else(|| visible.next())
         else {
             return false;
         };
@@ -188,13 +312,25 @@ impl Workspace {
         }
         true
     }
-    pub(super) fn delete_list(&mut self, key: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn delete_list(
+        &mut self,
+        key: &str,
+        share: Option<&str>,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if let Ok(unit) = id()
             && let Ok(edit) = delete(key, false, &unit)
         {
+            let name = self
+                .catalog
+                .for_share(share)
+                .items
+                .get(key)
+                .map_or_else(String::new, |item| item.name.clone());
             self.organize.undo_entries = None;
-            self.organize.undo = Some((unit, self.scope().items[key].name.clone()));
-            self.content_action(Action::Edit(vec![edit]));
+            self.organize.undo = Some((unit, name, share.map(str::to_owned)));
+            self.action_for(share, Action::Edit(vec![edit]));
             self.close(w, cx);
             cx.notify();
         }
@@ -239,6 +375,7 @@ impl Workspace {
             w,
             cx,
         );
+        form.share_root = self.shared_root().map(str::to_owned);
         form.ids = ids;
         self.show_manage(form, w, cx);
     }
@@ -326,11 +463,12 @@ impl Workspace {
             return;
         }
         let mut original = None;
+        let share = f.share_root.clone();
         let result = match f.mode {
             Mode::Album => f.ids.iter().map(|key| self.album_deletion(key)).collect(),
             Mode::Remove => {
-                if self.shared_root() == Some(&f.key)
-                    || !self.scope().owned.iter().any(|c| c.id == f.key)
+                if share.as_deref() == Some(&f.key)
+                    || !self.form_catalog(f).owned.iter().any(|c| c.id == f.key)
                 {
                     self.organize_error("This folder is unavailable.".into(), cx);
                     return;
@@ -382,14 +520,15 @@ impl Workspace {
                 if let Some(old) = original {
                     self.send(Action::ReplaceAttempt(old, Some(items)));
                 } else {
-                    if self.shared_root().is_some()
+                    if share.is_some()
                         && f.mode == Mode::Remove
                         && let Some(Command::ContainerDelete(del)) =
                             items.first().map(|m| &m.command)
                     {
-                        self.organize.undo = Some((del.args.unit_id.clone(), f.title(cx)));
+                        self.organize.undo =
+                            Some((del.args.unit_id.clone(), f.title(cx), share.clone()));
                     }
-                    self.content_action(Action::Edit(items));
+                    self.action_for(share.as_deref(), Action::Edit(items));
                 }
                 self.inspector.checked.clear();
                 self.close(w, cx);
@@ -472,8 +611,49 @@ impl Workspace {
         body
     }
 
-    pub(super) fn trash_body(&self, body: Div, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn trash_header(&self, cx: &Context<'_, Self>) -> Div {
+        use super::controls::line;
+        let mut bar = line()
+            .h(px(52.))
+            .px(px(20.))
+            .flex_shrink_0()
+            .border_b_1()
+            .border_color(rgb(style::BORDER_SUBTLE))
+            .child(super::content::heading("Trash"))
+            .child(super::sidebar::hint(self.trash.visible.len().to_string()))
+            .child(div().flex_1())
+            .child(
+                div().w(px(208.)).min_w_0().child(
+                    style::input(&self.trash.input)
+                        .id("trash-filter")
+                        .accessibility_label("Filter by name"),
+                ),
+            );
+        if !self.trash.input.read(cx).value().is_empty() {
+            bar = bar.child(
+                button("Clear Trash filter")
+                    .child(icon("X", style::FG_SECONDARY))
+                    .tooltip(|_, cx| gpui_cn::Tooltip::build("Clear filter", cx))
+                    .on_click(cx.listener(|v, _, w, cx| {
+                        v.trash.query.clear();
+                        v.filter_trash();
+                        v.scroll.set_offset(gpui_kit::point(px(0.), px(0.)));
+                        cx.notify();
+                        v.trash.input.update(cx, |field, cx| {
+                            field.set_value("", w, cx);
+                            field.focus(w, cx);
+                        });
+                    }))
+                    .test_support(),
+            );
+        }
+        bar
+    }
+    pub(super) fn trash_body(&self, width: f32, height: f32, cx: &Context<'_, Self>) -> Div {
+        let body = super::controls::column().p(px(20.)).gap(px(12.));
         let mut body = self.trash_summary(body, cx);
+        let visible = &self.trash.visible;
+        let wide = width >= 960.;
         let selected = self.organize.selected.len();
         if self.catalog.trash.is_empty() {
             return body.child(note(
@@ -484,6 +664,7 @@ impl Workspace {
             .flex()
             .gap(px(8.))
             .items_center()
+            .flex_wrap()
             .child(note("Items expire after 30 days."))
             .child(div().flex_1());
         if selected > 0 {
@@ -497,121 +678,204 @@ impl Workspace {
                     .test_support(),
             );
         }
-        line = line.child(
-            button("Clear all Trash")
-                .px(px(6.))
-                .child("Clear all Trash")
-                .on_click(cx.listener(|v, _, w, cx| {
-                    v.ask_purge(
-                        v.catalog.trash.iter().map(|t| t.id.clone()).collect(),
-                        w,
-                        cx,
-                    );
-                }))
-                .test_support(),
-        );
+        if self.trash.query.is_empty() {
+            line = line.child(
+                button("Clear all Trash")
+                    .px(px(6.))
+                    .child("Clear all Trash")
+                    .on_click(cx.listener(|v, _, w, cx| {
+                        v.ask_purge(
+                            v.catalog.trash.iter().map(|t| t.id.clone()).collect(),
+                            w,
+                            cx,
+                        );
+                    }))
+                    .test_support(),
+            );
+        }
         body = body.child(line);
-        // Keep only the visible rows plus a short overscan in the GPUI tree.
-        let top = super::content::count((f32::from(-self.scroll.offset().y) / 84.).floor())
-            .saturating_sub(12);
-        let first = top.min(self.catalog.trash.len().saturating_sub(36));
+        if visible.is_empty() {
+            return body.child(note("No items in Trash match this name."));
+        }
+        // Keep only the visible rows plus overscan sized to the viewport height.
+        let stride = if wide { 56. } else { 98. };
+        if wide {
+            body = body.child(trash_columns());
+        }
+        let overscan = 12_usize;
+        let count = super::content::count((height / stride).ceil()).max(1) + overscan * 2;
+        let top = super::content::count((f32::from(-self.scroll.offset().y) / stride).floor())
+            .saturating_sub(overscan);
+        let first = top.min(visible.len().saturating_sub(count));
         let mut list = div()
             .flex()
             .flex_col()
             .flex_shrink_0()
-            .pt(px(units(first) * 84.));
-        for unit in self.catalog.trash.iter().skip(first).take(36) {
-            list = list.child(self.trash_row(unit, cx));
+            .pt(px(units(first) * stride));
+        for &i in visible.iter().skip(first).take(count) {
+            list = list.child(self.trash_row(&self.catalog.trash[i], wide, stride, cx));
         }
-        let rest = self.catalog.trash.len().saturating_sub(first + 36);
-        body.child(list.pb(px(units(rest) * 84.)))
+        let rest = visible.len().saturating_sub(first + count);
+        body.child(list.pb(px(units(rest) * stride)))
     }
 
-    fn trash_row(&self, t: &TrashUnit, cx: &Context<'_, Self>) -> Div {
+    fn trash_choice(&self, t: &TrashUnit, cx: &Context<'_, Self>) -> impl IntoElement {
         let key = t.id.clone();
-        let restore = key.clone();
-        let purge = key.clone();
         let checked = self.organize.selected.contains(&key);
-        let (glyph, summary) = match t.kind {
-            TrashUnitKind::Album => ("Disc3", t.artist.clone().unwrap_or_default()),
-            TrashUnitKind::Folder => (
-                "folder",
-                format!("{} folders · {} lists", t.folders, t.lists),
-            ),
-            _ => ("list", "List".to_owned()),
-        };
+        div()
+            .id(format!("unit-{key}"))
+            .role(gpui_kit::Role::Button)
+            .aria_label(format!("Select {}", t.name))
+            .aria_selected(checked)
+            .focusable()
+            .tab_stop(true)
+            .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+            .cursor_pointer()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(22.))
+            .child(super::controls::checkmark(checked))
+            .on_click(cx.listener(move |v, _, _, cx| {
+                if !v.organize.selected.remove(&key) {
+                    v.organize.selected.insert(key.clone());
+                }
+                cx.notify();
+            }))
+            .test_support()
+    }
+    fn trash_actions(&self, t: &TrashUnit, wide: bool, cx: &Context<'_, Self>) -> Div {
+        let restore = t.id.clone();
+        let purge = t.id.clone();
         let prompt = self
             .organize
             .operations
             .iter()
-            .any(|s| s.unit == key && s.stage == Stage::NeedsInput);
-        let mut line = div()
+            .any(|s| s.unit == t.id && s.stage == Stage::NeedsInput);
+        super::controls::line()
+            .gap(px(10.))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .id(format!("restore-{}", t.id))
+                    .when(wide, |d| {
+                        d.w(px(RESTORE)).flex_shrink_0().flex().justify_end()
+                    })
+                    .child(
+                        button("Restore")
+                            .px(px(8.))
+                            .aria_label(format!("Restore {}", t.name))
+                            .child(if prompt { "Review restore" } else { "Restore" })
+                            .on_click(cx.listener(move |v, _, w, cx| v.restore(&restore, w, cx)))
+                            .test_support(),
+                    ),
+            )
+            .child(
+                div()
+                    .id(format!("purge-{}", t.id))
+                    .when(wide, |d| {
+                        d.w(px(DELETE)).flex_shrink_0().flex().justify_end()
+                    })
+                    .child(
+                        button("Delete permanently")
+                            .aria_label(format!("Delete {} permanently", t.name))
+                            .px(px(8.))
+                            .when(wide, |d| d.child("Delete permanently"))
+                            .when(!wide, |d| {
+                                d.child(icon("Trash2", style::FG_SECONDARY))
+                                    .tooltip(|_, cx| {
+                                        gpui_cn::Tooltip::build("Delete permanently", cx)
+                                    })
+                            })
+                            .on_click(cx.listener(move |v, _, w, cx| {
+                                v.ask_purge(vec![purge.clone()], w, cx);
+                            }))
+                            .test_support(),
+                    ),
+            )
+    }
+    fn trash_row(&self, t: &TrashUnit, wide: bool, stride: f32, cx: &Context<'_, Self>) -> Div {
+        let place = Filter::place(&self.catalog, t);
+        let tooltip = place.clone();
+        let location = div()
+            .id(format!("former-{}", t.id))
+            .min_w_0()
+            .tooltip(move |_, cx| gpui_cn::Tooltip::build(tooltip.clone(), cx));
+        let (glyph, summary) = match t.kind {
+            TrashUnitKind::Album => ("Disc3", t.artist.clone().unwrap_or_default()),
+            TrashUnitKind::Folder => ("folder", folder_contents(t)),
+            _ => ("list", "List".to_owned()),
+        };
+        let row_id = t.id.clone();
+        let line = div()
+            .id(format!("trash-item-{row_id}"))
+            .on_key_down(cx.listener(move |v, e: &gpui_kit::KeyDownEvent, w, cx| {
+                if e.keystroke.key == "r" && !e.keystroke.modifiers.modified() && v.dialog.is_none()
+                {
+                    cx.stop_propagation();
+                    v.restore(&row_id, w, cx);
+                }
+            }))
             .flex()
             .items_center()
-            .h(px(84.))
+            .h(px(stride))
             .flex_shrink_0()
             .gap(px(10.))
             .border_b_1()
             .border_color(rgb(style::BORDER_SUBTLE));
-        line = line.child(
-            div()
-                .id(format!("unit-{key}"))
-                .role(gpui_kit::Role::Button)
-                .aria_label(format!("Select {}", t.name))
-                .aria_selected(checked)
-                .focusable()
-                .tab_stop(true)
-                .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
-                .cursor_pointer()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(px(22.))
-                .child(super::controls::checkmark(checked))
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    if !v.organize.selected.remove(&key) {
-                        v.organize.selected.insert(key.clone());
-                    }
-                    cx.notify();
-                }))
-                .test_support(),
-        );
-        line.child(icon(glyph, style::FG_SECONDARY))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().truncate().child(t.name.clone()))
-                    .child(note(summary).truncate())
+        div().child(
+            line.child(self.trash_choice(t, cx))
+                .child(icon(glyph, style::FG_SECONDARY))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().truncate().child(t.name.clone()))
+                        .when(!wide || t.kind == TrashUnitKind::Album, |d| {
+                            d.child(note(summary.clone()).truncate().text_size(px(12.)))
+                        })
+                        .when(!wide, |d| {
+                            d.child(
+                                note(format!(
+                                    "Deleted {} · Expires {}",
+                                    date(&t.deleted_at),
+                                    date(&t.expires_at)
+                                ))
+                                .text_size(px(11.))
+                                .truncate(),
+                            )
+                            .when(
+                                t.kind != TrashUnitKind::Album,
+                                |d| {
+                                    d.child(
+                                        note(format!("Was in  {place}"))
+                                            .text_size(px(12.))
+                                            .truncate(),
+                                    )
+                                },
+                            )
+                        }),
+                )
+                .when(wide, |d| {
+                    d.child(trash_column(
+                        if t.kind == TrashUnitKind::Album {
+                            "Album".to_owned()
+                        } else {
+                            summary
+                        },
+                        CONTENTS,
+                    ))
+                    .child(trash_column(date(&t.deleted_at), STAMP))
+                    .child(trash_column(date(&t.expires_at), STAMP))
                     .child(
-                        note(format!(
-                            "Deleted {} · Expires {}",
-                            date(&t.deleted_at),
-                            date(&t.expires_at)
-                        ))
-                        .text_size(px(11.)),
-                    ),
-            )
-            .child(
-                div().id(format!("restore-{}", t.id)).child(
-                    button("Restore")
-                        .px(px(8.))
-                        .child(if prompt { "Review restore" } else { "Restore" })
-                        .on_click(cx.listener(move |v, _, w, cx| v.restore(&restore, w, cx)))
-                        .test_support(),
-                ),
-            )
-            .child(
-                div().id(format!("purge-{}", t.id)).child(
-                    button("Delete permanently")
-                        .px(px(8.))
-                        .child("Delete permanently")
-                        .on_click(
-                            cx.listener(move |v, _, w, cx| v.ask_purge(vec![purge.clone()], w, cx)),
-                        )
-                        .test_support(),
-                ),
-            )
+                        location
+                            .w(px(PLACE))
+                            .flex_shrink_0()
+                            .child(note(place).text_size(px(12.)).truncate()),
+                    )
+                })
+                .child(self.trash_actions(t, wide, cx)),
+        )
     }
 }
 
@@ -703,7 +967,7 @@ impl Workspace {
                 }
             }
             Mode::Remove => {
-                let tree = Tree::new(&self.scope().owned);
+                let tree = Tree::new(&self.form_catalog(f).owned);
                 let mut stack = vec![f.key.as_str()];
                 let mut inside = vec![];
                 while let Some(parent) = stack.pop() {
@@ -719,7 +983,7 @@ impl Workspace {
                     .collect::<Vec<_>>()
                     .join(", ");
                 body=body.child(f.title(cx)).child(note(format!("{} folders and lists inside · {names}",inside.len())))
-                     .child(note(if self.shared_root().is_some(){"Everything inside moves to the owner’s Trash. You can undo this deletion here."}else{"Sharing pauses for this folder and everything inside it. Albums stay in their other lists or appear in Unsorted. You can restore the whole folder for 30 days."}));
+                     .child(note(if f.share_root.is_some(){"Everything inside moves to the owner’s Trash. You can undo this deletion here."}else{"Sharing pauses for this folder and everything inside it. Albums stay in their other lists or appear in Unsorted. You can restore the whole folder for 30 days."}));
                 "Move to Trash"
             }
             Mode::Purge => {
@@ -1005,6 +1269,77 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn trash_filter_limits_selection_and_keyboard_actions(cx: &mut TestAppContext) {
+        let result = check_filter(cx);
+        assert!(result.is_ok(), "{result:?}");
+    }
+    fn check_filter(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, mut events) = super::super::tests::demo_window(cx, false)?;
+        cx.update_window(window, |_, w, cx| {
+            shell.update(cx, |v, cx| v.go("trash", w, cx));
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+            let filter = shell.update(cx, |v, cx| -> anyhow::Result<_> {
+                v.catalog.trash.clear();
+                for (id, name, parent) in [("one", "Jazz", None), ("two", "Öxabäck", Some("one"))]
+                {
+                    let unit = json!({
+                        "id": id, "rootId": id, "name": name, "kind": "folder", "parentId": parent,
+                        "members": [], "lists": 0, "folders": 0, "artist": null,
+                        "deletedAt": "2026-12-01", "expiresAt": "2026-12-31"
+                    });
+                    v.catalog.trash.push(serde_json::from_value(unit)?);
+                }
+                v.observe_trash(Vec::new());
+                assert_eq!(Filter::place(&v.catalog, &v.catalog.trash[0]), "Collection");
+                assert_eq!(
+                    Filter::place(&v.catalog, &v.catalog.trash[1]),
+                    "Jazz (in Trash)"
+                );
+                cx.notify();
+                Ok(v.trash.input.clone())
+            })?;
+            w.render_frame(cx);
+            w.click("unit-one", cx);
+            assert!(shell.read(cx).organize.selected.contains("one"));
+            filter.update(cx, |f, cx| f.focus(w, cx));
+            w.render_frame(cx);
+            w.input("oexa", cx);
+            Ok(())
+        })??;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+            w.render_frame(cx);
+            let v = shell.read(cx);
+            assert_eq!(v.trash.visible, [1]);
+            assert!(v.organize.selected.is_empty());
+            assert!(w.find_all("Clear all Trash").is_empty());
+            assert!(w.find_all("unit-one").is_empty());
+            w.press("r", cx);
+            assert!(shell.read(cx).dialog.is_none());
+            w.input("absent", cx);
+            Ok(())
+        })??;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+            w.render_frame(cx);
+            assert_eq!(shell.read(cx).trash.visible.len(), 0);
+            shell.update(cx, |v, cx| assert!(!v.trash_key("r", w, cx)));
+            w.click("Clear Trash filter", cx);
+            Ok(())
+        })??;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+            w.render_frame(cx);
+            assert_eq!(shell.read(cx).trash.visible, [0, 1]);
+            Ok(())
+        })??;
+        assert!(super::super::tests::take_edits(&mut events).is_err());
+        Ok(())
+    }
+
+    #[gpui_kit::test]
     fn container_and_trash_dialogs(cx: &mut TestAppContext) {
         let run = exercise(cx);
         assert!(run.is_ok(), "{run:?}");
@@ -1077,6 +1412,43 @@ mod tests {
         })??;
         let submitted = super::super::tests::take_edits(&mut actions)?;
         assert_eq!(json!(submitted[0])["name"], "trash.purge");
+        Ok(())
+    }
+
+    #[gpui_kit::test]
+    fn tall_trash_fills_viewport(cx: &mut TestAppContext) {
+        let result = check_tall(cx);
+        assert!(result.is_ok(), "{result:?}");
+    }
+    fn check_tall(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, _events) =
+            super::super::tests::demo_window_at(cx, false, 1280., 1600.)?;
+        cx.update_window(window, |_, w, cx| {
+            shell.update(cx, |v, cx| v.go("trash", w, cx));
+        })?;
+        cx.run_until_parked();
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+            shell.update(cx, |v, cx| -> anyhow::Result<()> {
+                v.catalog.trash.clear();
+                for i in 0..60_usize {
+                    let unit = json!({
+                        "id": format!("u{i}"), "rootId": format!("u{i}"), "name": format!("Album {i}"),
+                        "kind": "album", "parentId": null, "members": [], "lists": 0, "folders": 0,
+                        "artist": "Artist", "deletedAt": "2026-12-01", "expiresAt": "2026-12-31"
+                    });
+                    v.catalog.trash.push(serde_json::from_value(unit)?);
+                }
+                v.observe_trash(Vec::new());
+                // Scroll past the 12-row top overscan on a 1,600 px tall window (stride = 56 px -> ~29 visible rows).
+                v.scroll.set_offset(gpui_kit::point(px(0.), px(-15. * 56.)));
+                cx.notify();
+                Ok(())
+            })?;
+            w.render_frame(cx);
+            // Hardcoded 36 rows stopped at index 38; viewport-sized slicing must include row 45.
+            assert_eq!(w.find_all("unit-u45").len(), 1);
+            Ok(())
+        })??;
         Ok(())
     }
 }

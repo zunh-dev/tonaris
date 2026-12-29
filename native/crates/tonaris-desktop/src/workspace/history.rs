@@ -271,23 +271,19 @@ impl Workspace {
     }
     fn history_tabs(&self, cx: &Context<'_, Self>) -> Div {
         let m = &self.history;
-        let mut tabs = line();
-        for (past, label) in [(false, "Recent changes"), (true, "24 hours ago")] {
-            let mut item = action(label, label).aria_selected(m.past == past);
-            if m.past != past {
-                item = item.bg(rgb(style::BG_APP));
-            }
-            tabs = tabs.child(
-                item.on_click(cx.listener(move |v, _, _, cx| {
-                    if v.history.past != past {
-                        v.load_history(past, None, cx);
-                        cx.notify();
-                    }
-                }))
-                .test_support(),
-            );
-        }
-        tabs = tabs.child(div().flex_1());
+        let choices = super::controls::tabs(
+            "history-range",
+            &["Recent changes", "24 hours ago"],
+            usize::from(m.past),
+            cx,
+            |v, index, cx| {
+                let past = index == 1;
+                if v.history.past != past {
+                    v.load_history(past, None, cx);
+                }
+            },
+        );
+        let mut tabs = line().child(choices).child(div().flex_1());
         if !m.locked() {
             tabs = tabs.child(
                 action("Refresh history", "Refresh")
@@ -430,12 +426,22 @@ impl Workspace {
         let mut entry = line().items_start();
         if !self.history.preview && enabled && !self.history.locked() {
             entry = entry.child(
-                action(format!("select-{seq}"), if selected { "✓" } else { " " })
+                div()
+                    .id(format!("select-{seq}"))
+                    .role(gpui_kit::Role::Button)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(28.))
+                    .cursor_pointer()
+                    .focusable()
+                    .tab_stop(true)
+                    .rounded_md()
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+                    .child(super::controls::checkmark(selected))
                     .aria_label(format!("Undo {}", row.target))
                     .aria_selected(selected)
                     .w(px(25.))
-                    .border_1()
-                    .border_color(rgb(style::BORDER_STRONG))
                     .on_click(cx.listener(move |v, _, _, cx| {
                         v.history.toggle(seq);
                         cx.notify();

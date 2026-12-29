@@ -642,6 +642,41 @@ impl Workspace {
         }
         body.child(muted("No changes waiting."))
     }
+    pub(super) fn activity_summary(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
+        if self.activity.queue.groups.is_empty() && self.recovered.is_empty() {
+            return self.activity_page(body, cx);
+        }
+        let (connection, color) = self.status();
+        body = body.children(self.export_status());
+        if connection != "Live" {
+            body = body.child(muted(connection).text_color(rgb(color)));
+        }
+        if self.library.offline {
+            body = body.child(muted(crate::welcome::last_sync(&self.library.copy)));
+        }
+        if !self.recovered.is_empty() {
+            body = body.child(title("Unsaved text").text_color(rgb(style::WARNING)));
+        }
+        let mut totals = BTreeMap::new();
+        for row in self.activity.queue.items() {
+            *totals.entry(state(row.stage)).or_insert(0_u32) += 1;
+        }
+        for ((_, label, color), count) in totals {
+            body = body.child(
+                line()
+                    .child(div().rounded_full().size(px(7.)).bg(rgb(color)))
+                    .child(title(label).flex_1())
+                    .child(muted(count.to_string())),
+            );
+        }
+        body.child(super::controls::press(
+            "show-activity",
+            "View full report",
+            cx,
+            |v, w, cx| v.go("activity", w, cx),
+        ))
+    }
+
     pub(super) fn activity_page(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let a = &self.activity;
         body = body.max_w(px(720.)).children(self.export_status());
@@ -1018,13 +1053,20 @@ mod tests {
             shell.update(cx, |v, cx| {
                 v.library.demo = None;
                 v.library.inbox = None;
-                v.go("activity", w, cx);
                 v.observe_saves(queue, cx);
             });
+            w.render_frame(cx);
+            let route = shell.read(cx).nav.current.id.clone();
+            w.click("Sync status", cx);
+            w.render_frame(cx);
+            assert!(shell.read(cx).dialog == Some(Dialog::Activity));
+            assert_eq!(shell.read(cx).nav.current.id, route);
+            w.click("show-activity", cx);
         })?;
         cx.run_until_parked();
         cx.update_window(window, |_, w, cx| {
             w.render_frame(cx);
+            assert_eq!(shell.read(cx).nav.current.id, "activity");
             assert_eq!(shell.read(cx).status().0, "Offline");
             check_announcements(w);
             w.click(format!("review-{key}"), cx);

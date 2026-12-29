@@ -38,7 +38,6 @@ impl Workspace {
                     self.sharing_body(body, cx)
                 }
             }
-            "trash" => self.trash_body(body, cx),
             "shared" if self.library.offline => body.child(note("Reconnect to see shared lists.")),
             "shared" if self.library.inbox.is_none() => body.child(note("Checking shared access…")),
             "shared" if item.children.is_empty() => body.child(note("No shared folders or lists.")),
@@ -87,15 +86,47 @@ pub(super) fn release(k: &str) -> &'static str {
         _ => "Unclassified",
     }
 }
-pub(super) fn year(a: &Album) -> String {
-    match (a.recording_year_start, a.original_year) {
-        (Some(y), _) => a
-            .recording_year_end
+fn release_badge(a: &Album) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(kind) = a.release_type.as_ref() {
+        match kind.as_str() {
+            "single" => parts.push("SINGLE"),
+            "ep" => parts.push("EP"),
+            "compilation" => parts.push("COMPILATION"),
+            _ => {}
+        }
+    }
+    if a.is_live == Some(true) {
+        parts.push("LIVE");
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+pub(super) const fn sort_hint(recorded: bool, live: bool) -> &'static str {
+    if recorded {
+        "Sorts by its recording year."
+    } else if live {
+        "Sorts by its release year, as the recording year is unknown."
+    } else {
+        "Sorts by its original release year."
+    }
+}
+
+pub(super) fn recording(a: &Album) -> Option<String> {
+    let y = a.recording_year_start?;
+    Some(
+        a.recording_year_end
             .filter(|e| *e != y)
             .map_or_else(|| y.to_string(), |end| format!("{y}–{end}")),
-        (None, Some(y)) if a.is_live == Some(true) => format!("Rel. {y}"),
-        (_, Some(y)) => y.to_string(),
-        _ => String::new(),
+    )
+}
+pub(super) fn year(a: &Album) -> String {
+    if let Some(recorded) = recording(a) {
+        return format!("rec. {recorded}");
+    }
+    match a.original_year {
+        Some(y) if a.is_live == Some(true) => format!("rel. {y}"),
+        Some(y) => y.to_string(),
+        None => String::new(),
     }
 }
 impl Workspace {
@@ -401,6 +432,19 @@ impl Workspace {
         }
         None
     }
+    fn page_scroll(&self, label: String, cx: &Context<'_, Self>) -> gpui_kit::Stateful<Div> {
+        div()
+            .id("view")
+            .role(gpui_kit::Role::ListBox)
+            .aria_label(label)
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .on_scroll(cx.listener(|v, _, _, cx| {
+                v.remember_scroll(cx);
+                cx.notify();
+            }))
+    }
     pub(super) fn center(
         &mut self,
         width: f32,
@@ -419,17 +463,15 @@ impl Workspace {
         }
         let item = &self.catalog.items[&p.route];
         let pane = content_pane();
-        let mut scroll = div()
-            .id("view")
-            .role(gpui_kit::Role::ListBox)
-            .aria_label(item.accessible_name())
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .on_scroll(cx.listener(|v, _, _, cx| {
-                v.remember_scroll(cx);
-                cx.notify();
-            }));
+        let mut scroll = self.page_scroll(item.accessible_name(), cx);
+        if item.id == "trash" {
+            return pane.flex().flex_col().child(self.trash_header(cx)).child(
+                scroll
+                    .min_h_0()
+                    .flex_1()
+                    .child(self.trash_body(available, height, cx)),
+            );
+        }
         if !item.albums() && item.kind.is_none() && item.id != "root" {
             let body = self.location(item, cx);
             return pane.child(scroll.child(self.destination(body, item, cx)));
@@ -456,7 +498,7 @@ impl Workspace {
         self.metrics.clear();
         let size = ((available - 24.) / units(cols)).floor() - 16.;
         let row_h = match (grid, item.albums()) {
-            (true, true) => size + 102.,
+            (true, true) => size + 96.,
             (true, false) => 112.,
             (false, true) if available >= 500. => 36.,
             _ => 52.,
@@ -508,40 +550,6 @@ impl Workspace {
     }
 }
 impl Workspace {
-    pub(super) fn services(p: &Page, id: &str, small: bool, cx: &Context<'_, Self>) -> Div {
-        let mut bar = div()
-            .flex()
-            .gap(px(if small { 6. } else { 12. }))
-            .items_center()
-            .text_color(rgb(style::FG_SECONDARY))
-            .h(px(20.));
-        for link in p.links.get(id).into_iter().flatten() {
-            let (text, short) = super::service::names(&link.service);
-            let url = link.url.clone();
-            bar = bar.child(
-                div()
-                    .id(format!("service-{id}-{text}"))
-                    .role(gpui_kit::Role::Button)
-                    .aria_label(text)
-                    .cursor_pointer()
-                    .text_size(px(if small { 11. } else { 12. }))
-                    .hover(|d| d.underline().text_color(rgb(style::FG_PRIMARY)))
-                    .tooltip(move |_, cx| gpui_cn::Tooltip::build(text, cx))
-                    .child(
-                        if small && p.links.get(id).is_some_and(|links| links.len() > 2) {
-                            short.to_owned()
-                        } else {
-                            format!("{text} ↗")
-                        },
-                    )
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        cx.stop_propagation();
-                        v.service(&url, w, cx);
-                    })),
-            );
-        }
-        bar
-    }
     fn edit_cell(
         &mut self,
         id: &str,
@@ -590,6 +598,34 @@ impl Workspace {
                 .test_support(),
         )
     }
+    fn card_metadata(
+        &self,
+        p: &Page,
+        a: &Album,
+        years: Div,
+        size: f32,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let date = year(a);
+        let badge = release_badge(a);
+        let links = p.links.get(&a.id).is_some_and(|links| !links.is_empty());
+        let separator = (!date.is_empty() || badge.is_some()) && links;
+        let badge_chars = badge.as_deref().map_or(0, |s| s.chars().count());
+        let chars = date.chars().count() + badge_chars + usize::from(separator);
+        let lead = units(chars).mul_add(
+            self.service_widths.digit,
+            if badge.is_some() { 5. } else { 0. },
+        ) + if separator { 10. } else { 0. };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .when(!date.is_empty(), |d| d.child(years))
+            .when_some(badge, |d, label| d.child(hint(label)))
+            // Keep room for the +N button on narrow cards with a recording range.
+            .when(separator && size - lead >= 28., |d| d.child(hint("·")))
+            .when(links, |d| d.child(self.services(p, &a.id, size - lead, cx)))
+    }
     fn album_cell(
         &self,
         p: &Page,
@@ -600,11 +636,18 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         let title = div()
-            .truncate()
+            .when(grid, |d| {
+                d.line_height(px(18.))
+                    .line_clamp(2)
+                    .text_ellipsis()
+                    .overflow_hidden()
+            })
+            .when(!grid, gpui_kit::Styled::truncate)
             .min_w_0()
             .font_weight(FontWeight(if selected { 550. } else { 500. }))
             .child(a.title.clone());
         let artist = note(a.artist_credit.clone())
+            .line_height(px(18.))
             .truncate()
             .text_size(px(12.))
             .min_w_0();
@@ -629,16 +672,7 @@ impl Workspace {
                 .relative()
                 .mb(px(6.))
                 .child(self.covers.sleeve(a, size))
-                .when(selected, |c| {
-                    c.child(
-                        div()
-                            .absolute()
-                            .inset(px(-3.))
-                            .rounded(px(8.))
-                            .border_2()
-                            .border_color(rgb(style::FOCUS)),
-                    )
-                });
+                .child(super::motion::Mark::Selection(selected));
             return div()
                 .w(px(size))
                 .flex()
@@ -646,8 +680,7 @@ impl Workspace {
                 .child(cover)
                 .child(title)
                 .child(artist)
-                .child(div().flex().gap(px(8.)).child(years).child(detail))
-                .child(Self::services(p, &a.id, true, cx));
+                .child(self.card_metadata(p, a, years, size, cx));
         }
         let mut row = div()
             .min_w_0()
@@ -665,9 +698,9 @@ impl Workspace {
         if size > 550. {
             row = row.child(detail.w(px(74.)));
         }
-        row = row.child(years.w(px(76.)).text_right());
+        row = row.child(years.w(px(92.)).text_right());
         if size > 670. {
-            row = row.child(Self::services(p, &a.id, true, cx).w(px(110.)));
+            row = row.child(self.services(p, &a.id, 110., cx).w(px(110.)));
         }
         row
     }
@@ -706,6 +739,12 @@ impl Workspace {
             row = row.child(div().flex_1());
         } else {
             row = row.child(title().min_w_0().flex_1());
+        }
+        if let Some(badge) = child.sharing {
+            row = row.child(super::sidebar::sharing_glyph(
+                badge,
+                &format!("content-{}", child.id),
+            ));
         }
         body = body.child(row.child(hint(n.to_string())));
         if grid {
@@ -798,6 +837,24 @@ impl Workspace {
             }
         } else {
             cell = cell.child(self.child_cell(id, grid));
+            if self.row_editable(id) {
+                let target = id.clone();
+                cell = cell.on_mouse_down(
+                    gpui_kit::MouseButton::Right,
+                    cx.listener(move |v, event: &gpui_kit::MouseDownEvent, w, cx| {
+                        cx.stop_propagation();
+                        let anchor =
+                            gpui_kit::Bounds::new(event.position, gpui_kit::Size::default());
+                        v.show_actions(
+                            &target,
+                            anchor,
+                            super::tree_menu::Invocation::Pointer,
+                            w,
+                            cx,
+                        );
+                    }),
+                );
+            }
         }
         cell = cell
             .when(
@@ -806,7 +863,7 @@ impl Workspace {
             )
             .children(self.activity.marker(id, grid));
         if self.device.editing && p.sort.as_str() == "manual" {
-            cell = self.movable(cell, p, index, grid, cx);
+            cell = self.movable(cell, p, index, grid, size, cx);
         } else if self.device.editing && self.field_access() {
             let label = p
                 .albums
@@ -844,4 +901,48 @@ fn content_pane() -> Div {
         .flex_1()
         .h_full()
         .overflow_hidden()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::release_badge;
+    use serde_json::json;
+    use tonaris_sync::core::wire::Album;
+
+    fn sample(kind: Option<&str>, live: Option<bool>) -> anyhow::Result<Album> {
+        Ok(serde_json::from_value(json!({
+            "id": "a1",
+            "title": "Sample",
+            "artistCredit": "Artist",
+            "releaseType": kind,
+            "isLive": live,
+            "originalYear": 2020,
+            "recordingYearStart": null,
+            "recordingYearEnd": null,
+            "artworkUrl": null,
+            "artworkColor": null,
+            "description": null,
+            "createdAt": "2026-01-01T00:00:00Z",
+            "updatedAt": "2026-01-01T00:00:00Z"
+        }))?)
+    }
+
+    #[test]
+    fn release_badge_matches_web_labels() -> anyhow::Result<()> {
+        assert_eq!(release_badge(&sample(Some("album"), None)?), None);
+        assert_eq!(
+            release_badge(&sample(Some("album"), Some(true))?),
+            Some("LIVE".into())
+        );
+        assert_eq!(release_badge(&sample(Some("ep"), None)?), Some("EP".into()));
+        assert_eq!(
+            release_badge(&sample(Some("single"), None)?),
+            Some("SINGLE".into())
+        );
+        assert_eq!(
+            release_badge(&sample(Some("compilation"), Some(true))?),
+            Some("COMPILATION · LIVE".into())
+        );
+        Ok(())
+    }
 }

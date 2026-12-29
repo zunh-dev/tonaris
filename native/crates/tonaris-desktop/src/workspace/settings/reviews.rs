@@ -271,14 +271,13 @@ impl Workspace {
                 },
             )),
         );
-        let mut picker = line();
-        for (i, key) in ["Claude", "ChatGPT", "Codex"].into_iter().enumerate() {
-            picker = picker.child(
-                press(key, key, cx, move |v, _, _| v.settings.setup = i)
-                    .aria_selected(i == self.settings.setup)
-                    .when(i != self.settings.setup, |d| d.bg(rgb(style::BG_PANEL))),
-            );
-        }
+        let picker = crate::workspace::controls::tabs(
+            "setup-client",
+            &["Claude", "ChatGPT", "Codex"],
+            self.settings.setup,
+            cx,
+            |v, index, _| v.settings.setup = index,
+        );
         let steps = match self.settings.setup {
             0 => {
                 "In Customize › Connectors, add a custom connector named Tonaris. Paste the server URL, continue and sign in. Choose a permission mode. Enable Tonaris under Connectors in a chat."

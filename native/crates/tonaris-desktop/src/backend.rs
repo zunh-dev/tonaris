@@ -151,14 +151,16 @@ pub async fn read<T: serde::de::DeserializeOwned>(
 }
 
 pub async fn inbox(api: &tonaris_sync::Client) -> crate::navigation::Inbox {
-    use tonaris_sync::core::wire::{Approvals, Invitations, Shared};
-    let (shared, invites, approvals) = tokio::join!(
+    use tonaris_sync::core::wire::{Approvals, Audience, Invitations, Shared};
+    let (shared, invites, approvals, sharing) = tokio::join!(
         read::<Shared>(api, "/v1/shared"),
         read::<Invitations>(api, "/v1/invitations"),
         read::<Approvals>(api, "/v1/approvals"),
+        read::<Audience>(api, "/v1/sharing"),
     );
     crate::navigation::Inbox {
         shared: shared.ok(),
+        sharing: sharing.ok(),
         invitations: invites.map_or(0, |v| v.invitations.len()),
         approvals: approvals.ok(),
     }
