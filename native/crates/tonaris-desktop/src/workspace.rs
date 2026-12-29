@@ -866,7 +866,7 @@ impl Render for Workspace {
         if layout.panel > 0. {
             body = body.child(Self::divider(Edge::Panel, layout.panel, cx));
         }
-        frame = frame.child(body);
+        frame = frame.child(body).children(self.undo_notice(cx));
         if let Some(dialog) = self.dialog {
             frame = frame.child(self.popup(dialog, cx));
         }

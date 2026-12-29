@@ -244,3 +244,13 @@ fn inline(source: &str, links: bool, depth: usize) -> Line {
     }
     line
 }
+
+/// # Errors
+/// Return the domain refusal when the trimmed text exceeds the shared limit.
+pub fn entered(text: &str) -> Result<Option<&str>, &'static str> {
+    let body = text.trim_matches(space);
+    if body.chars().count() > crate::tables::MAX_DESCRIPTION_LENGTH {
+        return Err("Descriptions can be at most 2,000 characters.");
+    }
+    Ok((!body.is_empty()).then_some(body))
+}

@@ -29,6 +29,7 @@ pub(super) struct Operation {
     unit: String,
     stage: Stage,
     answer: Value,
+    args: Value,
     kind: &'static str,
     count: usize,
 }
@@ -38,7 +39,7 @@ pub(super) fn operations(saves: &[Save]) -> Vec<Operation> {
         .filter_map(|s| {
             let (kind, unit, count) = match &s.mutation.command {
                 Command::TrashRecover(c) => ("Restore", c.args.unit_id.clone(), 1),
-                Command::TrashPurge(c) => ("Purge", String::new(), c.args.unit_ids.len()),
+                Command::TrashPurge(c) => ("Purge", s.batch.clone(), c.args.unit_ids.len()),
                 Command::AlbumDelete(c) => ("Delete", c.args.unit_id.clone(), 1),
                 Command::ContainerDelete(c) => ("Delete", c.args.unit_id.clone(), 1),
                 _ => return None,
@@ -48,6 +49,11 @@ pub(super) fn operations(saves: &[Save]) -> Vec<Operation> {
                 unit,
                 stage: s.stage,
                 answer: json!(s.outcome),
+                args: if let Command::TrashRecover(c) = &s.mutation.command {
+                    json!(c.args)
+                } else {
+                    Value::Null
+                },
                 kind,
                 count,
             })
@@ -109,9 +115,14 @@ fn delete(key: &str, album: bool, unit: &str) -> Result<Mutation, String> {
         json!({"id":key,"unitId":unit}),
     )
 }
-fn skipped(item: &Value) -> String {
+fn skipped(item: &Value, c: &Catalog) -> String {
     let title = item["title"].as_str().unwrap_or("Album");
-    let list = item["listName"].as_str().unwrap_or("List");
+    let artist = item["artist"].as_str().unwrap_or_default();
+    let list = item["listName"].as_str().or_else(|| {
+        item["listId"]
+            .as_str()
+            .and_then(|id| c.items.get(id).map(|p| p.name.as_str()))
+    });
     let text = match item["reason"].as_str() {
         Some("album_in_trash") => "Album in Trash",
         Some("album_deleted") => "Album permanently deleted",
@@ -119,7 +130,8 @@ fn skipped(item: &Value) -> String {
         Some("list_deleted") => "List permanently deleted",
         _ => "Not restored",
     };
-    format!("{title} · {list} · {text}")
+    let path = list.map_or_else(String::new, |name| format!(" · was in ‘{name}’"));
+    format!("{title} · {artist} · {text}{path}")
 }
 fn date(value: &str) -> &str {
     value.get(..10).unwrap_or(value)
@@ -134,18 +146,12 @@ impl Workspace {
             .map(|u| &u.id)
             .collect::<HashSet<_>>();
         self.organize.selected.retain(|key| units.contains(key));
-        if let Some((id, old, next)) = &self.organize.follow
-            && let Some(s) = operations.iter().find(|r| &r.id == id)
-        {
-            if s.stage == Stage::Confirmed {
-                self.send(Action::ReplaceAttempt(
-                    old.clone(),
-                    Some(vec![next.clone()]),
-                ));
-                self.organize.follow = None;
-            } else if matches!(s.stage, Stage::Failed | Stage::Conflict | Stage::Skipped) {
-                self.organize.follow = None;
-            }
+        if self.organize.undo.as_ref().is_some_and(|(key, _)| {
+            operations
+                .iter()
+                .any(|op| op.unit == *key && op.kind == "Delete" && op.stage == Stage::Failed)
+        }) {
+            self.organize.undo = None;
         }
         self.organize.operations = operations;
     }
@@ -178,6 +184,7 @@ impl Workspace {
         if let Ok(unit) = id()
             && let Ok(edit) = delete(key, false, &unit)
         {
+            self.organize.undo_entries = None;
             self.organize.undo = Some((unit, self.catalog.items[key].name.clone()));
             self.send(Action::Edit(vec![edit]));
             self.close(w, cx);
@@ -242,12 +249,33 @@ impl Workspace {
         });
         let answer = json!(pending.map(|s| &s.answer));
         f.waiting = pending.map(|s| s.id.clone());
+        if let Some(op) = pending {
+            if let Some(name) = op.args["name"].as_str() {
+                f.name
+                    .update(cx, |v, cx| v.set_value(name.to_owned(), w, cx));
+            }
+            if let Some(parent) = op.args.get("parentId") {
+                f.destination = Some(parent.as_str().unwrap_or("root").to_owned());
+            }
+        }
         if answer["need"] == "match" {
-            f.base["active"] = answer["candidates"][0].clone();
+            if let Some(active) = answer["candidates"].as_array().and_then(|items| {
+                items.iter().find(|item| {
+                    item["albumId"].as_str().is_some_and(|id| {
+                        self.library
+                            .copy
+                            .record::<Value>("album", id)
+                            .ok()
+                            .flatten()
+                            .is_some()
+                    })
+                })
+            }) {
+                f.base["active"] = active.clone();
+            }
         } else if t.kind != TrashUnitKind::Album {
             if answer["need"] == "destination"
-                || t.parent_id
-                    .as_ref()
+                || f.parent()
                     .is_some_and(|id| !self.catalog.items.contains_key(id))
             {
                 f.destination = None;
@@ -255,7 +283,7 @@ impl Workspace {
                 f.picking = true;
             } else if answer["need"] == "name"
                 || Tree::new(&self.catalog.owned)
-                    .check_name(t.parent_id.as_deref(), &t.name, None)
+                    .check_name(f.parent(), &f.title(cx), None)
                     .is_err()
             {
                 f.error =
@@ -301,8 +329,19 @@ impl Workspace {
                     let Ok(edit) = delete(active, true, &unit) else {
                         return;
                     };
-                    self.organize.follow = Some((edit.mutation_id.clone(), old, next));
-                    Ok(vec![edit])
+                    original = Some(old);
+                    if self
+                        .library
+                        .copy
+                        .record::<Value>("album", active)
+                        .ok()
+                        .flatten()
+                        .is_some()
+                    {
+                        Ok(vec![edit, next])
+                    } else {
+                        Ok(vec![next])
+                    }
                 } else {
                     original.clone_from(&f.waiting);
                     Ok(vec![next])
@@ -330,10 +369,25 @@ impl Workspace {
         let mut pending = 0;
         let mut removed = 0;
         let mut failed = 0;
+        let mut gone = 0;
+        let latest_report = self
+            .organize
+            .operations
+            .iter()
+            .rev()
+            .find(|op| op.kind == "Purge")
+            .map(|op| &op.unit);
         for op in &self.organize.operations {
             if op.kind == "Purge" {
+                if Some(&op.unit) != latest_report {
+                    continue;
+                }
                 match op.stage {
-                    Stage::Confirmed => removed += op.count,
+                    Stage::Confirmed => {
+                        let outcome = &op.answer["result"];
+                        removed += outcome["purged"].as_array().map_or(0, Vec::len);
+                        gone += outcome["gone"].as_array().map_or(0, Vec::len);
+                    }
                     Stage::Failed | Stage::Skipped | Stage::Conflict => failed += op.count,
                     _ => pending += op.count,
                 }
@@ -347,9 +401,10 @@ impl Workspace {
                         .unwrap_or("Couldn’t save. Check Activity.")
                 )));
             }
-            if let Some(items) = op.answer["result"]["skipped"]
-                .as_array()
-                .filter(|s| !s.is_empty())
+            if op.stage == Stage::Confirmed
+                && let Some(items) = op.answer["result"]["skipped"]
+                    .as_array()
+                    .filter(|s| !s.is_empty())
             {
                 let list = op.answer["result"]["skipped"].clone();
                 body = body.child(
@@ -374,9 +429,9 @@ impl Workspace {
                 );
             }
         }
-        if pending + removed + failed > 0 {
+        if pending + removed + failed + gone > 0 {
             body = body.child(note(format!(
-                "{removed} permanently deleted · {pending} pending · {failed} failed"
+                "{removed} permanently deleted · {gone} already gone · {pending} pending · {failed} failed"
             )));
         }
         body
@@ -527,6 +582,19 @@ impl Workspace {
     }
 }
 
+impl Form {
+    fn action_label(&self, label: &str) -> String {
+        if self.mode == Mode::Purge {
+            format!(
+                "Permanently delete {} {}",
+                self.ids.len(),
+                if self.ids.len() == 1 { "item" } else { "items" }
+            )
+        } else {
+            label.to_owned()
+        }
+    }
+}
 impl Workspace {
     fn restore_details(
         &self,
@@ -642,7 +710,7 @@ impl Workspace {
             Mode::Skipped => {
                 if let Some(items) = f.base["skipped"].as_array() {
                     for item in items {
-                        body = body.child(note(skipped(item)));
+                        body = body.child(note(skipped(item, &self.catalog)));
                     }
                 }
                 return body;
@@ -654,6 +722,9 @@ impl Workspace {
         }
         let mut actions = div().flex().gap(px(8.)).justify_end().child(
             button("Cancel action")
+                .aria_label(safe)
+                .track_focus(&f.safe)
+                .h(px(32.))
                 .px(px(8.))
                 .bg(rgb(style::BG_SELECTED))
                 .child(safe)
@@ -661,10 +732,13 @@ impl Workspace {
                 .test_support(),
         );
         if !f.busy() {
+            let action = f.action_label(label);
             actions = actions.child(
                 button("Confirm action")
+                    .aria_label(action.clone())
+                    .h(px(32.))
                     .px(px(10.))
-                    .child(label)
+                    .child(action)
                     .on_click(cx.listener(|v, _, w, cx| {
                         if let Some(f) = &mut v.organize.form
                             && f.base["active"].is_object()
@@ -845,8 +919,11 @@ mod tests {
             3
         );
         assert!(
-            skipped(&json!({"title":"Gone","reason":"album_deleted"}))
-                .contains("permanently deleted")
+            skipped(
+                &json!({"title":"Gone","reason":"album_deleted"}),
+                &Catalog::default()
+            )
+            .contains("permanently deleted")
         );
         assert_eq!(
             super::super::organize::effects(
@@ -855,6 +932,41 @@ mod tests {
             ),
             ["Who can see it changes"]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn demo_memberships_return_in_either_order() -> anyhow::Result<()> {
+        use anyhow::Error;
+        for list_first in [true, false] {
+            let mut sample = tonaris_sync::Sample::new(
+                crate::sleeves::OWNER,
+                include_bytes!("../../assets/owned.json"),
+            )?;
+            let membership = sample.snapshot()?.all("membership")?[0].clone();
+            let list = membership["listId"].as_str().context("list")?;
+            let album = membership["albumId"].as_str().context("album")?;
+            let l = delete(list, false, "list").map_err(Error::msg)?;
+            let a = delete(album, true, "album").map_err(Error::msg)?;
+            sample.edit(&if list_first { [l, a] } else { [a, l] })?;
+            assert_eq!(sample.snapshot()?.all("trashUnit")?.len(), 2);
+            for unit in if list_first {
+                ["list", "album"]
+            } else {
+                ["album", "list"]
+            } {
+                sample.edit(&[
+                    command("trash.recover", json!({"unitId":unit})).map_err(Error::msg)?
+                ])?;
+            }
+            assert!(
+                sample
+                    .snapshot()?
+                    .memberships(album)?
+                    .iter()
+                    .any(|m| m["listId"] == list)
+            );
+        }
         Ok(())
     }
 

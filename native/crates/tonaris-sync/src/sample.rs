@@ -140,6 +140,7 @@ fn restore(db: &Connection, dirty: &mut Dirty, args: &Value) -> Result<()> {
     let mut stmt =
         db.prepare("SELECT kind,id,body FROM recycled WHERE unit=? ORDER BY kind='membership'")?;
     let mut rows = stmt.query([unit])?;
+    let mut deferred = vec![];
     while let Some(row) = rows.next()? {
         let kind = row.get_ref(0)?.as_str()?;
         let key = row.get_ref(1)?.as_str()?;
@@ -155,9 +156,29 @@ fn restore(db: &Connection, dirty: &mut Dirty, args: &Value) -> Result<()> {
             && (value(db, "container", text(&item, "listId")?)?.is_null()
                 || value(db, "album", text(&item, "albumId")?)?.is_null())
         {
+            // Transfer the entry to the unit that is still in Trash, so either
+            // restore order can reunite an album with its list.
+            let mut query=db.prepare("SELECT unit FROM recycled WHERE (kind='container' AND id=?) OR (kind='album' AND id=?)")?;
+            let other = query
+                .query_map([text(&item, "listId")?, text(&item, "albumId")?], |r| {
+                    r.get::<_, String>(0)
+                })?;
+            for target in other {
+                let target = target?;
+                if target != unit {
+                    deferred.push((key.to_owned(), target));
+                    break;
+                }
+            }
             continue;
         }
         put(db, dirty, kind, key, &item, false)?;
+    }
+    for (key, other) in deferred {
+        db.execute(
+            "UPDATE recycled SET unit=? WHERE id=? AND kind='membership' AND unit=?",
+            [other.as_str(), key.as_str(), unit],
+        )?;
     }
     forget(db, dirty, unit)
 }

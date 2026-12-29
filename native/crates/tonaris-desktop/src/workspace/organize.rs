@@ -24,7 +24,7 @@ use std::collections::HashSet;
 use tonaris_sync::core::{
     icons,
     normalize::{matches, space},
-    tables::{DRAWINGS, MAX_CONTAINER_DEPTH, MAX_CONTAINERS, MAX_DESCRIPTION_LENGTH},
+    tables::{DRAWINGS, MAX_CONTAINER_DEPTH, MAX_CONTAINERS},
     tree::{MoveError, Tree},
     wire::{Container, ContainerColor, ContainerKind, Mutation, TrashUnitKind},
 };
@@ -35,7 +35,7 @@ pub(super) struct Organizer {
     pub selected: HashSet<String>,
     pub operations: Vec<trash::Operation>,
     pub undo: Option<(String, String)>,
-    pub follow: Option<(String, String, Mutation)>,
+    pub undo_entries: Option<(String, Vec<Mutation>)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -68,6 +68,8 @@ pub(super) struct Form {
     pub effect: Vec<String>,
     reading: Option<Task<()>>,
     pub confirm: bool,
+    pub safe: gpui_kit::FocusHandle,
+    limit: usize,
     pub waiting: Option<String>,
 }
 pub(super) const fn reason(error: &MoveError) -> &'static str {
@@ -145,6 +147,8 @@ impl Form {
             effect: vec![],
             reading: None,
             confirm: false,
+            safe: cx.focus_handle(),
+            limit: 80,
             waiting: None,
         }
     }
@@ -181,17 +185,10 @@ impl Form {
             rename_check(c, &self.key, &name)?;
         }
         let description = self.description.read(cx).value();
-        let description = description.trim_matches(space);
-        if description.chars().count() > MAX_DESCRIPTION_LENGTH {
-            return Err("Shorten the description to 2,000 characters.".into());
-        }
+        let description = tonaris_sync::core::description::entered(&description)?;
         for (verb, field, next) in [
             ("container.rename", "name", json!(name)),
-            (
-                "container.describe",
-                "description",
-                json!((!description.is_empty()).then_some(description)),
-            ),
+            ("container.describe", "description", json!(description)),
             ("container.setColor", "color", json!(self.color)),
             ("container.setIcon", "icon", json!(self.symbol)),
         ] {
@@ -245,6 +242,13 @@ impl Workspace {
         }
     }
     pub(super) fn show_manage(&mut self, form: Form, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let safe = matches!(form.mode, Mode::Album | Mode::Purge | Mode::Remove)
+            || form.base["active"].is_object();
+        let fallback = if safe {
+            form.safe.clone()
+        } else {
+            self.dialog_focus.clone()
+        };
         let focus = if form.picking {
             Some(form.query.clone())
         } else if matches!(form.mode, Mode::List | Mode::Folder | Mode::Edit) {
@@ -260,7 +264,7 @@ impl Workspace {
         if let Some(input) = focus {
             input.update(cx, |i, cx| i.focus(w, cx));
         } else {
-            self.dialog_focus.focus(w, cx);
+            fallback.focus(w, cx);
         }
         self.preview_effect(cx);
         cx.notify();
@@ -370,6 +374,15 @@ impl Workspace {
                 return false;
             };
             self.new_container(mods.shift, &parent, w, cx);
+            return true;
+        }
+        if !sidebar
+            && self.can_add()
+            && key == "backspace"
+            && route != "unsorted"
+            && self.device.editing
+        {
+            self.remove_memberships(cx);
             return true;
         }
         if !self.catalog.owned.iter().any(|r| r.id == target) {
@@ -582,15 +595,7 @@ impl Workspace {
                 .test_support(),
         )
     }
-    fn destinations(&self, mut body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
-        let query = f.query.read(cx).value();
-        body = body.child(
-            Input::new(&f.query)
-                .id("folder-query")
-                .accessibility_label("Find a folder"),
-        );
-        body = body.child(note("Find a folder"));
-        let tree = Tree::new(&self.catalog.owned);
+    fn folder_options(&self, query: &str, limit: usize) -> Vec<&str> {
         let mut options = Vec::new();
         let mut stack = vec!["root"];
         while let Some(key) = stack.pop() {
@@ -600,19 +605,42 @@ impl Workspace {
             if key != "root" && !item.folder() {
                 continue;
             }
-            if query.is_empty() || matches(&item.name, &query) {
+            if query.is_empty()
+                || matches(
+                    &self
+                        .catalog
+                        .path(key)
+                        .iter()
+                        .map(|p| p.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" / "),
+                    query,
+                )
+            {
                 options.push(key);
-                if options.len() > 80 {
+                if options.len() > limit {
                     break;
                 }
             }
             stack.extend(item.children.iter().rev().map(String::as_str));
         }
-        let more = options.len() > 80;
+        options
+    }
+    fn destinations(&self, mut body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
+        let query = f.query.read(cx).value();
+        body = body.child(
+            Input::new(&f.query)
+                .id("folder-query")
+                .accessibility_label("Find a folder"),
+        );
+        body = body.child(note("Find a folder"));
+        let tree = Tree::new(&self.catalog.owned);
+        let options = self.folder_options(&query, f.limit);
+        let more = options.len() > f.limit;
         if options.is_empty() {
             body = body.child(note("No matching folders."));
         }
-        for key in options.into_iter().take(80) {
+        for key in options.into_iter().take(f.limit) {
             let path = self
                 .catalog
                 .path(key)
@@ -666,7 +694,18 @@ impl Workspace {
             body = body.child(line.test_support());
         }
         if more {
-            body = body.child(note("Type more to narrow the results."));
+            body = body.child(
+                button("More folders")
+                    .h(px(32.))
+                    .child("Show more folders")
+                    .on_click(cx.listener(|v, _, _, cx| {
+                        if let Some(form) = &mut v.organize.form {
+                            form.limit += 80;
+                        }
+                        cx.notify();
+                    }))
+                    .test_support(),
+            );
         }
         body
     }
@@ -890,6 +929,7 @@ impl Workspace {
                         let key = f.key.clone();
                         footer = footer.child(
                             button(name)
+                                .h(px(32.))
                                 .px(px(8.))
                                 .child(name)
                                 .on_click(cx.listener(move |v, _, w, cx| {
@@ -919,12 +959,15 @@ impl Workspace {
             footer
                 .child(
                     button("Cancel")
+                        .h(px(32.))
                         .px(px(10.))
                         .child("Cancel")
                         .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
                 )
                 .child(
                     button("Apply details")
+                        .aria_label(label)
+                        .h(px(32.))
                         .px(px(18.))
                         .child(label)
                         .bg(rgb(style::ACCENT_FILL))
@@ -977,6 +1020,11 @@ impl Workspace {
             };
             edits.push(add);
         }
+        if edits.is_empty() {
+            self.message = Some("Already in this list".into());
+            cx.notify();
+            return;
+        }
         if w.modifiers().alt
             && from != "unsorted"
             && let Ok(remove) =
@@ -984,9 +1032,142 @@ impl Workspace {
         {
             edits.push(remove);
         }
-        if !edits.is_empty() {
+        {
+            let name = &self.catalog.items[dest].name;
+            let undo = edits.iter().rev().map(inverse).collect::<Option<Vec<_>>>();
+            self.organize.undo_entries = undo.map(|items| {
+                (
+                    format!(
+                        "{} {name}",
+                        if w.modifiers().alt && from != "unsorted" {
+                            "Moved to"
+                        } else {
+                            "Added to"
+                        }
+                    ),
+                    items,
+                )
+            });
+            self.organize.undo = None;
             self.send(Action::Edit(edits));
         }
         cx.notify();
+    }
+}
+
+fn inverse(item: &Mutation) -> Option<Mutation> {
+    let value = json!(item);
+    let verb = if value["name"] == "membership.add" {
+        "membership.remove"
+    } else {
+        "membership.add"
+    };
+    command(verb, value["args"].clone()).ok()
+}
+impl Workspace {
+    fn remove_memberships(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(p) = &self.page else {
+            return;
+        };
+        let mut keys = self
+            .inspector
+            .checked
+            .iter()
+            .filter(|id| p.albums.contains_key(*id))
+            .collect::<Vec<_>>();
+        if keys.is_empty()
+            && let Some(id) = self
+                .nav
+                .current
+                .selection
+                .as_ref()
+                .or(self.cursor_id.as_ref())
+                .filter(|id| p.albums.contains_key(*id))
+        {
+            keys.push(id);
+        }
+        if keys.is_empty() {
+            return;
+        }
+        let Ok(items) = keys
+            .iter()
+            .map(|id| command("membership.remove", json!({"albumId":id,"listId":p.route})))
+            .collect::<Result<Vec<_>, _>>()
+        else {
+            return;
+        };
+        self.organize.undo_entries =
+            items
+                .iter()
+                .map(inverse)
+                .collect::<Option<Vec<_>>>()
+                .map(|items| {
+                    (
+                        format!("Removed from {}", self.catalog.items[&p.route].name),
+                        items,
+                    )
+                });
+        self.organize.undo = None;
+        self.send(Action::Edit(items));
+        self.inspector.checked.clear();
+        cx.notify();
+    }
+    pub(super) fn undo_notice(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        let message = if let Some((id, name)) = &self.organize.undo {
+            if !self.catalog.trash.iter().any(|u| u.id == *id) {
+                return None;
+            }
+            format!("Moved {name} to Trash")
+        } else {
+            self.organize.undo_entries.as_ref()?.0.clone()
+        };
+        Some(
+            div()
+                .absolute()
+                .bottom(px(20.))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .occlude()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .rounded_md()
+                        .py(px(6.))
+                        .px(px(12.))
+                        .bg(rgb(style::BG_RAISED))
+                        .shadow_md()
+                        .border_1()
+                        .border_color(rgb(style::BORDER_SUBTLE))
+                        .child(div().max_w(px(310.)).truncate().child(message))
+                        .child(
+                            button("Undo")
+                                .px(px(6.))
+                                .child("Undo")
+                                .on_click(cx.listener(|v, _, w, cx| {
+                                    if let Some((key, _)) = v.organize.undo.take() {
+                                        v.restore(&key, w, cx);
+                                    } else if let Some((_, edits)) = v.organize.undo_entries.take()
+                                    {
+                                        v.send(Action::Edit(edits));
+                                    }
+                                    cx.notify();
+                                }))
+                                .test_support(),
+                        )
+                        .child(
+                            button("Dismiss notice")
+                                .child(icon("X", style::FG_SECONDARY))
+                                .on_click(cx.listener(|v, _, _, cx| {
+                                    v.organize.undo = None;
+                                    v.organize.undo_entries = None;
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        )
     }
 }

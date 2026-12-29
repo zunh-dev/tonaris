@@ -240,16 +240,6 @@ impl Workspace {
         {
             row = row.child(Self::creation_tools(cx));
         }
-        if let Some((id, _)) = &self.organize.undo
-            && self.catalog.trash.iter().any(|u| u.id == *id)
-        {
-            let undo = id.clone();
-            row = row.child(
-                button("Undo list deletion")
-                    .child("Undo")
-                    .on_click(cx.listener(move |v, _, w, cx| v.restore(&undo, w, cx))),
-            );
-        }
         if let Some(msg) = &self.message {
             row = row.child(note(msg.clone()).text_size(px(11.)).min_w_0().truncate());
         }
