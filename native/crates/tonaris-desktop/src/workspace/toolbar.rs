@@ -11,7 +11,56 @@ pub(super) fn button(id: &'static str) -> Stateful<Div> {
             .text_color(rgb(style::FG_PRIMARY))
     })
 }
-fn plain(id: &'static str) -> Stateful<Div> {
+pub(super) fn primary(id: &'static str, label: impl Into<String>, enabled: bool) -> Stateful<Div> {
+    let label = label.into();
+    base_button(id)
+        .aria_label(label.clone())
+        .h(px(32.))
+        .px(px(16.))
+        .font_weight(FontWeight(560.))
+        .bg(rgb(style::ACCENT_FILL))
+        .text_color(rgb(style::ON_ACCENT))
+        .when(enabled, |d| {
+            d.hover(|d| d.bg(rgb(style::FG_PRIMARY)))
+                .active(|d| d.bg(rgb(style::FOCUS)))
+        })
+        .when(!enabled, |d| {
+            d.tab_stop(false)
+                .opacity(0.45)
+                .cursor_default()
+                .a11y_synthetic_children(|n| n.parent_node().set_disabled())
+        })
+        .focus_visible(|h| h.border_2().border_color(rgb(style::BORDER_STRONG)))
+        .child(label)
+}
+pub(super) fn destination(id: &'static str, label: &'static str, name: &str) -> Stateful<Div> {
+    button(id)
+        .aria_label(format!("{label}, {name}"))
+        .justify_between()
+        .px(px(8.))
+        .h(px(32.))
+        .w_full()
+        .gap(px(12.))
+        .border_1()
+        .border_color(rgb(style::BORDER_SUBTLE))
+        .bg(rgb(style::BG_FIELD))
+        .child(super::content::note(label).flex_shrink_0())
+        .child(
+            super::controls::line()
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .child(name.to_owned())
+                        .text_color(rgb(style::FG_PRIMARY)),
+                )
+                .child(icon("ChevronDown", style::FG_SECONDARY).size(px(14.))),
+        )
+}
+pub(super) fn plain(id: &'static str) -> Stateful<Div> {
+    base_button(id).focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+}
+fn base_button(id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
         .role(gpui_kit::Role::Button)
@@ -28,10 +77,10 @@ fn plain(id: &'static str) -> Stateful<Div> {
         .text_color(rgb(style::FG_SECONDARY))
         .focusable()
         .tab_stop(true)
-        .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
 }
 fn tool(id: &'static str, key: &str, enabled: bool) -> Stateful<Div> {
-    button(id)
+    plain(id)
+        .when(enabled, |d| d.hover(|h| h.bg(rgb(style::BG_HOVER))))
         .w(px(28.))
         .tooltip(move |_, cx| Tooltip::build(id, cx))
         .when(!enabled, |d| {
@@ -49,73 +98,207 @@ fn tool(id: &'static str, key: &str, enabled: bool) -> Stateful<Div> {
         ))
 }
 
+fn separator() -> gpui_kit::Svg {
+    icon("ChevronRight", style::FG_TERTIARY).size(px(12.))
+}
+
+fn crumb_width(label: &str, current: bool, w: &Window) -> f32 {
+    let name = label.replace(['\n', '\r'], " ");
+    let mut run = w.text_style().to_run(name.len());
+    run.font.family = style::UI.into();
+    run.font.weight = if current {
+        FontWeight(550.)
+    } else {
+        FontWeight::NORMAL
+    };
+    let text = w
+        .text_system()
+        .shape_line(name.into(), px(13.), &[run], None);
+    // Each parent has 8 px of padding, a 12 px chevron and two 4 px gaps.
+    f32::from(text.width).ceil() + if current { 8. } else { 28. }
+}
+
+// Return whether to show the root separately and where the contiguous tail starts.
+fn fit_path(widths: &[f32], room: f32) -> (bool, usize) {
+    if widths.len() < 2 || widths.iter().sum::<f32>() <= room {
+        return (false, 0);
+    }
+    let mut start = widths.len() - 1;
+    let mut left = room - widths[start] - 48.;
+    while start > 1 && widths[start - 1] <= left {
+        left -= widths[start - 1];
+        start -= 1;
+    }
+    (start > 1 && widths[0] <= left, start)
+}
+
 impl Workspace {
-    fn path(&self, width: f32, cx: &Context<'_, Self>) -> Div {
-        let mut path = div()
-            .flex()
-            .min_w_0()
-            .items_center()
-            .gap(px(4.))
-            .overflow_hidden();
+    fn path(&self, w: &Window, cx: &Context<'_, Self>) -> Div {
         let items = self.catalog.path(&self.nav.current.id);
+        let Some(current) = items.last() else {
+            return div().flex_1();
+        };
         let full = items
             .iter()
             .map(|p| p.name.as_str())
             .collect::<Vec<_>>()
             .join(" / ");
-        let mut ancestors = items.iter().take(items.len().saturating_sub(1)).peekable();
-        if width > 1100. && items.len() <= 4 {
-            for parent in ancestors {
-                let target = parent.id.clone();
-                path = path
-                    .child(
-                        div()
-                            .id(format!("crumb-{target}"))
-                            .role(gpui_kit::Role::Button)
-                            .aria_label(parent.name.clone())
-                            .min_w_0()
-                            .truncate()
-                            .cursor_pointer()
-                            .text_color(rgb(style::FG_SECONDARY))
-                            .hover(|h| h.text_color(rgb(style::FG_PRIMARY)))
-                            .child(parent.name.clone())
-                            .on_click(cx.listener(move |v, _, w, cx| v.go(&target, w, cx))),
-                    )
-                    .child(icon("ChevronRight", style::FG_TERTIARY).size(px(12.)));
+        let mut path = div()
+            .flex()
+            .min_w_0()
+            .items_center()
+            .text_size(px(13.))
+            .gap(px(4.))
+            .overflow_hidden();
+        let widths: Vec<_> = items
+            .iter()
+            .map(|p| crumb_width(&p.name, p.id == current.id, w))
+            .collect();
+        let room = f32::from(self.path_bounds.get().size.width) - 16.;
+        let (keep_first, start) = fit_path(&widths, room);
+        for (i, parent) in items.iter().take(items.len() - 1).enumerate() {
+            if i < start && !(keep_first && i == 0) {
+                if i == usize::from(keep_first) && room >= 100. {
+                    path = path
+                        .child(
+                            tool("Show path", "Ellipsis", true)
+                                .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Path, w, cx)))
+                                .test_support(),
+                        )
+                        .child(separator());
+                }
+                continue;
             }
-        } else if width >= 740. && ancestors.peek().is_some() {
+            let target = parent.id.clone();
             path = path
                 .child(
-                    tool("Show path", "Ellipsis", true)
-                        .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Path, w, cx))),
+                    div()
+                        .id(format!("crumb-{target}"))
+                        .role(gpui_kit::Role::Button)
+                        .aria_label(parent.name.clone())
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .flex_shrink_0()
+                        .focusable()
+                        .tab_stop(true)
+                        .rounded(px(5.))
+                        .px(px(4.))
+                        .cursor_pointer()
+                        .text_color(rgb(style::FG_SECONDARY))
+                        .hover(|d| {
+                            d.bg(rgb(style::BG_HOVER))
+                                .text_color(rgb(style::FG_PRIMARY))
+                        })
+                        .focus_visible(|d| d.border_2().border_color(rgb(style::FOCUS)))
+                        .child(parent.name.clone())
+                        .on_click(cx.listener(move |v, _, w, cx| v.go(&target, w, cx)))
+                        .test_support(),
                 )
-                .child(icon("ChevronRight", style::FG_TERTIARY).size(px(12.)));
+                .child(separator());
         }
-        if let Some(item) = items.last() {
-            path = path.child(
+        let location = div()
+            .id("path")
+            .role(gpui_kit::Role::Button)
+            .aria_label(full.clone())
+            .focusable()
+            .tab_stop(true)
+            .rounded(px(5.))
+            .px(px(4.))
+            .h(px(28.))
+            .line_height(px(28.))
+            .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+            .hover(|d| d.bg(rgb(style::BG_HOVER)))
+            .truncate()
+            .font_weight(FontWeight(550.))
+            .cursor_pointer()
+            .min_w_0()
+            .child(current.name.clone())
+            .tooltip(move |_, cx| Tooltip::build(full.clone(), cx))
+            .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Path, w, cx)))
+            .test_support();
+        self.path_slot(path.child(location))
+    }
+    fn path_slot(&self, path: Div) -> Div {
+        let bounds = self.path_bounds.clone();
+        let drag =
+            div()
+                .flex_1()
+                .min_w(px(8.))
+                .h_full()
+                .on_mouse_down(MouseButton::Left, |e, w, _| {
+                    if e.click_count == 2 {
+                        w.titlebar_double_click();
+                    } else {
+                        w.start_window_move();
+                    }
+                });
+        // Measure the slot after layout so decorations, badges and share labels take their real widths.
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(
                 div()
-                    .id("path")
-                    .role(gpui_kit::Role::Button)
-                    .aria_label(full.clone())
-                    .focusable()
-                    .tab_stop(true)
-                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
-                    .on_key_down(cx.listener(|v, e: &gpui_kit::KeyDownEvent, w, cx| {
-                        if e.keystroke.key == "enter" {
-                            v.open(Dialog::Path, w, cx);
-                            cx.stop_propagation();
-                        }
-                    }))
-                    .truncate()
-                    .font_weight(FontWeight(600.))
-                    .cursor_pointer()
-                    .min_w_0()
-                    .child(item.name.clone())
-                    .tooltip(move |_, cx| Tooltip::build(full.clone(), cx))
-                    .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Path, w, cx))),
-            );
+                    .w_full()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .child(path)
+                    .child(drag),
+            )
+            .on_children_prepainted(move |children, w, _| {
+                if let Some(&next) = children.first()
+                    && bounds.replace(next) != next
+                {
+                    w.on_next_frame(|w, _| w.refresh());
+                }
+            })
+    }
+
+    pub(super) fn can_display(&self) -> bool {
+        self.catalog
+            .items
+            .get(&self.nav.current.id)
+            .is_some_and(|i| i.id == "root" || i.kind.is_some() || i.albums())
+    }
+    fn sync_indicator(&self, wide: bool, layout: &Layout, cx: &Context<'_, Self>) -> Option<Div> {
+        let (status, color) = self.activity.indicator(self.status());
+        if status == "Live" {
+            return None;
         }
-        path
+        if self.library.demo.is_some() {
+            return (layout.sidebar == 0.).then(|| div().child(hint("Demo")));
+        }
+        let description = format!("Sync status, {status}. Open Activity");
+        let tooltip = format!("{status}. Open Activity to review changes.");
+        Some(
+            div().flex().flex_shrink_0().child(
+                button("Sync status")
+                    .aria_label(description)
+                    .px(px(6.))
+                    .gap(px(6.))
+                    .when(wide, |d| {
+                        d.child(div().rounded_full().size(px(7.)).bg(rgb(color)))
+                            .child(status.clone())
+                    })
+                    .when(!wide, |d| {
+                        d.child(icon(
+                            match status.as_str() {
+                                "Offline" | "Reconnecting" => "CloudOff",
+                                "Connecting" | "Saving…" => "Activity",
+                                _ if status.starts_with("Catching up") => "Activity",
+                                _ => "CircleAlert",
+                            },
+                            color,
+                        ))
+                    })
+                    .tooltip(move |_, cx| Tooltip::build(tooltip.clone(), cx))
+                    .on_click(cx.listener(|v, _, w, cx| v.go("activity", w, cx)))
+                    .test_support(),
+            ),
+        )
     }
 
     pub(super) fn status(&self) -> (String, u32) {
@@ -213,8 +396,12 @@ impl Workspace {
         let wide = width >= 1100.;
         let small = width < 760.;
         let tight = width < 640.;
-        let (status, color) = self.activity.indicator(self.status());
         let search = Self::search(wide, width, cx);
+        let mode = self.field_access()
+            && !matches!(
+                self.nav.current.id.as_str(),
+                "settings" | "approvals" | "admin" | "shared"
+            );
         let strip = div()
             .h(px(52.))
             .px(px(12.))
@@ -224,7 +411,7 @@ impl Workspace {
             .items_center()
             .gap(px(if small { 2. } else { 6. }))
             .border_b_1()
-            .border_color(rgb(if self.device.editing {
+            .border_color(rgb(if self.device.editing && mode {
                 style::FOCUS
             } else {
                 style::BORDER_SUBTLE
@@ -257,53 +444,22 @@ impl Workspace {
                         .test_support(),
                 )
             })
-            .child(self.path(width, cx))
-            .child(div().flex_1().min_w(px(8.)).h_full().on_mouse_down(
-                MouseButton::Left,
-                |e, w, _| {
-                    if e.click_count == 2 {
-                        w.titlebar_double_click();
-                    } else {
-                        w.start_window_move();
-                    }
-                },
-            ))
+            .child(self.path(w, cx))
             .when(!tight, |d| d.child(search.test_support()))
-            .when(
-                !tight || self.library.demo.is_some() && layout.sidebar == 0.,
-                |d| {
-                    d.child(
-                        button("Sync status")
-                            .aria_label(format!("Sync status, {status}"))
-                            .test_support()
-                            .px(px(5.))
-                            .gap(px(6.))
-                            .child(div().rounded_full().size(px(7.)).bg(rgb(color)))
-                            .when(
-                                wide || layout.sidebar == 0. && self.library.demo.is_some(),
-                                |b| b.child(hint(status.clone())),
-                            )
-                            .tooltip(move |_, cx| Tooltip::build(status.clone(), cx))
-                            .on_click(cx.listener(|v, _, w, cx| v.go("activity", w, cx))),
-                    )
-                },
-            )
+            .children(self.sync_indicator(wide, layout, cx))
             .when(!small, |d| d.child(self.badges(cx)))
             .when_some(self.shared_root(), |d, root| {
                 d.child(self.owner_label(root, wide))
             })
-            .when(
-                self.field_access()
-                    && !matches!(
-                        self.nav.current.id.as_str(),
-                        "settings" | "approvals" | "admin" | "shared"
-                    ),
-                |d| d.child(self.mode(cx)),
-            )
-            .child(
-                tool("Display", "SlidersHorizontal", true)
-                    .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Display, w, cx))),
-            );
+            .when(mode, |d| d.child(self.mode(cx)))
+            .when(self.can_display(), |d| {
+                d.child(super::anchored_control(
+                    &self.display_anchor,
+                    tool("Display", "SlidersHorizontal", true)
+                        .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Display, w, cx)))
+                        .test_support(),
+                ))
+            });
         self.end_tools(strip, small, layout, cx).children(right)
     }
     fn owner_label(&self, root: &str, wide: bool) -> Div {
@@ -377,7 +533,8 @@ impl Workspace {
             .when(small, |d| {
                 d.child(
                     tool("More actions", "Ellipsis", true)
-                        .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::More, w, cx))),
+                        .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::More, w, cx)))
+                        .test_support(),
                 )
             })
     }

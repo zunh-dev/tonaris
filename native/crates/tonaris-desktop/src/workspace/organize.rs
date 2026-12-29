@@ -621,14 +621,7 @@ impl Workspace {
             .and_then(|id| self.scope().items.get(id))
             .map_or("Choose a folder", |i| i.name.as_str());
         div().child(
-            button("Choose location")
-                .px(px(8.))
-                .w_full()
-                .justify_between()
-                .bg(rgb(style::BG_PANEL))
-                .child(note("Location"))
-                .child(div().truncate().child(name.to_owned()))
-                .child(icon("ChevronDown", style::FG_SECONDARY))
+            super::toolbar::destination("Choose location", "Location", name)
                 .on_click(cx.listener(|v, _, w, cx| v.switch_picker(false, w, cx)))
                 .test_support(),
         )
@@ -763,6 +756,7 @@ impl Workspace {
             let active = f.color.as_ref() == Some(hue);
             palette = palette.child(
                 button(hue.as_str())
+                    .aria_selected(active)
                     .size(px(30.))
                     .rounded_md()
                     .when(active, |d| d.bg(rgb(style::BG_SELECTED)))
@@ -774,7 +768,9 @@ impl Workspace {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .when(active, |d| d.text_color(rgb(style::BG_APP)).child("✓")),
+                            .when(active, |d| {
+                                d.child(icon("Check", style::BG_APP).size(px(13.)))
+                            }),
                     )
                     .on_click(cx.listener(move |v, _, _, cx| {
                         if let Some(form) = &mut v.organize.form {
@@ -828,6 +824,7 @@ impl Workspace {
             .child(
                 Input::new(&f.query)
                     .id("symbol-query")
+                    .prefix(icon("Search", style::FG_TERTIARY))
                     .accessibility_label("Find an icon"),
             )
             .child(note("Search by genre, mood, decade or object"));
@@ -915,8 +912,9 @@ impl Workspace {
                 .child(
                     button("Choose icon")
                         .bg(rgb(style::BG_SELECTED))
-                        .size(px(34.))
-                        .child(icon(symbol, self.ink(f)).size(px(21.)))
+                        .size(px(28.))
+                        .tooltip(|_, cx| gpui_cn::Tooltip::build("Choose icon", cx))
+                        .child(icon(symbol, self.ink(f)).size(px(18.)))
                         .on_click(cx.listener(|v, _, w, cx| v.switch_picker(true, w, cx)))
                         .test_support(),
                 )
@@ -960,6 +958,7 @@ impl Workspace {
             .gap(px(8.))
             .justify_end()
             .pt(px(6.));
+        let enabled = f.mode == Mode::Move || !f.title(cx).is_empty();
         let label = match f.mode {
             Mode::Folder | Mode::List | Mode::Edit => {
                 body = self.details_form(body, f, cx);
@@ -1007,14 +1006,10 @@ impl Workspace {
                         .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
                 )
                 .child(
-                    button("Apply details")
-                        .aria_label(label)
-                        .h(px(32.))
-                        .px(px(18.))
-                        .child(label)
-                        .bg(rgb(style::ACCENT_FILL))
-                        .text_color(rgb(style::ON_ACCENT))
-                        .on_click(cx.listener(|v, _, w, cx| v.submit_manage(w, cx)))
+                    super::toolbar::primary("Apply details", label, enabled)
+                        .when(enabled, |d| {
+                            d.on_click(cx.listener(|v, _, w, cx| v.submit_manage(w, cx)))
+                        })
                         .test_support(),
                 ),
         )

@@ -90,7 +90,7 @@ impl Workspace {
                     .justify_between()
                     .text_color(rgb(style::FG_PRIMARY))
                     .child(name)
-                    .child(note("↗"))
+                    .child(style::icon("ExternalLink", style::FG_TERTIARY).size(px(13.)))
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if v.dialog == Some(Dialog::Services) {
                             v.close(w, cx);

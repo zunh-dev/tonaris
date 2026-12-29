@@ -99,6 +99,7 @@ pub struct Library {
     pub share: Option<SharedCopy>,
     pub refused: Option<Arc<Vec<String>>>,
     pub name: String,
+    pub avatar_hue: Option<u64>,
     pub artwork: Option<Remote>,
     pub copy: Arc<CollectionSnapshot>,
     pub demo: Option<Arc<tonaris_sync::core::wire::SharedSnapshot>>,
@@ -116,6 +117,7 @@ impl Library {
             share: None,
             refused: None,
             name: sleeves::NAME.into(),
+            avatar_hue: None,
             artwork: None,
             copy: b.subscribe().borrow().clone(),
             demo: Some(b.shared.clone()),
@@ -508,6 +510,7 @@ impl Controller {
                 share: active.as_mut().map(Active::current),
                 refused: refused.clone(),
                 name: who.name.clone(),
+                avatar_hue: who.avatar_hue,
                 artwork: Some(self.remote(auth, &client, &cache)),
                 creator: who.creator,
                 inbox: inbox.clone(),
@@ -637,6 +640,7 @@ mod tests {
         let who = Identity {
             id: "local".into(),
             name: "Robin".into(),
+            avatar_hue: None,
             admitted: true,
             creator: false,
         };

@@ -166,24 +166,18 @@ impl Entry {
         Ok(())
     }
     fn toggle(&mut self, choice: &Value) {
-        if self.field.r#type == FieldType::MultipleChoice {
-            let selected = self
-                .field
-                .options
-                .iter()
-                .map(|o| json!(o.id))
-                .filter(|id| self.includes(id) ^ (choice == id))
-                .collect::<Vec<_>>();
-            self.choice = if selected.is_empty() {
-                Value::Null
-            } else {
-                Value::Array(selected)
-            };
-        } else if self.choice == *choice {
-            self.choice = Value::Null;
+        let selected = self
+            .field
+            .options
+            .iter()
+            .map(|o| json!(o.id))
+            .filter(|id| self.includes(id) ^ (choice == id))
+            .collect::<Vec<_>>();
+        self.choice = if selected.is_empty() {
+            Value::Null
         } else {
-            self.choice.clone_from(choice);
-        }
+            Value::Array(selected)
+        };
     }
     fn includes(&self, id: &Value) -> bool {
         self.choice == *id || self.choice.as_array().is_some_and(|a| a.contains(id))
@@ -199,7 +193,12 @@ impl Entry {
                 .flex()
                 .gap(px(9.))
                 .cursor_pointer()
-                .child(if self.applied { "✓" } else { "○" })
+                .role(gpui_kit::Role::CheckBox)
+                .aria_toggled(self.applied.into())
+                .aria_label(name.clone())
+                .items_center()
+                .h(px(28.))
+                .child(super::controls::checkmark(self.applied))
                 .child(name)
                 .on_click(cx.listener(move |v, _, w, cx| {
                     if let Some(entry) = v.form.fields.get_mut(index) {
@@ -232,11 +231,29 @@ impl Entry {
                     text.read(cx).value().chars().count()
                 )));
         }
-        let choices = match self.field.r#type {
-            FieldType::YesNo => vec![
-                ("Yes".to_owned(), json!(true)),
-                ("No".to_owned(), json!(false)),
-            ],
+        let choices: Vec<_> = match self.field.r#type {
+            FieldType::YesNo => {
+                let key = match self.choice.as_bool() {
+                    Some(true) => "yes",
+                    Some(false) => "no",
+                    None => "clear",
+                };
+                return super::controls::Choices::YesNo.group(
+                    &format!("option-{index}"),
+                    key,
+                    cx,
+                    move |v, key, _, cx| {
+                        if let Some(entry) = v.active_field(index) {
+                            entry.choice = match key {
+                                "yes" => json!(true),
+                                "no" => json!(false),
+                                _ => Value::Null,
+                            };
+                        }
+                        cx.notify();
+                    },
+                );
+            }
             FieldType::SingleChoice | FieldType::MultipleChoice => self
                 .field
                 .options
@@ -265,6 +282,17 @@ impl Entry {
         if choices.is_empty() {
             return row.child(note("No options yet."));
         }
+        if self.field.r#type == FieldType::SingleChoice {
+            return self.single_choice(index, choices, cx);
+        }
+        self.multiple_choice(index, choices, cx)
+    }
+    fn multiple_choice(
+        &self,
+        index: usize,
+        choices: Vec<(String, Value)>,
+        cx: &Context<'_, Workspace>,
+    ) -> Div {
         let mut group = div().flex().flex_wrap().gap(px(4.));
         for (i, (label, value)) in choices.into_iter().enumerate() {
             group = group.child(
@@ -280,11 +308,15 @@ impl Entry {
                     .cursor_pointer()
                     .when(self.includes(&value), |d| d.bg(rgb(style::BG_SELECTED)))
                     .aria_label(label.clone())
-                    .child(note(if self.includes(&value) {
-                        format!("✓ {label}")
-                    } else {
-                        label
-                    }))
+                    .role(gpui_kit::Role::CheckBox)
+                    .aria_toggled(self.includes(&value).into())
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(28.))
+                    .hover(|d| d.bg(rgb(style::BG_HOVER)))
+                    .child(super::controls::checkmark(self.includes(&value)))
+                    .child(note(label))
                     .on_click(cx.listener(move |v, _, _, cx| {
                         if let Some(entry) = v.active_field(index) {
                             entry.toggle(&value);
@@ -293,10 +325,64 @@ impl Entry {
                     })),
             );
         }
-        row.child(group)
+        group
     }
 }
 impl Entry {
+    fn single_choice(
+        &self,
+        index: usize,
+        mut choices: Vec<(String, Value)>,
+        cx: &Context<'_, Workspace>,
+    ) -> Div {
+        choices.push(("Clear".to_owned(), Value::Null));
+        let mut list = div()
+            .id(format!("select-{index}"))
+            .role(gpui_kit::Role::ListBox)
+            .aria_label(self.field.name.clone())
+            .p(px(4.))
+            .border_1()
+            .border_color(rgb(style::BORDER_SUBTLE))
+            .rounded_md()
+            .flex()
+            .flex_col();
+        for (i, (label, value)) in choices.into_iter().enumerate() {
+            let active = self.choice == value;
+            list = list.child(
+                div()
+                    .id(format!("option-{index}-{i}"))
+                    .role(gpui_kit::Role::ListBoxOption)
+                    .aria_label(label.clone())
+                    .aria_selected(active)
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .h(px(28.))
+                    .px(px(8.))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|d| d.bg(rgb(style::BG_HOVER)))
+                    .when(active, |d| d.bg(rgb(style::BG_SELECTED)))
+                    .child(
+                        style::icon("Check", style::FG_PRIMARY)
+                            .size(px(14.))
+                            .when(!active, |d| d.opacity(0.)),
+                    )
+                    .child(div().min_w_0().truncate().child(label))
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        if let Some(entry) = v.active_field(index) {
+                            entry.choice.clone_from(&value);
+                        }
+                        cx.notify();
+                    }))
+                    .test_support(),
+            );
+        }
+        div().child(list)
+    }
     fn date_picker(&self, index: usize, cx: &Context<'_, Workspace>) -> Div {
         use super::toolbar::button;
         use time::{Date, Month, OffsetDateTime};

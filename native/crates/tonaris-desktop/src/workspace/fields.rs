@@ -1173,6 +1173,8 @@ impl Workspace {
             return body;
         };
         let destructive = matches!(f.mode, Mode::Destroy(_));
+        let enabled = !matches!(f.mode, Mode::Create | Mode::Definition | Mode::Option(_))
+            || !f.name.read(cx).value().trim().is_empty();
         let mut save = "Save";
         match &f.mode {
             Mode::Create | Mode::Definition => {
@@ -1228,6 +1230,7 @@ impl Workspace {
                 .justify_end()
                 .child(
                     button("Cancel field")
+                        .h(px(32.))
                         .track_focus(&f.cancel)
                         .when(destructive, |d| d.bg(rgb(style::BG_SELECTED)))
                         .px(px(12.))
@@ -1235,17 +1238,19 @@ impl Workspace {
                         .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
                 )
                 .child(
-                    button("Save field")
-                        .px(px(14.))
-                        .when(!destructive, |d| d.bg(rgb(style::ACCENT_FILL)))
-                        .text_color(rgb(if destructive {
-                            style::FG_PRIMARY
-                        } else {
-                            style::ON_ACCENT
-                        }))
-                        .child(save)
-                        .on_click(cx.listener(|v, _, w, cx| v.save_field(true, w, cx)))
-                        .test_support(),
+                    (if destructive {
+                        button("Save field")
+                            .aria_label(save)
+                            .px(px(14.))
+                            .h(px(32.))
+                            .child(save)
+                    } else {
+                        super::toolbar::primary("Save field", save, enabled)
+                    })
+                    .when(enabled, |d| {
+                        d.on_click(cx.listener(|v, _, w, cx| v.save_field(true, w, cx)))
+                    })
+                    .test_support(),
                 ),
         )
     }

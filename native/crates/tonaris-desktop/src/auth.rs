@@ -84,6 +84,8 @@ pub struct Grant {
     expires: u64,
     id: String,
     name: String,
+    #[serde(default)]
+    avatar_hue: Option<u64>,
     accepted: String,
 }
 impl Grant {
@@ -94,6 +96,7 @@ impl Grant {
             expires: now().saturating_add(reply.expires_in),
             id: String::new(),
             name: String::new(),
+            avatar_hue: None,
             accepted: String::new(),
         }
     }
@@ -103,6 +106,7 @@ impl Grant {
 pub struct Identity {
     pub id: String,
     pub name: String,
+    pub avatar_hue: Option<u64>,
     pub admitted: bool,
     pub creator: bool,
 }
@@ -174,6 +178,7 @@ impl Auth {
         let identity = Identity {
             id: grant.id.clone(),
             name: grant.name.clone(),
+            avatar_hue: grant.avatar_hue,
             admitted: grant.accepted == version(),
             creator: false,
         };
@@ -334,9 +339,14 @@ impl Auth {
         }
         let name = account.display_name.unwrap_or(account.email);
         let accepted = if account.terms_agreed { version() } else { "" };
-        if grant.id != account.id || grant.name != name || grant.accepted != accepted {
+        if grant.id != account.id
+            || grant.name != name
+            || grant.accepted != accepted
+            || grant.avatar_hue != account.avatar_hue
+        {
             grant.id.clone_from(&account.id);
             grant.name.clone_from(&name);
+            grant.avatar_hue = account.avatar_hue;
             grant.accepted = accepted.into();
             self.persist(&mut state).await?;
         }
@@ -344,6 +354,7 @@ impl Auth {
         Ok(Identity {
             id: account.id,
             name,
+            avatar_hue: account.avatar_hue,
             admitted: account.terms_agreed,
             creator: account.role == tonaris_sync::core::wire::AccountRole::Creator,
         })

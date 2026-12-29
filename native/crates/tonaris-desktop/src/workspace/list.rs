@@ -483,20 +483,11 @@ impl Workspace {
             if top && delete {
                 continue;
             }
+            if delete {
+                body = body.child(super::dialogs::rule());
+            }
             body = body.child(
-                button(label)
-                    .px(px(8.))
-                    .gap(px(8.))
-                    .justify_start()
-                    .child(icon(
-                        glyph,
-                        if delete {
-                            style::DANGER
-                        } else {
-                            style::FG_SECONDARY
-                        },
-                    ))
-                    .child(label)
+                super::dialogs::menu_item(label, label, glyph)
                     .on_click(cx.listener(move |v, _, w, cx| {
                         v.close(w, cx);
                         if !v.is_list() || !v.field_access() {

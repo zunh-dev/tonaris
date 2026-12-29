@@ -19,7 +19,7 @@ use super::{
 };
 use crate::{backend, startup::Action, style};
 use gpui_cn::{Input, InputState};
-use gpui_kit::{App, Div, Entity, Task, Window, div, prelude::*, px, rgb};
+use gpui_kit::{App, Div, Entity, Task, TestSupportExt as _, Window, div, prelude::*, px, rgb};
 use reqwest::Method;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -64,6 +64,13 @@ enum Content {
     Operations(wire::Operations),
 }
 impl Area {
+    fn sections(&self) -> &'static [Self] {
+        if self.route() == "admin" {
+            &ADMIN
+        } else {
+            &SECTIONS
+        }
+    }
     const fn label(&self) -> &'static str {
         match self {
             Self::Preferences => "Preferences",
@@ -196,7 +203,6 @@ impl Call {
 pub(super) struct Settings {
     pub(super) area: Option<Area>,
     data: Option<Content>,
-    menu: bool,
     loading: Option<Task<()>>,
     sending: Option<Task<()>>,
     clock: Option<Task<()>>,
@@ -222,11 +228,10 @@ impl Settings {
                 .iter()
                 .any(|e| e.read(cx).focus_handle(cx).is_focused(w))
     }
-    pub fn new(w: &mut Window, cx: &mut Context<'_, Workspace>) -> Self {
+    pub fn new(w: &mut Window, cx: &mut Context<'_, Workspace>, hue: Option<u64>) -> Self {
         Self {
             area: None,
             data: None,
-            menu: false,
             loading: None,
             sending: None,
             clock: None,
@@ -238,7 +243,7 @@ impl Settings {
             disconnect: false,
             selected: BTreeSet::new(),
             setup: 0,
-            hue: None,
+            hue,
             download: download::Download::default(),
             profile_name: None,
             finder: profile::Finder::default(),
@@ -249,7 +254,6 @@ impl Settings {
         self.loading = None;
         self.data = None;
         self.clock = None;
-        self.menu = false;
         self.notice = None;
         self.form = Form::Normal;
         self.primary = input(String::new(), w, cx);
@@ -268,6 +272,9 @@ impl Settings {
     fn set_name(&mut self, me: &wire::Account) {
         self.profile_name = Some(me.display_name.as_ref().unwrap_or(&me.email).clone());
     }
+    pub(super) const fn avatar_hue(&self) -> Option<u64> {
+        self.hue
+    }
     pub fn name<'a>(&'a self, original: &'a str) -> &'a str {
         self.profile_name.as_deref().unwrap_or(original)
     }
@@ -280,13 +287,6 @@ fn entry(field: &Entity<InputState>, label: &'static str) -> Div {
 }
 fn date(stamp: &str) -> String {
     stamp.get(..16).unwrap_or(stamp).replace('T', " ") + " UTC"
-}
-fn start(text: &str) -> Div {
-    div()
-        .text_size(px(20.))
-        .line_height(px(28.))
-        .font_weight(gpui_kit::FontWeight(590.))
-        .child(text.to_owned())
 }
 impl Workspace {
     pub(super) fn visit_settings(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
@@ -473,10 +473,7 @@ impl Workspace {
     }
     fn settings_content(&self, area: &Area, cx: &Context<'_, Self>) -> Div {
         let m = &self.settings;
-        let mut body = column()
-            .gap(px(14.))
-            .max_w(px(710.))
-            .child(start(area.label()));
+        let mut body = column().gap(px(14.)).max_w(px(620.));
         if !area.local() && (self.library.demo.is_some() || self.library.offline) {
             return body.child(muted(if self.library.offline {
                 "Reconnect to manage this section."
@@ -523,85 +520,155 @@ impl Workspace {
             })),
         }
     }
+    fn tabs(area: &Area, cx: &Context<'_, Self>) -> impl IntoElement {
+        let sections = area.sections();
+        let mut tabs = line()
+            .id("settings-tabs")
+            .role(gpui_kit::Role::TabList)
+            .aria_label("Sections")
+            .flex_shrink_0()
+            .gap(px(16.))
+            .h(px(36.))
+            .px(px(24.))
+            .border_b_1()
+            .border_color(rgb(style::BORDER_SUBTLE));
+        for (i, a) in sections.iter().enumerate() {
+            let active = a == area;
+            tabs = tabs.child(
+                div()
+                    .id(a.label())
+                    .role(gpui_kit::Role::Tab)
+                    .aria_label(a.label())
+                    .aria_selected(active)
+                    .flex()
+                    .items_center()
+                    .h_full()
+                    .border_b_1()
+                    .border_color(rgb(if active {
+                        style::FOCUS
+                    } else {
+                        style::BG_PANEL
+                    }))
+                    .text_color(rgb(if active {
+                        style::FG_PRIMARY
+                    } else {
+                        style::FG_SECONDARY
+                    }))
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(rgb(style::FG_PRIMARY)))
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
+                    .child(a.label())
+                    .on_key_down(cx.listener(move |v, e: &gpui_kit::KeyDownEvent, w, cx| {
+                        let target = match e.keystroke.key.as_str() {
+                            "right" if i + 1 < sections.len() => {
+                                w.focus_next(cx);
+                                i + 1
+                            }
+                            "left" if i > 0 => {
+                                w.focus_prev(cx);
+                                i - 1
+                            }
+                            "left" | "right" => {
+                                cx.stop_propagation();
+                                return;
+                            }
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        v.select_area(sections[target].clone(), w, cx);
+                    }))
+                    .on_click(cx.listener(move |v, _, w, cx| {
+                        if !active {
+                            v.select_area(a.clone(), w, cx);
+                        }
+                    }))
+                    .test_support(),
+            );
+        }
+        tabs.test_support()
+    }
+    pub(super) fn section_list(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
+        let Some(area) = &self.settings.area else {
+            return body;
+        };
+        for a in area.sections() {
+            let active = a == area;
+            body = body.child(
+                super::toolbar::button(a.label())
+                    .px(px(8.))
+                    .justify_start()
+                    .gap(px(8.))
+                    .text_size(px(13.))
+                    .font_weight(gpui_kit::FontWeight::NORMAL)
+                    .text_color(rgb(style::FG_PRIMARY))
+                    .aria_selected(active)
+                    .child(
+                        style::icon("Check", style::FG_PRIMARY)
+                            .size(px(14.))
+                            .when(!active, |d| d.opacity(0.)),
+                    )
+                    .child(a.label())
+                    .on_click(cx.listener(move |v, _, w, cx| {
+                        v.close(w, cx);
+                        if !active {
+                            v.select_area(a.clone(), w, cx);
+                        }
+                    }))
+                    .test_support(),
+            );
+        }
+        body
+    }
     pub(super) fn settings_pane(&self, width: f32, cx: &Context<'_, Self>) -> Div {
         let Some(area) = self.settings.area.as_ref() else {
             return div();
         };
-        let narrow = width < 800.;
-        let section = area.route();
-        let mut pane = div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .when(narrow, gpui_kit::Styled::flex_col);
-        let choices = if section == "admin" {
-            &ADMIN[..]
+        let narrow = width < if area.route() == "admin" { 340. } else { 560. };
+        let inset = px(if narrow { 16. } else { 24. });
+        let sections = area.route() != "approvals";
+        let mut header = line()
+            .h(px(48.))
+            .px(inset)
+            .flex_shrink_0()
+            .border_b_1()
+            .border_color(rgb(style::BORDER_SUBTLE));
+        let name = title(area.label())
+            .text_size(px(14.))
+            .text_color(rgb(style::FG_PRIMARY));
+        header = if narrow && sections {
+            header.child(super::anchored_control(
+                &self.sections_anchor,
+                super::toolbar::button("sections")
+                    .aria_label(format!("{}, choose section", area.label()))
+                    .aria_expanded(self.dialog == Some(super::Dialog::Sections))
+                    .gap(px(6.))
+                    .child(name)
+                    .child(style::icon("ChevronDown", style::FG_SECONDARY))
+                    .on_click(cx.listener(|v, _, w, cx| v.open(super::Dialog::Sections, w, cx)))
+                    .test_support(),
+            ))
         } else {
-            &SECTIONS[..]
+            header.child(name)
         };
-        if section != "approvals" {
-            let mut list = column()
-                .flex_shrink_0()
-                .p(px(12.))
-                .gap(px(3.))
-                .when(!narrow, |d| {
-                    d.w(px(178.))
-                        .h_full()
-                        .border_r_1()
-                        .border_color(rgb(style::BORDER_SUBTLE))
-                });
-            if narrow {
-                list = list.child(
-                    press(
-                        "sections",
-                        format!("{}     ▾", area.label()),
-                        cx,
-                        |v, _, _| v.settings.menu = !v.settings.menu,
-                    )
-                    .justify_start(),
-                );
-            } else {
-                list = list.child(
-                    muted(if section == "admin" {
-                        "Creator Admin"
-                    } else {
-                        "Settings"
-                    })
-                    .p(px(8.)),
-                );
-            }
-            if !narrow || self.settings.menu {
-                for a in choices {
-                    let active = a == area;
-                    let to = a.clone();
-                    list = list.child(
-                        press(a.label(), a.label(), cx, move |v, w, cx| {
-                            v.select_area(to.clone(), w, cx);
-                        })
-                        .justify_start()
-                        .aria_selected(active)
-                        .when(!active, |d| {
-                            d.bg(rgb(style::BG_PANEL))
-                                .text_color(rgb(style::FG_SECONDARY))
-                        }),
-                    );
-                }
-            }
-            pane = pane.child(list);
-        }
-        pane.child(
-            div()
-                .id("settings-page")
-                .role(gpui_kit::Role::Group)
-                .aria_label(area.label())
-                .flex_1()
-                .min_w_0()
-                .min_h_0()
-                .h_full()
-                .overflow_y_scroll()
-                .track_scroll(&self.scroll)
-                .child(div().p(px(24.)).child(self.settings_content(area, cx))),
-        )
+        column()
+            .gap_0()
+            .flex_1()
+            .h_full()
+            .child(header)
+            .when(sections && !narrow, |pane| pane.child(Self::tabs(area, cx)))
+            .child(
+                div()
+                    .id("settings-page")
+                    .role(gpui_kit::Role::Group)
+                    .aria_label(area.label())
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .child(div().p(inset).child(self.settings_content(area, cx))),
+            )
     }
 }

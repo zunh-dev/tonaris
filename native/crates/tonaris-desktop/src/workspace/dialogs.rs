@@ -11,45 +11,122 @@ use gpui_kit::TestSupportExt as _;
 use gpui_kit::base::FocusTrapElement as _;
 use gpui_kit::{Div, MouseButton, div, prelude::*, px, rgb};
 use serde_json::json;
+pub(super) fn menu_item(
+    id: &'static str,
+    label: &'static str,
+    glyph: &str,
+) -> gpui_kit::Stateful<Div> {
+    menu_option(id, label, glyph, true)
+}
+pub(super) fn menu_option(
+    id: &'static str,
+    label: &'static str,
+    glyph: &str,
+    enabled: bool,
+) -> gpui_kit::Stateful<Div> {
+    super::toolbar::plain(id)
+        .when(enabled, |d| d.hover(|h| h.bg(rgb(style::BG_HOVER))))
+        .when(!enabled, |b| {
+            b.tab_stop(false)
+                .opacity(0.55)
+                .cursor_default()
+                .a11y_synthetic_children(|n| n.parent_node().set_disabled())
+        })
+        .aria_label(label)
+        .w_full()
+        .h(px(28.))
+        .px(px(8.))
+        .justify_start()
+        .gap(px(8.))
+        .text_size(px(13.))
+        .font_weight(gpui_kit::FontWeight::NORMAL)
+        .text_color(rgb(style::FG_PRIMARY))
+        .child(icon(
+            glyph,
+            if glyph == "Trash2" {
+                style::DANGER
+            } else {
+                style::FG_SECONDARY
+            },
+        ))
+        .child(div().min_w_0().truncate().child(label))
+}
+pub(super) fn rule() -> Div {
+    div()
+        .h(px(1.))
+        .w_full()
+        .flex_shrink_0()
+        .my(px(4.))
+        .bg(rgb(style::BORDER_SUBTLE))
+}
+
+impl Dialog {
+    pub(super) const fn menu(self) -> bool {
+        matches!(
+            self,
+            Self::Account | Self::Sections | Self::More | Self::ListActions | Self::Path
+        )
+    }
+}
 impl Workspace {
     fn account(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
-        body = body
-            .child(heading(self.settings.name(&self.library.name)))
-            .child(
-                button("Open settings")
-                    .child("Settings…")
+        body = body.child(
+            menu_item("Open settings", "Settings", "Settings")
+                .on_click(cx.listener(|v, _, w, cx| {
+                    v.close(w, cx);
+                    v.select_area(super::settings::Area::Preferences, w, cx);
+                }))
+                .test_support(),
+        );
+        if self.library.creator {
+            body = body.child(
+                menu_item("Admin", "Admin", "ShieldCheck")
                     .on_click(cx.listener(|v, _, w, cx| {
                         v.close(w, cx);
-                        v.select_area(super::settings::Area::Preferences, w, cx);
+                        v.select_area(super::settings::Area::Admissions, w, cx);
                     }))
                     .test_support(),
             );
-        if self.library.demo.is_some() {
-            body = body.child(note("Demo · Changes last until you close this window."));
         }
+        body = body.child(rule()).child(
+            menu_item("Keyboard shortcuts", "Keyboard shortcuts", "Keyboard")
+                .track_focus(&self.shortcut_focus)
+                .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Shortcuts, w, cx)))
+                .test_support(),
+        );
         let board = self
             .library
             .artwork
             .as_ref()
             .and_then(|r| r.endpoints.feedback.as_ref());
-        for (label, action) in board
-            .map(|url| ("Feedback and ideas", Action::Feedback(url.clone())))
-            .into_iter()
-            .chain([
-                ("Terms", Action::Terms),
-                ("Privacy", Action::Privacy),
-                ("Help", Action::Help),
-                ("Sign out", Action::SignOut),
-            ])
-        {
-            if matches!(action, Action::SignOut) && self.library.demo.is_some() {
-                continue;
+        for (id, label, glyph, action) in [
+            ("Help", "Help", "CircleHelp", Some(Action::Help)),
+            (
+                "Feedback and ideas",
+                "Feedback and ideas",
+                "MessageSquare",
+                board.map(|url| Action::Feedback(url.clone())),
+            ),
+            ("Terms", "Terms of use", "FileText", Some(Action::Terms)),
+            (
+                "Privacy",
+                "Privacy notice",
+                "FileText",
+                Some(Action::Privacy),
+            ),
+            (
+                "Sign out",
+                "Sign out",
+                "LogOut",
+                self.library.demo.is_none().then_some(Action::SignOut),
+            ),
+        ] {
+            let Some(action) = action else { continue };
+            if matches!(action, Action::Terms | Action::SignOut) {
+                body = body.child(rule());
             }
             body = body.child(
-                button(label)
-                    .justify_start()
-                    .px(px(8.))
-                    .child(label)
+                menu_item(id, label, glyph)
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if matches!(action, Action::SignOut) && v.has_drafts(cx) {
                             v.send(Action::SignOutWithDraft);
@@ -61,38 +138,68 @@ impl Workspace {
                     .test_support(),
             );
         }
+        if self.library.demo.is_some() {
+            body = body.child(rule()).child(
+                note("Demo changes last until you close this window.")
+                    .text_size(px(12.))
+                    .line_height(px(17.))
+                    .px(px(8.))
+                    .py(px(4.)),
+            );
+        }
         body
     }
 
     fn more(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
-        for (name, target) in [
-            ("Search", Dialog::Search),
-            ("Path", Dialog::Path),
-            ("Add albums", Dialog::Add),
-            ("Account", Dialog::Account),
+        for (name, glyph, target) in [
+            ("Search", "Search", Dialog::Search),
+            ("Path", "FolderOpen", Dialog::Path),
+            ("Add albums", "Plus", Dialog::Add),
+            ("Account", "Contact", Dialog::Account),
         ] {
             if target == Dialog::Add && !self.can_add() {
                 continue;
             }
             body = body.child(
-                button(name)
-                    .child(name)
-                    .on_click(cx.listener(move |v, _, w, cx| v.open(target, w, cx))),
+                menu_item(name, name, glyph)
+                    .when(target == Dialog::Account, |d| {
+                        d.track_focus(&self.account_focus)
+                    })
+                    .on_click(cx.listener(move |v, _, w, cx| v.open(target, w, cx)))
+                    .test_support(),
             );
         }
-        for (name, forward) in [("Back", false), ("Forward", true)] {
-            body = body.child(button(name).child(name).on_click(
-                cx.listener(move |v, _, w, cx| v.navigate(w, cx, |nav| nav.step(forward))),
-            ));
+        body = body.child(rule());
+        for (name, glyph, forward, enabled) in [
+            ("Back", "ChevronLeft", false, !self.nav.back.is_empty()),
+            (
+                "Forward",
+                "ChevronRight",
+                true,
+                !self.nav.forward.is_empty(),
+            ),
+        ] {
+            body = body.child(
+                menu_option(name, name, glyph, enabled)
+                    .when(enabled, |b| {
+                        b.on_click(cx.listener(move |v, _, w, cx| {
+                            v.navigate(w, cx, |nav| nav.step(forward));
+                        }))
+                    })
+                    .test_support(),
+            );
         }
-        body.child(
-            button("Panel")
-                .child("Panel")
-                .on_click(cx.listener(|v, _, w, cx| {
-                    v.close(w, cx);
-                    v.toggle_panel(w, cx);
-                })),
-        )
+        if self.can_display() {
+            body = body.child(
+                menu_item("Panel", "Toggle panel", "PanelRight")
+                    .on_click(cx.listener(|v, _, w, cx| {
+                        v.close(w, cx);
+                        v.toggle_panel(w, cx);
+                    }))
+                    .test_support(),
+            );
+        }
+        body
     }
     fn dialog_layout(&self, kind: Dialog) -> (&'static str, f32) {
         match kind {
@@ -111,17 +218,92 @@ impl Workspace {
             Dialog::Shortcuts => ("Keyboard shortcuts", 400.),
             Dialog::Search => ("Search", 600.),
             Dialog::Path => ("Path", 380.),
-            Dialog::Account => ("Account", 300.),
+            Dialog::Sections => ("Sections", 208.),
+            Dialog::Account => ("Account", 232.),
             Dialog::Add => ("Add albums", 560.),
-            Dialog::Display => ("Display", 280.),
+            Dialog::Display => ("Display", 304.),
             Dialog::ListActions => ("List actions", 238.),
-            Dialog::More => ("More actions", 300.),
+            Dialog::More => ("More actions", 232.),
         }
     }
 
-    pub(super) fn popup(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
-        let (title, width) = self.dialog_layout(kind);
+    fn overlay_layer(
+        &self,
+        kind: Dialog,
+        viewport: gpui_kit::Size<gpui_kit::Pixels>,
+        width: f32,
+    ) -> Div {
+        let max_x = (f32::from(viewport.width) - width - 8.).max(8.);
+        let layer = div()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .flex_col()
+            .p(px(8.));
+        let (x, y) = match kind {
+            Dialog::Path => (f32::from(self.path_bounds.get().origin.x), 50.),
+            Dialog::Account if self.opener != super::Opener::More => {
+                let b = self.account_anchor.get();
+                (b.left().into(), f32::from(b.bottom()) + 4.)
+            }
+            Dialog::Sections => {
+                let b = self.sections_anchor.get();
+                (b.left().into(), f32::from(b.bottom()) + 4.)
+            }
+            Dialog::Account | Dialog::More => (max_x, 50.),
+            Dialog::ListActions => (max_x - 4., 96.),
+            Dialog::Display => {
+                if self.opener == super::Opener::Sort {
+                    let b = self.sort_anchor.get();
+                    (b.left().into(), f32::from(b.bottom()) + 4.)
+                } else {
+                    let b = self.display_anchor.get();
+                    (f32::from(b.right()) - width, 50.)
+                }
+            }
+            _ => {
+                let layer = layer
+                    .items_center()
+                    .p(px(16.))
+                    .bg(gpui_kit::rgba((style::BG_APP << 8) | 0x99));
+                return match kind {
+                    Dialog::Review => layer.items_end().pt(px(56.)),
+                    Dialog::Search => layer.pt(px((f32::from(viewport.height) * 0.12).min(100.))),
+                    _ => layer.justify_center(),
+                };
+            }
+        };
+        let limit = (f32::from(viewport.height) - 180.).max(8.);
+        layer
+            .items_start()
+            .pl(px(x.clamp(8., max_x)))
+            .pt(px(y.clamp(8., limit)))
+    }
+    pub(super) fn popup(
+        &self,
+        kind: Dialog,
+        layout: &super::Layout,
+        viewport: gpui_kit::Size<gpui_kit::Pixels>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let (title, mut width) = self.dialog_layout(kind);
+        if kind == Dialog::Account && self.opener != super::Opener::More && layout.sidebar > 0. {
+            width = layout.sidebar - 16.;
+        }
+        let menu = kind.menu();
         let body = self.popup_body(kind, cx);
+        // Path scrolls to the selected ancestor by direct child index. For forms,
+        // keep the content at its intrinsic height so short windows can scroll.
+        let body = if kind == Dialog::Path {
+            body.gap_0()
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .child(body.flex_shrink_0().when(menu, gpui_kit::Styled::gap_0))
+        };
+        let header = !menu && !matches!(kind, Dialog::Search | Dialog::Display);
         let card = div()
             .id("popup")
             .role(gpui_kit::Role::Dialog)
@@ -138,67 +320,47 @@ impl Workspace {
             .bg(rgb(style::BG_RAISED))
             .border_1()
             .border_color(rgb(style::BORDER_SUBTLE))
-            .rounded_lg()
+            .rounded(px(if header { 12. } else { 9. }))
             .shadow_lg()
-            .p(px(if kind == Dialog::ListActions { 6. } else { 16. }))
-            .gap(px(12.))
-            .when(kind != Dialog::ListActions, |card| {
-                card.child(
+            .p(px(if menu {
+                4.
+            } else if header {
+                16.
+            } else {
+                10.
+            }))
+            .when(header, |card| {
+                card.gap(px(14.)).child(
                     div()
                         .flex()
                         .items_center()
                         .justify_between()
-                        .child(heading(title))
+                        .flex_shrink_0()
+                        .pb(px(10.))
+                        .border_b_1()
+                        .border_color(rgb(style::BORDER_SUBTLE))
+                        .child(heading(title).text_size(px(15.)))
                         .child(
                             button("Close dialog")
-                                .w(px(28.))
+                                .w(px(26.))
+                                .h(px(26.))
                                 .child(icon("X", style::FG_SECONDARY))
-                                .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
+                                .tooltip(|_, cx| gpui_cn::Tooltip::build("Close (Esc)", cx))
+                                .on_click(cx.listener(|v, _, w, cx| v.close(w, cx)))
+                                .test_support(),
                         ),
                 )
             })
             .child(
-                div()
-                    .id("dialog-body")
+                body.id("dialog-body")
                     .track_scroll(&self.dialog_scroll)
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .child(body),
+                    .overflow_y_scroll(),
             )
             .when(kind == Dialog::Add, |card| {
                 card.children(self.add_actions(cx))
             });
-        div()
-            .absolute()
-            .inset_0()
-            .when(
-                matches!(
-                    kind,
-                    Dialog::Sharing
-                        | Dialog::Manage
-                        | Dialog::Add
-                        | Dialog::Field
-                        | Dialog::Search
-                        | Dialog::Review
-                ),
-                |d| d.bg(gpui_kit::rgba((style::BG_APP << 8) | 0x99)),
-            )
-            .occlude()
-            .flex()
-            .flex_col()
-            .pt(px(if kind == Dialog::ListActions {
-                94.
-            } else {
-                56.
-            }))
-            .pb(px(20.))
-            .px(px(12.))
-            .items_center()
-            .when(
-                matches!(kind, Dialog::Review | Dialog::Display | Dialog::ListActions),
-                gpui_kit::Styled::items_end,
-            )
-            .when(kind == Dialog::Account, gpui_kit::Styled::items_start)
+        self.overlay_layer(kind, viewport, width)
             .child(
                 div()
                     .absolute()
@@ -206,9 +368,11 @@ impl Workspace {
                     .occlude()
                     .on_mouse_down(MouseButton::Left, cx.listener(|v, _, w, cx| v.close(w, cx))),
             )
-            // The trap supplies the AccessKit node ID. Reusing it for another
-            // dialog can make Orca announce the previous dialog's title.
-            .child(card.focus_trap(format!("modal-{title}"), &self.dialog_focus))
+            // AccessKit needs a distinct node for each dialog title.
+            .child(
+                card.focus_trap(format!("modal-{title}"), &self.dialog_focus)
+                    .test_support(),
+            )
     }
     fn popup_body(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
@@ -232,8 +396,7 @@ impl Workspace {
                 body
             }
             Dialog::Manual => body.child(note("Rearranging needs manual order.")).child(
-                button("Switch to manual order")
-                    .child("Switch to manual order")
+                super::controls::action("Switch to manual order", "Switch to manual order")
                     .on_click(cx.listener(|v, _, w, cx| {
                         if let Some(p) = &v.page {
                             v.submit(p.update(json!({"sortMode":"manual","sortDir":p.dir})));
@@ -248,6 +411,7 @@ impl Workspace {
             )),
             Dialog::Shortcuts => Self::shortcuts(body),
             Dialog::Search => self.palette_body(cx),
+            Dialog::Sections => self.section_list(body, cx),
             Dialog::Account => self.account(body, cx),
             Dialog::Display => self.display(body, cx),
             Dialog::ListActions => self.list_actions(body, cx),
@@ -263,6 +427,12 @@ impl Workspace {
                     body = body.child(
                         div()
                             .id(format!("path-{id}"))
+                            .role(gpui_kit::Role::Button)
+                            .aria_label(item.name.clone())
+                            .aria_selected(self.path_cursor == i)
+                            .rounded(px(5.))
+                            .flex_shrink_0()
+                            .h(px(28.))
                             .when(self.path_cursor == i, |d| {
                                 d.rounded_md().bg(rgb(style::BG_SELECTED))
                             })
@@ -273,8 +443,9 @@ impl Workspace {
                             .hover(|d| d.bg(rgb(style::BG_HOVER)))
                             .cursor_pointer()
                             .child(icon(&item.icon, item.color))
-                            .child(item.name.clone())
-                            .on_click(cx.listener(move |v, _, w, cx| v.go(&id, w, cx))),
+                            .child(div().min_w_0().truncate().child(item.name.clone()))
+                            .on_click(cx.listener(move |v, _, w, cx| v.go(&id, w, cx)))
+                            .test_support(),
                     );
                 }
                 body

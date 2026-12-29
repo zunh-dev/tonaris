@@ -545,7 +545,7 @@ impl Workspace {
 
     fn add_tabs(&self, cx: &Context<'_, Self>) -> Div {
         let form = &self.form;
-        let mut tabs = div().flex().gap(px(4.));
+        let mut tabs = super::controls::segmented().w_full().mb(px(6.));
         for (tab, name) in [
             (Tab::Links, "Links"),
             (Tab::Import, "Album list"),
@@ -553,13 +553,7 @@ impl Workspace {
             (Tab::Results, "Results"),
         ] {
             tabs = tabs.child(
-                button(name)
-                    .px(px(12.))
-                    .when(tab == form.tab, |d| {
-                        d.bg(rgb(style::BG_SELECTED))
-                            .text_color(rgb(style::FG_PRIMARY))
-                    })
-                    .child(name)
+                super::controls::segment(name.into(), name, "", tab == form.tab)
                     .on_click(cx.listener(move |v, _, w, cx| v.select_tab(tab, w, cx)))
                     .test_support(),
             );
@@ -575,20 +569,7 @@ impl Workspace {
             .get(&form.destination)
             .map_or_else(|| "Choose a list".into(), |item| item.name.clone());
         body = body.child(
-            button("Destination")
-                .justify_between()
-                .px(px(8.))
-                .bg(rgb(style::BG_PANEL))
-                .child(note("Add to"))
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex()
-                        .gap(px(8.))
-                        .items_center()
-                        .child(div().truncate().child(name))
-                        .child(style::icon("ChevronDown", style::FG_SECONDARY)),
-                )
+            super::toolbar::destination("Destination", "Add to", &name)
                 .on_click(cx.listener(|v, _, w, cx| {
                     v.form.picking = true;
                     v.form.search.update(cx, |q, cx| {
@@ -636,8 +617,7 @@ impl Workspace {
                             .h(px(155.)),
                     );
                 return self.add_error(body).child(
-                    button("Check list")
-                        .child("Check list")
+                    super::controls::action("Check list", "Check list")
                         .on_click(cx.listener(|v, _, _, cx| v.check_list(cx)))
                         .test_support(),
                 );
@@ -670,6 +650,20 @@ impl Workspace {
         if form.picking {
             return None;
         }
+        let has_input = match form.tab {
+            Tab::Links => !form.links.read(cx).value().is_empty(),
+            Tab::Import => !form.options.is_empty(),
+            Tab::Manual => {
+                form.manual.as_ref().is_some_and(|e| e.started(cx))
+                    || form.fields.iter().any(Entry::applied)
+            }
+            _ => return None,
+        };
+        let enabled = match form.tab {
+            Tab::Links => !form.links.read(cx).value().trim().is_empty(),
+            Tab::Import => form.options.iter().any(|o| o.selected),
+            _ => has_input,
+        };
         let label = match form.tab {
             Tab::Links => "Add links".to_owned(),
             Tab::Import if !form.options.is_empty() => format!(
@@ -721,23 +715,19 @@ impl Workspace {
         }
         Some(
             row.child(self.add_error(div().flex_1().min_w_0()))
-                .child(
-                    button("Clear draft")
-                        .child("Clear")
-                        .px(px(6.))
-                        .on_click(cx.listener(|v, _, _, cx| {
+                .when(has_input, |row| {
+                    row.child(button("Clear draft").child("Clear").px(px(6.)).on_click(
+                        cx.listener(|v, _, _, cx| {
                             v.form.discard = true;
                             cx.notify();
-                        })),
-                )
+                        }),
+                    ))
+                })
                 .child(
-                    button("Submit albums")
-                        .px(px(18.))
-                        .h(px(32.))
-                        .bg(rgb(style::ACCENT_FILL))
-                        .text_color(rgb(style::ON_ACCENT))
-                        .child(label)
-                        .on_click(cx.listener(|v, _, w, cx| v.add(w, cx)))
+                    super::toolbar::primary("Submit albums", label, enabled)
+                        .when(enabled, |d| {
+                            d.on_click(cx.listener(|v, _, w, cx| v.add(w, cx)))
+                        })
                         .test_support(),
                 ),
         )
@@ -772,7 +762,13 @@ impl Workspace {
                     .cursor_pointer()
                     .gap(px(9.))
                     .p(px(4.))
-                    .child(if choice.selected { "✓" } else { "○" })
+                    .role(gpui_kit::Role::CheckBox)
+                    .aria_label(choice.item.details.title.clone())
+                    .aria_toggled(choice.selected.into())
+                    .items_center()
+                    .rounded_md()
+                    .hover(|h| h.bg(rgb(style::BG_HOVER)))
+                    .child(super::controls::checkmark(choice.selected))
                     .child(
                         div()
                             .min_w_0()

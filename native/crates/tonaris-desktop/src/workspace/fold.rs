@@ -353,7 +353,7 @@ impl Workspace {
                                     cx.listener(|v, _, w, cx| v.open(Dialog::Groups, w, cx)),
                                 ))
                             })
-                            .child(self.layouts(p, false, cx)),
+                            .child(self.layouts(p, cx)),
                     )
                     .child(main),
             )

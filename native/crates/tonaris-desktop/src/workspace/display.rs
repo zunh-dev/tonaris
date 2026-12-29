@@ -1,6 +1,8 @@
 use super::{
     Dialog, Workspace,
     content::note,
+    controls::{Choices, choice_icon, segmented},
+    dialogs::menu_item,
     page::{self, Page},
     toolbar::button,
 };
@@ -46,76 +48,38 @@ impl Workspace {
             self.send(Action::Edit(vec![command]));
         }
     }
-    fn option(
-        label: &'static str,
-        selected: bool,
-        change: Value,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement {
-        button(label)
-            .px(px(8.))
-            .when(selected, |b| {
-                b.bg(rgb(style::BG_SELECTED))
-                    .text_color(rgb(style::FG_PRIMARY))
-            })
-            .child(label)
-            .on_click(cx.listener(move |v, _, w, cx| {
-                if let Some(p) = &v.page {
-                    v.submit(p.update(change.clone()));
-                }
-                v.close(w, cx);
-            }))
-            .test_support()
-    }
-    pub(super) fn layouts(&self, p: &Page, labeled: bool, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn layouts(&self, p: &Page, cx: &Context<'_, Self>) -> Div {
         let list = self.catalog.items[&p.route].albums();
-        let mut bar = div()
-            .flex()
-            .gap(px(2.))
-            .items_center()
-            .p(px(2.))
-            .rounded_md()
-            .bg(rgb(style::BG_APP));
-        for (name, key, glyph) in [
-            ("Grid", "grid", "LayoutGrid"),
-            ("Rows", "rows", "Rows3"),
-            ("Gatefold", "gatefold", "GalleryHorizontal"),
-        ] {
-            if !list && key == "gatefold" {
+        let mut bar = segmented();
+        for &(name, key) in Choices::Layout(list).options().1 {
+            let Some(glyph) = choice_icon(key) else {
                 continue;
-            }
+            };
             let selected = if p.gatefold {
                 key == "gatefold"
             } else {
                 p.layout == key
             };
-            let mut entry = button(name).when(selected, |b| {
-                b.bg(rgb(style::BG_SELECTED))
-                    .text_color(rgb(style::FG_PRIMARY))
-            });
-            entry = if labeled {
-                entry.flex_1().child(name)
-            } else {
-                entry
+            bar = bar.child(
+                button(name)
                     .w(px(30.))
+                    .h(px(26.))
+                    .rounded(px(4.))
+                    .aria_selected(selected)
+                    .when(selected, |d| d.bg(rgb(style::BG_SELECTED)))
                     .tooltip(move |_, cx| gpui_cn::Tooltip::build(name, cx))
                     .child(icon(
                         glyph,
                         if selected {
                             style::FG_PRIMARY
                         } else {
-                            style::FG_TERTIARY
+                            style::FG_SECONDARY
                         },
                     ))
-            };
-            bar = bar.child(
-                entry
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if let Some(page) = &v.page {
-                            let choices = layout_choice(key, list);
-                            v.submit(page.update(choices));
+                            v.submit(page.update(layout_choice(key, list)));
                         }
-                        v.close(w, cx);
                         v.focus.focus(w, cx);
                     }))
                     .test_support(),
@@ -123,95 +87,75 @@ impl Workspace {
         }
         bar
     }
-    pub(super) fn display(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
-        let Some(p) = &self.page else { return body };
-        let Some(item) = self.catalog.items.get(&p.route) else {
-            return body;
+    pub(super) fn display(&self, body: Div, cx: &Context<'_, Self>) -> Div {
+        let Some(p) = self.visible_page() else {
+            return body.child(note("Loading display options…"));
         };
-        let list = item.albums();
-        if list || item.kind.is_some() || p.route == "root" {
-            let line = || div().flex().gap(px(2.)).items_center();
-            body = body
-                .child(note("Layout"))
-                .child(self.layouts(p, true, cx))
-                .child(note("Sort by").mt(px(6.)));
-            let mut sorts = line();
-            for (name, key) in [
-                if list {
-                    ("Year", "year")
-                } else {
-                    ("Created", "created")
-                },
-                ("Name", "name"),
-                ("Manual", "manual"),
-            ] {
-                sorts = sorts.child(Self::option(
-                    name,
-                    p.sort.as_str() == key,
-                    sort_choice(p, key),
-                    cx,
-                ));
-            }
-            body = body.child(sorts);
-            if p.sort != SortMode::Manual {
-                let (asc, desc) = if p.sort == SortMode::Name {
-                    ("A to Z", "Z to A")
-                } else {
-                    ("Oldest first", "Newest first")
-                };
-                body = body.child(
-                    line()
-                        .child(Self::option(
-                            asc,
-                            p.dir.as_str() == "asc",
-                            json!({"sortMode":p.sort,"sortDir":"asc"}),
-                            cx,
-                        ))
-                        .child(Self::option(
-                            desc,
-                            p.dir.as_str() == "desc",
-                            json!({"sortMode":p.sort,"sortDir":"desc"}),
-                            cx,
-                        )),
-                );
-            } else if !p.order.is_empty() {
-                body = body.child(
-                    button("Move to position")
-                        .child("Move to position…")
-                        .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Position, w, cx)))
-                        .test_support(),
-                );
-            }
-            if list {
-                body = body.child(note("Group by").mt(px(6.))).child(
-                    line()
-                        .child(Self::option(
-                            "None",
-                            !p.grouped,
-                            json!({"grouped":false}),
-                            cx,
-                        ))
-                        .child(Self::option(
-                            "Release type",
-                            p.grouped,
-                            json!({"grouped":true}),
-                            cx,
-                        )),
-                );
-            }
-            body = body.child(div().h(px(1.)).bg(rgb(style::BORDER_SUBTLE)));
-            body = Self::defaults(body, p, list, cx);
-        } else {
-            body = body.child(button("Toggle sidebar").child("Toggle sidebar").on_click(
-                cx.listener(|v, _, w, cx| {
-                    v.close(w, cx);
-                    v.toggle_sidebar(w, cx);
+        let list = self.catalog.items[&p.route].albums();
+        let mut fields = super::controls::column()
+            .gap(px(12.))
+            .p(px(4.))
+            .flex_shrink_0()
+            .child(
+                Choices::Sort(list).group("", p.sort.as_str(), cx, |v, key, _, _| {
+                    if let Some(page) = &v.page {
+                        v.submit(page.update(sort_choice(page, key)));
+                    }
                 }),
+            );
+        if p.sort != SortMode::Manual {
+            fields =
+                fields.child(
+                    Choices::Direction.group("", p.dir.as_str(), cx, |v, key, _, _| {
+                        if let Some(page) = &v.page {
+                            v.submit(page.update(json!({"sortMode":page.sort,"sortDir":key})));
+                        }
+                    }),
+                );
+        } else if !p.order.is_empty() {
+            fields = fields.child(
+                menu_item("Move to position", "Move to position…", "MoveVertical")
+                    .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Position, w, cx)))
+                    .test_support(),
+            );
+        }
+        if list {
+            fields = fields.child(Choices::Grouping.group(
+                "",
+                if p.grouped { "true" } else { "false" },
+                cx,
+                |v, key, _, _| {
+                    if let Some(page) = &v.page {
+                        v.submit(page.update(json!({"grouped":key=="true"})));
+                    }
+                },
             ));
         }
-        body
+        fields = fields.child(Choices::Layout(list).group(
+            "display",
+            if p.gatefold { "gatefold" } else { &p.layout },
+            cx,
+            move |v, key, _, _| {
+                if let Some(page) = &v.page {
+                    v.submit(page.update(layout_choice(key, list)));
+                }
+            },
+        ));
+        self.defaults(
+            body.gap_0()
+                .child(self.reveal.group(
+                    "display-fields",
+                    fields.mb(px(6.)),
+                    &self.dialog_scroll,
+                    cx,
+                ))
+                .child(super::dialogs::rule()),
+            &p,
+            list,
+            cx,
+        )
     }
-    fn defaults(mut body: Div, p: &Page, list: bool, cx: &Context<'_, Self>) -> Div {
+    fn defaults(&self, mut body: Div, p: &Page, list: bool, cx: &Context<'_, Self>) -> Div {
         let clear = if list {
             json!({"sortMode":null,"sortDir":null,"grouped":null,"layout":null,"gatefold":null})
         } else {
@@ -222,19 +166,35 @@ impl Workspace {
         } else {
             json!({"folderSortMode":p.sort,"folderSortDir":p.dir,"folderLayout":p.layout})
         };
-        body = body
-            .child(Self::option("Use account defaults", false, clear, cx))
-            .child(
-                button("Save as my default")
-                    .child("Save as my default")
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        if let Some(p) = &v.page {
-                            v.submit(page::patch(None, &p.defaults, defaults.clone()));
-                        }
-                        v.close(w, cx);
-                    }))
-                    .test_support(),
+        for (name, glyph, source, changes, is_reset) in [
+            ("Use account defaults", "RotateCcw", &p.saved, clear, true),
+            ("Save as my default", "Save", &p.defaults, defaults, false),
+        ] {
+            let enabled = changes
+                .as_object()
+                .is_some_and(|fields| fields.iter().any(|(key, value)| source[key] != *value));
+            body = body.child(
+                self.reveal.group(
+                    name,
+                    super::dialogs::menu_option(name, name, glyph, enabled)
+                        .when(enabled, |d| {
+                            d.on_click(cx.listener(move |v, _, w, cx| {
+                                if let Some(page) = v.visible_page() {
+                                    v.submit(if is_reset {
+                                        page.update(changes.clone())
+                                    } else {
+                                        page::patch(None, &page.defaults, changes.clone())
+                                    });
+                                }
+                                v.close(w, cx);
+                            }))
+                        })
+                        .test_support(),
+                    &self.dialog_scroll,
+                    cx,
+                ),
             );
+        }
         body
     }
     fn header_controls(quiet: bool, cx: &Context<'_, Self>) -> Div {

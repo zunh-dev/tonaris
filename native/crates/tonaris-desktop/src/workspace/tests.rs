@@ -217,6 +217,7 @@ pub async fn live(
         refused: None,
         copy: session.snapshot(),
         name: user.name.clone(),
+        avatar_hue: user.avatar_hue,
         artwork: None,
         creator: user.creator,
         inbox: Some(Arc::new(inbox)),
@@ -384,6 +385,7 @@ fn exercise_reset(cx: &mut TestAppContext) -> anyhow::Result<()> {
             refused: None,
             copy,
             name: "Robin".into(),
+            avatar_hue: None,
             artwork: None,
             creator: false,
             inbox: None,
@@ -533,6 +535,10 @@ fn exercise_display(cx: &mut TestAppContext) -> anyhow::Result<()> {
             }
             assert!(!w.find_all(control).is_empty(), "missing {control}");
             w.click(control, cx);
+            if !matches!(control, "Rows" | "Gatefold") {
+                assert!(shell.read(cx).dialog == Some(Dialog::Display));
+                w.press("escape", cx);
+            }
         })?;
         let updates = std::iter::from_fn(|| rx.try_recv().ok())
             .find_map(|e| {
