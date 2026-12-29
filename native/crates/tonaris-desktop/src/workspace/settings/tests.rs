@@ -2,6 +2,7 @@ use super::super::tests::{demo_window, take_edits};
 use super::*;
 use crate::backend::read;
 use anyhow::{Context as _, Error, Result};
+use gpui_kit::Focusable as _;
 use gpui_kit::{TestAppContext, test::TestWindowExt as _};
 use std::path::Path;
 
@@ -216,6 +217,11 @@ fn exercise(cx: &mut TestAppContext) -> Result<()> {
         };
         assert!(profile::changes(&profile, "", "", None).is_err());
         assert!(profile::changes(&profile, "Robin", "", Some(60)).is_ok());
+        let text = "a".repeat(158) + "  b";
+        assert_eq!(
+            profile::changes(&profile, "Owner", &text, None).map_err(Error::msg)?[0].1["about"],
+            "a".repeat(158) + " b"
+        );
         let scope = serde_json::from_value(json!({"operation":"delete_albums",
             "albums":[{"id":"x","title":"My album","artist":"My artist",
             "lists":[{"id":"y","name":"My list"}]}],
@@ -225,7 +231,66 @@ fn exercise(cx: &mut TestAppContext) -> Result<()> {
         for key in ["My album", "My artist", "My list", "Maya", "30 days"] {
             assert!(summary.contains(key));
         }
+        shell.update(cx, |v, cx| {
+            v.library.demo = None;
+            v.settings.data = Some(Content::Profile(profile));
+            v.settings.primary.read(cx).focus_handle(cx).focus(w, cx);
+        });
+        w.render_frame(cx);
+        w.input("vce", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).settings.value(cx), "vce");
+        assert!(shell.read(cx).dialog.is_none());
+        assert!(shell.read(cx).settings.has_profile_draft(cx));
+        let approval: wire::Approval = serde_json::from_value(json!({
+            "id":"a", "clientName":"Client","state":"pending","scope":scope, "decidedAt":null,
+            "summary":"Delete one album","consequences":["Move to Trash"],
+            "expiresAt":"2099-01-01T00:00:00Z"
+        }))?;
+        shell.update(cx, |v, cx| {
+            v.select_area(Area::Approval("a".into()), w, cx);
+            v.settings.data = Some(Content::Approval(Box::new(approval)));
+        });
         Ok(())
     })??;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| -> Result<()> {
+        w.render_frame(cx);
+        assert_eq!(w.find_all("scope-0").len(), 1);
+        assert_eq!(w.find_all("Approve").len(), 1);
+        shell.update(cx, |v, cx| {
+            if let Some(Content::Approval(a)) = &mut v.settings.data {
+                a.expires_at = "2020-01-01T00:00:00Z".into();
+                cx.notify();
+            }
+        });
+        w.render_frame(cx);
+        assert!(w.find_all("Approve").is_empty());
+        assert!(w.find_all("Decline").is_empty());
+        deletion_confirmation(&shell, w, cx)?;
+        Ok(())
+    })??;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find_all("permanent-delete").len(), 1);
+    })?;
+    Ok(())
+}
+fn deletion_confirmation(shell: &Entity<Workspace>, w: &mut Window, cx: &mut App) -> Result<()> {
+    let me = serde_json::from_value(
+        json!({"id":"member","email":"a@example.test","avatarHue":null,
+    "displayName":"Owner","termsAgreed":true,"role":"user","about":null}),
+    )?;
+    shell.update(cx, |v, cx| {
+        v.select_area(Area::Account, w, cx);
+        v.settings.data = Some(Content::Account(
+            me,
+            vec![],
+            wire::EmailChange { change: None },
+        ));
+        v.settings.form = Form::Delete;
+        v.settings.secondary = input("A@EXAMPLE.TEST".into(), w, cx);
+    });
     Ok(())
 }

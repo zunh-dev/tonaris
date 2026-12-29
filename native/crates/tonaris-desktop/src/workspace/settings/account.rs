@@ -36,7 +36,14 @@ impl Workspace {
             );
         }
         body = self.email_change(body, a, email, cx);
-        body = body.child(title("Passkeys"));
+        body = body
+            .child(line().child(press(
+                "recovery-help",
+                "Lost access to your email?",
+                cx,
+                |v, _, _| v.send(Action::RecoveryHelp),
+            )))
+            .child(title("Passkeys"));
         for k in keys {
             let id = k.id.clone();
             let key = id.clone();
@@ -91,6 +98,9 @@ impl Workspace {
                     })),
             )
             .child(block().child(title("Danger zone")));
+        self.danger(body, cx)
+    }
+    fn danger(&self, body: Div, cx: &Context<'_, Self>) -> Div {
         if self.library.creator {
             return body.child(muted(
                 "The creator’s account runs admissions and can’t be deleted.",
@@ -114,7 +124,9 @@ impl Workspace {
         let mut body=body.child(title("Delete your account?"))
             .child(muted("Your whole collection, including Unsorted and Trash, your preferences and saved references will be removed permanently. Unsent changes and local drafts will be lost."))
             .child(muted("Shared content will become unavailable to everyone, including guests. All AI connections, passkeys and sign-ins will end. There’s no grace period or recovery from Trash."))
-            .child(title("Download your data first"));
+            .child(muted("Deleted data disappears from encrypted backups within 30 days. If a backup is restored, deletion is reapplied before the service reopens."))
+            .child(title("Download your data first"))
+            .child(muted("This ZIP is for your records. Tonaris can’t restore it."));
         body = self
             .export_controls(body, cx)
             .child(muted(format!("To confirm, type {}.", a.email)))
@@ -123,7 +135,7 @@ impl Workspace {
             v.settings.form = Form::Normal;
         }));
         if !self.library.creator
-            && self.settings.other(cx) == a.email
+            && self.settings.other(cx).eq_ignore_ascii_case(&a.email)
             && !self.settings.download.busy()
         {
             buttons = buttons.child(

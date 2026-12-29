@@ -50,13 +50,19 @@ describe("/healthz", () => {
 test("the public desktop update check reports a configured minimum or null", async () => {
   expect((await api.v1.clients.desktop.get()).data).toEqual({ minimumVersion: null });
   const configured = createApp({
-    config: apiConfig({ DESKTOP_MIN_VERSION: "1.3.2" }),
+    config: apiConfig({
+      DESKTOP_MIN_VERSION: "1.3.2",
+      FEEDBACK_URL: "https://feedback.example",
+      FEEDBACK_CALLBACK_URL: "https://login.fider.io/oauth/_abc/callback",
+      FEEDBACK_CLIENT_SECRET: "test".repeat(12),
+    }),
     auth,
     db,
     email,
   });
   expect(await (await configured.handle("/v1/clients/desktop")).json()).toEqual({
     minimumVersion: "1.3.2",
+    feedbackUrl: "https://feedback.example/oauth/_abc?redirect=https%3A%2F%2Ffeedback.example%2F",
   });
 });
 

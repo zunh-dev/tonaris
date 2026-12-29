@@ -90,6 +90,21 @@ impl Area {
     const fn local(&self) -> bool {
         matches!(self, Self::Preferences | Self::Data | Self::Fields)
     }
+    fn failure(&self, error: &anyhow::Error) -> &'static str {
+        let status = error
+            .downcast_ref::<reqwest::Error>()
+            .and_then(reqwest::Error::status);
+        match (self, status.map(|s| s.as_u16())) {
+            (Self::Approval(_), Some(403)) => "This request belongs to another account.",
+            (Self::Approval(_), Some(404)) => "There is no such request.",
+            (Self::Proposal(_), Some(403 | 404 | 410)) => {
+                "This proposal has expired or is unavailable."
+            }
+            _ => {
+                "Couldn’t open this page. Check the connection and that you’re using the right account."
+            }
+        }
+    }
     async fn read(&self, api: &Client) -> anyhow::Result<Content> {
         use backend::read;
         Ok(match self {
@@ -196,8 +211,17 @@ pub(super) struct Settings {
     hue: Option<u64>,
     download: download::Download,
     profile_name: Option<String>,
+    finder: profile::Finder,
+    profile_saves: profile::Pending,
 }
 impl Settings {
+    pub fn focused(&self, w: &Window, cx: &App) -> bool {
+        use gpui_kit::Focusable as _;
+        self.area.is_some()
+            && [&self.primary, &self.secondary, &self.query]
+                .iter()
+                .any(|e| e.read(cx).focus_handle(cx).is_focused(w))
+    }
     pub fn new(w: &mut Window, cx: &mut Context<'_, Workspace>) -> Self {
         Self {
             area: None,
@@ -217,6 +241,8 @@ impl Settings {
             hue: None,
             download: download::Download::default(),
             profile_name: None,
+            finder: profile::Finder::default(),
+            profile_saves: profile::Pending::default(),
         }
     }
     fn reset(&mut self, w: &mut Window, cx: &mut Context<'_, Workspace>) {
@@ -229,6 +255,7 @@ impl Settings {
         self.primary = input(String::new(), w, cx);
         self.secondary = input(String::new(), w, cx);
         self.query = input(String::new(), w, cx);
+        self.finder = profile::Finder::default();
         self.selected.clear();
         self.disconnect = false;
     }
@@ -237,6 +264,9 @@ impl Settings {
     }
     fn other(&self, cx: &App) -> String {
         self.secondary.read(cx).value().trim().to_owned()
+    }
+    fn set_name(&mut self, me: &wire::Account) {
+        self.profile_name = Some(me.display_name.as_ref().unwrap_or(&me.email).clone());
     }
     pub fn name<'a>(&'a self, original: &'a str) -> &'a str {
         self.profile_name.as_deref().unwrap_or(original)
@@ -267,6 +297,9 @@ impl Workspace {
             .as_ref()
             .is_some_and(|a| a.route() == route)
         {
+            if self.settings.area == Some(Area::Profile) {
+                self.find_favorites(cx);
+            }
             return;
         }
         let area = match route {
@@ -342,53 +375,56 @@ impl Workspace {
         };
         let job = remote
             .runtime
-            .spawn(async move { area.read(&remote.api).await });
-        self.settings.loading=Some(cx.spawn_in(w,async move |view,cx|{
-            let answer=job.await;
-            let _=view.update_in(cx,|v,w,cx|{
-                v.settings.loading=None;
-                if let Ok(Ok(data))=answer{
-                    if let Content::Profile(profile)=&data{
-                        v.settings.primary=input(profile.me.display_name.clone().unwrap_or_default(),w,cx);
-                        v.settings.secondary=input(profile.me.about.clone().unwrap_or_default(),w,cx);
-                        v.settings.hue=profile.me.avatar_hue;
+            .spawn(async move { area.read(&remote.api).await.map_err(|e| area.failure(&e)) });
+        self.settings.loading = Some(cx.spawn_in(w, async move |view, cx| {
+            let answer = job.await;
+            let _ = view.update_in(cx, |v, w, cx| {
+                v.settings.loading = None;
+                match answer {
+                    Ok(Ok(data)) => v.received_section(data, w, cx),
+                    failure => {
+                        v.settings.data = None;
+                        let message = failure
+                            .ok()
+                            .and_then(Result::err)
+                            .unwrap_or("Couldn’t open this page. Try again.");
+                        v.settings.notice = Some(message.into());
                     }
-                    if matches!(data,Content::Approval(_)|Content::Proposal(_)|Content::Queue(_)|Content::Connections(..)){v.start_clock(cx);}
-                    v.settings.data=Some(data);
-                }else{
-                    v.settings.data=None;
-                    v.settings.notice=Some("Couldn’t open this page. Check the connection and that you’re using the right account.".into());
                 }
                 cx.notify();
             });
         }));
     }
-    pub(super) fn inbox_settings(&self, cx: &Context<'_, Self>) {
-        if self.library.offline
-            || !matches!(self.settings.area, Some(Area::Queue | Area::Connections))
-            || self.settings.sending.is_some()
-        {
-            return;
-        }
-        let Some(remote) = self.library.artwork.clone() else {
-            return;
-        };
-        let job = remote.runtime.spawn(async move {
-            backend::read::<wire::Approvals>(&remote.api, "/v1/approvals").await
-        });
-        cx.spawn(async move |view, cx| {
-            if let Ok(Ok(rows)) = job.await {
-                let _ = view.update(cx, |v, cx| {
-                    if let Some(Content::Queue(q) | Content::Connections(_, q)) =
-                        &mut v.settings.data
-                    {
-                        *q = rows;
-                        cx.notify();
-                    }
-                });
+    fn received_section(&mut self, data: Content, w: &mut Window, cx: &mut Context<'_, Self>) {
+        match &data {
+            Content::Profile(profile) => {
+                let name = profile.me.display_name.clone().unwrap_or_default();
+                let about = profile.me.about.clone().unwrap_or_default();
+                self.settings.primary = input(name, w, cx);
+                self.settings.secondary = input(about, w, cx);
+                self.settings.hue = profile.me.avatar_hue;
+                self.settings.set_name(&profile.me);
+                self.settings.watch_profile(w, cx);
             }
-        })
-        .detach();
+            Content::Account(account, ..) => self.settings.set_name(account),
+            Content::Approval(_)
+            | Content::Proposal(_)
+            | Content::Queue(_)
+            | Content::Connections(..) => self.start_clock(cx),
+            _ => (),
+        }
+        self.settings.data = Some(data);
+    }
+    pub(super) fn inbox_settings(&mut self) {
+        if let Some(Content::Queue(q) | Content::Connections(_, q)) = &mut self.settings.data
+            && let Some(fresh) = self
+                .library
+                .inbox
+                .as_ref()
+                .and_then(|inbox| inbox.approvals.as_ref())
+        {
+            q.clone_from(fresh);
+        }
     }
     fn ask(&mut self, prompt: String, call: Call) {
         self.settings.form = Form::Confirm(prompt, call);

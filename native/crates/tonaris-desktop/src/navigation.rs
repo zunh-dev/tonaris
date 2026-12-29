@@ -18,7 +18,7 @@ use tonaris_sync::{
 pub struct Inbox {
     pub shared: Option<Shared>,
     pub invitations: usize,
-    pub approvals: usize,
+    pub approvals: Option<tonaris_sync::core::wire::Approvals>,
 }
 
 #[derive(Clone, Debug)]
@@ -159,7 +159,7 @@ impl Catalog {
                 "approvals",
                 "Pending approvals",
                 "ShieldCheck",
-                Some(inbox.approvals),
+                Some(inbox.approvals.as_ref().map_or(0, |q| q.approvals.len())),
             ),
             ("history", "History", "History", None),
             ("map", "Collection map", "Orbit", None),

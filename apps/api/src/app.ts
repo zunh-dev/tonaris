@@ -81,6 +81,7 @@ function v1(
       | "clientIpHeader"
       | "commit"
       | "desktopMinVersion"
+      | "feedbackUrl"
     >;
     db: Database;
     hub: SyncHub;
@@ -113,6 +114,9 @@ function v1(
       "/clients/desktop",
       {
         response: z.object({
+          feedbackUrl: z.string().optional().meta({
+            description: "Public sign-in link for the feedback board, when configured.",
+          }),
           minimumVersion: z.string().nullable().meta({
             description: "Oldest supported desktop version, or null when no update is required.",
           }),
@@ -123,7 +127,10 @@ function v1(
           operationId: "getDesktopVersion",
         },
       },
-      () => ({ minimumVersion: config.desktopMinVersion }),
+      () => ({
+        minimumVersion: config.desktopMinVersion,
+        ...(config.feedbackUrl ? { feedbackUrl: config.feedbackUrl } : {}),
+      }),
     )
     .use(supportRoutes({ supportEmail: config.supportEmail }))
     .use(meRoutes(session, { db, artwork }))

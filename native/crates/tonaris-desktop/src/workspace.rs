@@ -1007,6 +1007,9 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if self.dialog.is_none() && self.settings.focused(w, cx) {
+            return;
+        }
         if self.dialog.is_some() {
             self.dialog_key(e, w, cx);
             return;

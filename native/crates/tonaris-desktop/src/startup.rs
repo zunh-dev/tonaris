@@ -83,6 +83,7 @@ pub enum Screen {
 }
 
 pub struct Endpoints {
+    pub feedback: Option<String>,
     pub web: String,
     pub origin: String,
 }
@@ -139,7 +140,8 @@ pub enum Action {
     Privacy,
     Download,
     Help,
-    Feedback,
+    Feedback(String),
+    RecoveryHelp,
     NewKey,
     Edit(Vec<Mutation>),
     RecordUndo(serde_json::Value, bool, mpsc::UnboundedSender<bool>),
@@ -243,7 +245,8 @@ impl Controller {
     async fn next(&mut self) -> Option<Action> {
         loop {
             let url = match self.actions.recv().await? {
-                Action::Feedback => "https://feedback.tonaris.app/".into(),
+                Action::Feedback(link) => link,
+                Action::RecoveryHelp => format!("{}/help/recovery", self.options.web),
                 Action::NewKey => format!("{}/settings/account", self.options.web),
                 Action::Help => format!("{}/help", self.options.web),
                 Action::Terms => format!("{}/terms", self.options.web),
@@ -430,8 +433,14 @@ impl Controller {
                 sleep(Duration::from_secs(1)).await;
                 continue;
             }
-            if !matches!(self.next().await, Some(Action::Retry)) {
-                break;
+            loop {
+                match self.next().await {
+                    Some(Action::Retry) => break,
+                    Some(Action::Cancel) | None => return,
+                    // Window focus and navigation events from before sign-out
+                    // must not discard the only copy of the progress token.
+                    _ => (),
+                }
             }
             retry = status == Phase::Failed;
         }
@@ -445,6 +454,7 @@ impl Controller {
     ) -> Remote {
         Remote {
             endpoints: Arc::new(Endpoints {
+                feedback: auth.feedback.get().cloned(),
                 origin: auth.origin.clone(),
                 web: self.options.web.clone(),
             }),
@@ -584,6 +594,36 @@ async fn sign_out(auth: &Auth, account: Paths) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn stale_inbox_does_not_dismiss_deletion() -> anyhow::Result<()> {
+        let (send, actions) = mpsc::unbounded_channel();
+        let (screens, states) = watch::channel(Screen::Starting);
+        let mut controller = Controller {
+            deletion: None,
+            actions,
+            screens,
+            options: Options {
+                api: String::new(),
+                web: String::new(),
+                demo: false,
+                smoke: false,
+                preset: None,
+            },
+        };
+        send.send(Action::ReloadInbox).map_err(|_| Fault::Local)?;
+        let token = zeroize::Zeroizing::new("temporary".to_owned());
+        let done = tokio::time::timeout(
+            Duration::from_millis(100),
+            controller.follow_deletion("", &token),
+        )
+        .await;
+        assert!(matches!(
+            *states.borrow(),
+            Screen::Deletion(crate::deletion::Status::Unknown)
+        ));
+        assert!(done.is_err());
+        Ok(())
+    }
     use super::*;
     use serde_json::json;
     #[tokio::test]

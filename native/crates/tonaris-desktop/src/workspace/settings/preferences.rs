@@ -7,11 +7,7 @@ fn command(defaults: &Value, key: &str, value: &Value) -> Option<wire::Mutation>
         "hiddenServices" => "defaults.setHiddenServices",
         "linkTarget" => "defaults.setLinkTarget",
         "layout" => {
-            let change = if value == "gatefold" {
-                json!({"gatefold":true,"layout":defaults["layout"]})
-            } else {
-                json!({"gatefold":false,"layout":value})
-            };
+            let change = super::super::display::layout_choice(value.as_str()?, true);
             return page::patch(None, defaults, change);
         }
         _ => return page::patch(None, defaults, json!({(key):value})),

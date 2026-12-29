@@ -120,6 +120,7 @@ pub struct Auth {
     vault: Vault,
     http: reqwest::Client,
     state: Mutex<State>,
+    pub feedback: std::sync::OnceLock<String>,
 }
 impl Auth {
     pub fn new(origin: &str, vault: Vault) -> Result<Arc<Self>> {
@@ -134,6 +135,7 @@ impl Auth {
             vault,
             http,
             state: Mutex::default(),
+            feedback: std::sync::OnceLock::new(),
         }))
     }
 
@@ -185,14 +187,20 @@ impl Auth {
             .send()
             .await
             .map_err(|_| Fault::Offline)?;
-        let required = response
+        let settings = response
             .error_for_status()
             .map_err(|_| Fault::Server)?
             .json::<DesktopVersion>()
             .await
-            .map_err(|_| Fault::Server)?
-            .minimum_version;
-        let Some(minimum) = required else {
+            .map_err(|_| Fault::Server)?;
+        if let Some(link) = settings.feedback_url
+            && let Ok(url) = url::Url::parse(&link)
+            && matches!(url.scheme(), "https" | "http")
+            && url.has_host()
+        {
+            let _ = self.feedback.set(link);
+        }
+        let Some(minimum) = settings.minimum_version else {
             return Ok(None);
         };
         let running =
@@ -533,10 +541,14 @@ mod tests {
                 &server,
                 "/v1/clients/desktop",
                 200,
-                r#"{"minimumVersion":"1.0.0"}"#
+                r#"{"minimumVersion":"1.0.0","feedbackUrl":"https://feedback.example/oauth/_abc"}"#
             )
         );
         assert_eq!(min?.as_deref(), Some("1.0.0"));
+        assert_eq!(
+            auth.feedback.get().map(String::as_str),
+            Some("https://feedback.example/oauth/_abc")
+        );
         assert!(!request?.contains("authorization:"));
         Ok(())
     }

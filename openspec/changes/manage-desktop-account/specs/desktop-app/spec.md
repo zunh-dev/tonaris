@@ -213,8 +213,8 @@ Desktop SHALL provide a route to feedback. (FR-11.15)
 
 #### Scenario: Feedback link in the workspace
 
-- **WHEN** a user follows the feedback link
-- **THEN** the board opens in their browser
+- **WHEN** the server advertises its feedback link and a user follows it
+- **THEN** the board opens in their browser through Tonaris sign-in
 
 ### Requirement: Profile details
 

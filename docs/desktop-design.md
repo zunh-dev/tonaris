@@ -169,7 +169,7 @@ Open Settings at Preferences with six sections in keyboard order. Keep the secti
 5. **Connections** shows AI clients, mode, creation, last use, setup and Revoke. Keep desktop sign-ins separate.
 6. **Account** lists passkeys with rename and removal. Open web Settings to register one. Show both steps for email change. Keep deletion separate, offer export and show progress after confirmation. Warn about unsent edits before sign-out. Put Terms and Privacy in the account menu and welcome screen.
 
-As built in #735, **Download your data** saves a ZIP to the location you choose. Activity shows progress while you use other sections. An interrupted download leaves any existing file intact. To register a passkey, open web Settings from Account and return here to manage it. Connections lists AI clients. The list of other signed-in apps awaits #530.
+As built in #735, the name and About save when you leave the field. Picking a color saves it immediately. **Download your data** saves a ZIP to the location you choose. Activity shows progress while you use other sections. An interrupted download leaves any existing file intact. To register a passkey, open web Settings from Account and return here to manage it. Connections lists AI clients. The list of other signed-in apps awaits #530.
 
 In Album, unused fields appear in **Add field**. Applied fields show a value or **Empty**. Show unresolved values as unknown. Clearing a value keeps its field. Removing the field clears its value and returns it to Add field. Provide a text area with counter, decimal input, date picker, Yes or No, single choice and multiple choice.
 

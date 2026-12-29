@@ -69,6 +69,10 @@
                   "$schema": "https://json-schema.org/draft/2020-12/schema",
                   "type": "object",
                   "properties": {
+                    "feedbackUrl": {
+                      "description": "Public sign-in link for the feedback board, when configured.",
+                      "type": "string"
+                    },
                     "minimumVersion": {
                       "description": "Oldest supported desktop version, or null when no update is required.",
                       "type": [

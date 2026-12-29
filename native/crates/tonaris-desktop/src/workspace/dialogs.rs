@@ -26,13 +26,21 @@ impl Workspace {
         if self.library.demo.is_some() {
             body = body.child(note("Demo · Changes last until you close this window."));
         }
-        for (label, action) in [
-            ("Terms", Action::Terms),
-            ("Privacy", Action::Privacy),
-            ("Help", Action::Help),
-            ("Feedback", Action::Feedback),
-            ("Sign out", Action::SignOut),
-        ] {
+        let board = self
+            .library
+            .artwork
+            .as_ref()
+            .and_then(|r| r.endpoints.feedback.as_ref());
+        for (label, action) in board
+            .map(|url| ("Feedback and ideas", Action::Feedback(url.clone())))
+            .into_iter()
+            .chain([
+                ("Terms", Action::Terms),
+                ("Privacy", Action::Privacy),
+                ("Help", Action::Help),
+                ("Sign out", Action::SignOut),
+            ])
+        {
             if matches!(action, Action::SignOut) && self.library.demo.is_some() {
                 continue;
             }

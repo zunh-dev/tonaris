@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::TestSupportExt as _;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use wire::{Approval, ApprovalScope, Approvals, Connection, KnownSharing, Proposal, Sharing};
 
@@ -129,7 +130,7 @@ pub(super) fn scope_lines(s: &ApprovalScope) -> Vec<String> {
             Sharing::Unknown(_) => "Unknown sharing effect. Update Tonaris to review.".to_owned(),
         });
     }
-    lines.extend(s.checks.iter().flatten().cloned());
+    // Checks bind the decision to the exact field usage. They are opaque to the user.
     if s.recoverable_days > 0 {
         lines.push(format!(
             "Recoverable from Trash for {} days.",
@@ -305,8 +306,13 @@ impl Workspace {
             }));
         }
         body = body.child(muted(expiry(&a.expires_at)));
-        for effect in scope_lines(&a.scope) {
-            body = body.child(muted(effect));
+        for (index, effect) in scope_lines(&a.scope).into_iter().enumerate() {
+            body = body.child(
+                muted(&effect)
+                    .id(format!("scope-{index}"))
+                    .aria_label(effect)
+                    .test_support(),
+            );
         }
         for effect in &a.consequences {
             body = body.child(title(effect));
@@ -338,7 +344,10 @@ impl Workspace {
                         );
                     }
                 })
-                .when(decision == "approve", |b| b.text_color(rgb(style::DANGER))),
+                .when(
+                    decision == "approve" && a.scope.operation.as_str() != "confirm_match",
+                    |b| b.text_color(rgb(style::DANGER)),
+                ),
             );
         }
         body.child(actions)
@@ -359,6 +368,9 @@ impl Workspace {
             } else {
                 p.state.as_str().to_owned()
             }));
+        body = body.child(muted(
+            "People with access to shared albums and lists can see the changes you apply.",
+        ));
         for (i, item) in p.items.iter().enumerate() {
             let Ok(n) = u64::try_from(i + 1) else {
                 continue;
@@ -368,7 +380,13 @@ impl Workspace {
                 row = row.child(muted(text));
             }
             if !item.after.is_empty() {
-                row = row.child(muted(format!("Requires changes {:?}", item.after)));
+                let required = item
+                    .after
+                    .iter()
+                    .map(u64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                row = row.child(muted(format!("Requires changes {required}")));
             }
             if let Some(outcome) = &item.outcome {
                 row = row.child(title(outcome));

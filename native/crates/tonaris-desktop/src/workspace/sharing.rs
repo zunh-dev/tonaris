@@ -180,7 +180,7 @@ impl Workspace {
         self.sharing.query = input(String::new(), w, cx);
     }
     pub(super) fn refresh_access(&mut self, cx: &Context<'_, Self>) {
-        self.inbox_settings(cx);
+        self.inbox_settings();
         let Some(place) = &self.sharing.place else {
             return;
         };

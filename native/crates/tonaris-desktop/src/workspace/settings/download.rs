@@ -1,7 +1,10 @@
 use super::*;
 use std::path::{Path, PathBuf};
 use tokio::io::AsyncWriteExt as _;
-use tonaris_sync::core::{tables::MAX_ALBUMS, wire::TrashUnitKind};
+use tonaris_sync::core::{
+    tables::{MAX_ALBUMS, MAX_EXPORTS_PER_HOUR},
+    wire::TrashUnitKind,
+};
 
 #[derive(Default)]
 pub(super) struct Download {
@@ -26,10 +29,10 @@ pub(super) async fn save(api: &Client, path: &Path, progress: impl Fn(u64)) -> R
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.parse::<u64>().ok());
         return Err(seconds.map_or_else(
-            || "Five exports per hour. Try again later.".into(),
+            || format!("{MAX_EXPORTS_PER_HOUR} exports per hour. Try again later."),
             |s| {
                 format!(
-                    "Five exports per hour. Try again in {} min.",
+                    "{MAX_EXPORTS_PER_HOUR} exports per hour. Try again in {} min.",
                     s.div_ceil(60)
                 )
             },
@@ -187,7 +190,7 @@ impl Workspace {
                 .child(div().h_full().bg(rgb(style::WARNING)).w(fraction(trash))))
             .child(title("Export your collection"))
             .child(muted("One ZIP contains an offline viewer, a Markdown outline, JSON with its schema and a README. It includes your saved albums, links, lists, folders, custom fields, Unsorted and Trash."))
-            .child(muted("Shared with me, invitations, account details and sign-in information stay out. Finish syncing pending edits before exporting. You can download five times an hour."));
+            .child(muted(format!("Shared with me, invitations, account details and sign-in information stay out. Finish syncing pending edits before exporting. You can download {MAX_EXPORTS_PER_HOUR} times an hour.")));
         self.export_controls(body, cx)
     }
     pub(in crate::workspace) fn export_status(&self) -> Option<Div> {
