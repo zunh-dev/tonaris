@@ -5,7 +5,6 @@ use super::{
     toolbar::button,
 };
 use crate::style::{self, icon};
-use gpui_cn::Input;
 use gpui_kit::{
     Div, MouseButton, TestSupportExt as _, Window, div, linear_color_stop, linear_gradient,
     prelude::*, px, rgb,
@@ -84,7 +83,7 @@ impl Workspace {
                     index + 1 - span.start,
                     span.len()
                 )))
-                .child(Input::new(&self.index))
+                .child(style::input(&self.index).accessibility_label("Position"))
                 .child(
                     button("Move")
                         .child("Move")
@@ -92,7 +91,7 @@ impl Workspace {
                         .test_support(),
                 );
         }
-        body = body.child(Input::new(&self.index));
+        body = body.child(style::input(&self.index).accessibility_label("Position or album"));
         let results = matches(p, &self.index.read(cx).value());
         if results.is_empty() {
             return body.child(note("No matches."));

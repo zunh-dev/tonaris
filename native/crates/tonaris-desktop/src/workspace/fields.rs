@@ -10,7 +10,7 @@ use super::{
     toolbar::button,
 };
 use crate::{backend, startup::Action, style};
-use gpui_cn::{Input, InputState};
+use gpui_cn::InputState;
 use gpui_kit::{
     App, Context, Div, Entity, Task, TestSupportExt as _, Window, div, prelude::*, px, rgb,
 };
@@ -1181,7 +1181,7 @@ impl Workspace {
                 body = body
                     .child(note("Field name"))
                     .child(
-                        Input::new(&f.name)
+                        style::input(&f.name)
                             .id("field-name")
                             .accessibility_label("Field name"),
                     )
@@ -1189,7 +1189,7 @@ impl Workspace {
             }
             Mode::Option(_) => {
                 body = body.child(note(f.field.name.clone())).child(
-                    Input::new(&f.name)
+                    style::input(&f.name)
                         .id("option-name")
                         .accessibility_label("Option label"),
                 );

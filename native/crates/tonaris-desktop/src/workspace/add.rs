@@ -7,7 +7,7 @@ use super::{
     toolbar::button,
 };
 use crate::{startup::Action, style};
-use gpui_cn::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_cn::{InputEvent, InputState, TextareaState};
 use gpui_kit::{
     App, Div, Entity, ScrollHandle, TestSupportExt as _, Window, div, prelude::*, px, rgb,
 };
@@ -492,7 +492,7 @@ impl Workspace {
     }
     fn choose_destination(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         body = body.child(
-            Input::new(&self.form.search)
+            style::input(&self.form.search)
                 .id("dest-query")
                 .accessibility_label("Find a list"),
         );
@@ -601,7 +601,7 @@ impl Workspace {
                 body = body
                     .child(note("One album or track link per line, up to 200."))
                     .child(
-                        Textarea::new(&form.links)
+                        style::textarea(&form.links)
                             .id("links-paste")
                             .accessibility_label("Streaming links")
                             .h(px(155.)),
@@ -611,7 +611,7 @@ impl Workspace {
                 body = body
                     .child(note("Paste a Tonaris album list or drop a JSON file here."))
                     .child(
-                        Textarea::new(&form.source)
+                        style::textarea(&form.source)
                             .id("import-paste")
                             .accessibility_label("Album list JSON")
                             .h(px(155.)),

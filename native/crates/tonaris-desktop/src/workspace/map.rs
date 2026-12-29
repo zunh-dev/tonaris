@@ -1,7 +1,7 @@
 mod layout;
 use super::{Workspace, content::note, toolbar::button};
 use crate::{navigation::Camera, style};
-use gpui_cn::{Input, InputEvent, InputState, Tooltip};
+use gpui_cn::{InputEvent, InputState, Tooltip};
 use gpui_kit::{
     Bounds, Context, Div, Entity, Focusable as _, KeyDownEvent, MouseButton, PathBuilder, Pixels,
     Point, TestSupportExt as _, Window, canvas, div, point, prelude::*, px, rgb, rgba,
@@ -249,7 +249,7 @@ impl Workspace {
             .flex_shrink_0()
             .child(
                 div().max_w(px(248.)).flex_1().min_w_0().child(
-                    Input::new(&self.map.input)
+                    style::input(&self.map.input)
                         .id("map-input")
                         .accessibility_label("Find on map"),
                 ),

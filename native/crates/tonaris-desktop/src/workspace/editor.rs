@@ -6,7 +6,7 @@ use super::{
     toolbar::button,
 };
 use crate::{startup::Action, style};
-use gpui_cn::{Input, InputEvent, InputState, Textarea, TextareaState};
+use gpui_cn::{InputEvent, InputState, TextareaState};
 use gpui_kit::{
     App, Div, Entity, Focusable as _, TestSupportExt as _, Window, div, prelude::*, px, rgb,
 };
@@ -476,7 +476,7 @@ impl Editor {
                 cx.stop_propagation();
             })
             .child(
-                Input::new(&self.fields[key])
+                style::input(&self.fields[key])
                     .id(format!("edit-{key}"))
                     .accessibility_label("Edit cell"),
             )
@@ -489,7 +489,7 @@ impl Editor {
             .gap(px(4.))
             .child(caption(name))
             .child(
-                Input::new(&self.fields[key])
+                style::input(&self.fields[key])
                     .id(format!("edit-{key}"))
                     .accessibility_label(name),
             )
@@ -555,7 +555,7 @@ impl Editor {
                     .child(caption(format!("{len} / {MAX_DESCRIPTION_LENGTH}"))),
             )
             .child(
-                Textarea::new(&self.description)
+                style::textarea(&self.description)
                     .id("description")
                     .accessibility_label("Description")
                     .h(px(100.)),

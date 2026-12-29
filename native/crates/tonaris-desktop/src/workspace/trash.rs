@@ -11,7 +11,6 @@ use crate::{
     startup::Action,
     style::{self, icon},
 };
-use gpui_cn::Input;
 use gpui_kit::{App, Context, Div, TestSupportExt as _, Window, div, prelude::*, px, rgb};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -665,7 +664,7 @@ impl Workspace {
                 .child(self.destination_choice(f, cx))
                 .child(note("Name"))
                 .child(
-                    Input::new(&f.name)
+                    style::input(&f.name)
                         .id("restore-name")
                         .accessibility_label("Name"),
                 );

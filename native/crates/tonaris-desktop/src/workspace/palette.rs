@@ -6,7 +6,7 @@ use crate::{
     browse::{self, Command, Group, Results, SharedResult, Target},
     style,
 };
-use gpui_cn::{Input, InputEvent, InputState};
+use gpui_cn::{InputEvent, InputState};
 use gpui_kit::{
     Context, Div, Entity, FontWeight, HighlightStyle, KeyDownEvent, ScrollStrategy, StyledText,
     Task, TestSupportExt as _, UniformListScrollHandle, Window, div, prelude::*, px, rgb,
@@ -418,13 +418,17 @@ impl Workspace {
     pub(super) fn palette_body(&self, cx: &Context<'_, Self>) -> Div {
         let p = &self.palette;
         let mut body = div().flex().flex_col().gap(px(8.)).child(
-            Input::new(&p.input)
+            style::input(&p.input)
                 .id("find")
-                .prefix(style::icon("Search", style::FG_TERTIARY))
+                .h(px(40.))
+                .px(px(11.))
+                .text_size(px(15.))
+                .line_height(px(22.))
+                .prefix(style::icon("Search", style::FG_SECONDARY).size(px(18.)))
                 .accessibility_label("Search"),
         );
         if p.rows.is_empty() && p.local.is_none() && p.remote.is_none() {
-            body = body.child(note(format!("No results for ‘{}’.", p.query)));
+            body = body.child(note(format!("No results for ‘{}’.", p.query)).truncate());
         } else if !p.rows.is_empty() {
             let list = uniform_list(
                 "results",
@@ -435,16 +439,21 @@ impl Workspace {
             )
             .track_scroll(&p.scroll)
             .w_full()
-            .h(px(42. * units(p.rows.len().min(9))));
+            .h_full();
             body = body.child(
                 div()
                     .id("matches")
+                    .h(px(42. * units(p.rows.len().min(9))))
+                    .min_h_0()
+                    .overflow_hidden()
                     .role(gpui_kit::Role::ListBox)
                     .aria_label("Results")
                     .child(list),
             );
         }
         let mut info = super::controls::line()
+            .id("search-hints")
+            .flex_shrink_0()
             .px(px(5.))
             .pt(px(8.))
             .border_t_1()
@@ -472,7 +481,7 @@ impl Workspace {
             },
             |t| self.label(t),
         );
-        body.child(info)
+        body.child(info.test_support())
             .child(super::controls::announcement("search-selection", selected))
     }
     fn command_icon(&self, cmd: &Command) -> &str {
@@ -733,6 +742,40 @@ mod tests {
     use super::*;
     use gpui_kit::{TestAppContext, test::TestWindowExt as _};
     #[gpui_kit::test]
+    fn compact_search(cx: &mut TestAppContext) {
+        let run = compact(cx);
+        assert!(run.is_ok(), "{run:?}");
+    }
+    fn compact(cx: &mut TestAppContext) -> anyhow::Result<()> {
+        let (shell, window, _events) = super::super::tests::demo_window_at(cx, false, 540., 480.)?;
+        cx.update_window(window, |_, w, cx| {
+            w.render_frame(cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-k"
+                } else {
+                    "ctrl-k"
+                },
+                cx,
+            );
+            w.render_frame(cx);
+            w.input(">", cx);
+            w.render_frame(cx);
+            w.press("up", cx);
+            w.render_frame(cx);
+            w.render_frame(cx);
+            let field = w.find_all("find")[0].bounds();
+            let footer = w.find_all("search-hints")[0].bounds();
+            assert!(footer.bottom() <= px(480.), "{footer:?}");
+            let index = shell.read(cx).palette.cursor;
+            let selected = w.find_all(format!("hit-{index}"))[0].bounds();
+            assert!(selected.bottom() <= footer.top());
+            assert!(selected.top() >= field.bottom());
+            assert_eq!(field.size.height, px(40.));
+        })?;
+        Ok(())
+    }
+    #[gpui_kit::test]
     fn native_search(cx: &mut TestAppContext) {
         let run = exercise(cx);
         assert!(run.is_ok(), "{run:?}");
@@ -801,6 +844,7 @@ mod tests {
             );
             w.render_frame(cx);
             assert!(shell.read(cx).dialog == Some(Dialog::Search));
+            assert_eq!(w.find_all("find")[0].bounds().size.height, px(40.));
             w.input("a", cx);
         })?;
         cx.run_until_parked();

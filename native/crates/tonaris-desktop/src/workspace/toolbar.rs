@@ -411,11 +411,7 @@ impl Workspace {
             .items_center()
             .gap(px(if small { 2. } else { 6. }))
             .border_b_1()
-            .border_color(rgb(if self.device.editing && mode {
-                style::FOCUS
-            } else {
-                style::BORDER_SUBTLE
-            }))
+            .border_color(rgb(style::BORDER_SUBTLE))
             .when(cfg!(target_os = "macos") && !w.is_fullscreen(), |d| {
                 d.pl(px(82.))
             })

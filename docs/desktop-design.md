@@ -40,7 +40,7 @@ For the desktop token test, measure final sRGB after blending. Require 5:1 for o
 
 Use bundled Inter Variable for UI, platform fallbacks for missing glyphs and natural direction for user text. Use a bundled monospaced face for years, counts and key hints. Follow DS-13 for 11/16 hints, 12/16 metadata, 13/20 body, 14/20 inputs and 15/22 section headings. Set the Panorama and Gatefold title in Iowan Old Style, Baskerville, Georgia or the system book serif at 32–48 with a line height of 1.1.
 
-Use 4 px spacing steps, 24 px chips, 28 px toolbar and menu controls and 32 px form controls and dialog buttons. Keep the DS-15 radii. Use a single DS-16 shadow on floating surfaces. Keep state transitions under 160 ms. Reduced motion removes sliding, interpolated zoom, flashes and fades. A static marker still identifies remote edits.
+Use 4 px spacing steps, 24 px chips, 28 px toolbar and menu controls and 32 px form controls and dialog buttons. Use the same input type size for the placeholder, selection and entered text. Give multiline fields room for their rows at a 20 px line height. Keep the DS-15 radii. Use a single DS-16 shadow on floating surfaces. Keep state transitions under 160 ms. Reduced motion removes sliding, interpolated zoom, flashes and fades. A static marker still identifies remote edits.
 
 ## DS-132. Welcome and return
 
@@ -90,7 +90,7 @@ In Manual, enter Edit to drag a card or a row’s grip. Click a grip to enter a 
 
 ## DS-136. List and Album
 
-View starts clean. Edit shows checkboxes, manual handles and editable cells. Mark the selected segment and give the toolbar a thin accent edge in Edit. Remember mode per device. Follow DS-45 for edit intent. When leaving Edit commit valid fields. Keep an invalid field focused with its message and a discard action. Respect the current permissions in both modes.
+View starts clean. Edit shows checkboxes, manual handles and editable cells. Mark the selected segment and keep the same subtle toolbar divider in both modes. Remember mode per device. Follow DS-45 for edit intent. When leaving Edit commit valid fields. Keep an invalid field focused with its message and a discard action. Respect the current permissions in both modes.
 
 - **List.** Keep Share for owners in the panel header. In View show the name, rendered description, Albums, Live, Years, a collapsible decade chart and Last opened. Use recording start, otherwise original year, once per album. A decade reveals its first album in the current arrangement. In Edit put Name, Description, Header and Missing details above the statistics. Show only nonzero Artwork and Link counts. Hide Missing details when both counts are zero. **Review** steps through the affected albums.
 - **Album.** Replace the panel contents in place. The top strip shows position, Previous, Next and Close. Show the cover, title, artist, chronology, release and Live, formatted description, links, custom fields and list chips. Description can fill the same panel. Closing details returns to List. **Last opened** returns to the album in that list. When there is no reserved column, show details on demand.
@@ -103,7 +103,7 @@ As built in #728, the inspector keeps its width as the person moves between a li
 
 ## DS-137. Search and Map
 
-Open a centered 600 px palette near the top with a focused field. Show ranked owned matches immediately, grouped with up to eight preview items and **Show all** for full results. Follow FR-12 for matching. Exclude Trash and descriptions. Add authorized shared results after about 150 ms of quiet typing. Drop stale results. Label local-only search offline. Include kind, path and owner where needed. Enter opens the focused choice. Prefix `>` for available commands, their shortcuts and destinations. Show why a command is unavailable when useful.
+Open a centered 600 px palette near the top. Focus the 40 px search field. Use 15/22 text and align the search icon and query with the result icons and titles. Show ranked owned matches immediately, grouped with up to eight preview items and **Show all** for full results. Follow FR-12 for matching. Exclude Trash and descriptions. Add authorized shared results after about 150 ms of quiet typing. Drop stale results. Label local-only search offline. Include kind, path and owner where needed. Enter opens the focused choice. Prefix `>` for available commands, their shortcuts and destinations. Show why a command is unavailable when useful.
 
 Map fills the middle pane with a radial GPUI canvas. The avatar opens Collection. Follow tree order and inherited colors. Retain the folder's total list count in either state of **Show lists**. Start with folders. Remember the choice locally per account. In a folder containing only lists, show them temporarily. Search the visible subtree and highlight a match and its path. Keep labels readable on zoom by prioritizing the focus path and revealing dense labels on demand.
 
