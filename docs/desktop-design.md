@@ -169,6 +169,8 @@ Open Settings at Preferences with six sections in keyboard order. Keep the secti
 5. **Connections** shows AI clients, mode, creation, last use, setup and Revoke. Keep desktop sign-ins separate.
 6. **Account** lists passkeys with rename and removal. Open web Settings to register one. Show both steps for email change. Keep deletion separate, offer export and show progress after confirmation. Warn about unsent edits before sign-out. Put Terms and Privacy in the account menu and welcome screen.
 
+As built in #735, **Download your data** saves a ZIP to the location you choose. Activity shows progress while you use other sections. An interrupted download leaves any existing file intact. To register a passkey, open web Settings from Account and return here to manage it. Connections lists AI clients. The list of other signed-in apps awaits #530.
+
 In Album, unused fields appear in **Add field**. Applied fields show a value or **Empty**. Show unresolved values as unknown. Clearing a value keeps its field. Removing the field clears its value and returns it to Add field. Provide a text area with counter, decimal input, date picker, Yes or No, single choice and multiple choice.
 
 As built in #731, expand a field in Settings to add, rename or remove options. **Edit** opens the name and type together. Usage includes empty fields. If the affected albums change, **Review again** gets a new count before you confirm. In Album, switch to Edit and choose **Add field** to see unused definitions. Choose **Clear value** and save to keep an empty field, or **Remove from album** to take it off. Type a date as YYYY-MM-DD or pick a day in the calendar. With Can edit access, the inspector reads the owner’s definitions and saves values to that share. Viewers see neither definitions nor values.
@@ -178,6 +180,8 @@ As built in #731, expand a field in Settings to add, rename or remove options. *
 **Pending approvals** opens a queue and review panel. Name the connected app, exact targets, sharing effects, recoverability and time left before Approve or Decline. Block expired decisions. A private **Proposals** link opens a separate, initially unchecked list with before and after values, dependencies, expiry, Discard and an action showing the number chosen. Show per-change outcomes, including conflicts. Keep private review links scoped to the intended account.
 
 Put **Creator Admin** behind the creator role. Admissions shows Pause or Resume and actions to issue, resend and revoke invitations. Members shows active recovery and actions to begin or cancel an email recovery. Operations lists recent failed jobs and a clearly labeled action to send a redacted test error. Keep these controls out of ordinary account menus and search results.
+
+As built in #735, paste a private link into **Pending approvals** to open a proposal or approval on the same server. Choose each change you want to apply, including its prerequisites. Nothing is selected initially. Creator Admin uses the same section navigation as Settings.
 
 ## DS-144. Keyboard and focus
 

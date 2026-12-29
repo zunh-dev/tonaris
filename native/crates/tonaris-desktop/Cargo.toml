@@ -6,13 +6,14 @@ rust-version = "1.100.0"
 publish = false
 
 [dependencies]
+tempfile = "=3.27.0"
 tonaris-sync = { path = "../tonaris-sync" }
 base64 = "=0.22.1"
 getrandom = "=0.4.4"
 semver = "=1.0.28"
 serde = { version = "=1.0.230", features = ["derive"] }
 sha2 = "=0.10.9"
-time = "=0.3.55"
+time = { version = "=0.3.55", features = ["parsing"] }
 tokio-util = "=0.7.20"
 url = "=2.5.9"
 zeroize = { version = "=1.9.2", features = ["derive"] }
@@ -43,7 +44,6 @@ security-framework = "=3.7.0"
 oo7 = { version = "=0.6.0", default-features = false, features = ["async-std", "native_crypto"] }
 
 [dev-dependencies]
-tempfile = "=3.27.0"
 tokio = { version = "=1.55.0", features = ["test-util"] }
 gpui-cn = { version = "=0.9.0", default-features = false, features = ["test-support"] }
 gpui-kit = { version = "=0.8.1", default-features = false, features = ["test-support"] }

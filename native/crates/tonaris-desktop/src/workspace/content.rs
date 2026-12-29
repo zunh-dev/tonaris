@@ -28,36 +28,6 @@ impl Workspace {
         cx: &Context<'_, Self>,
     ) -> Div {
         match item.id.as_str() {
-            "settings" => {
-                let body = body.child(
-                    div()
-                        .flex()
-                        .gap(px(4.))
-                        .child(
-                            button("Account")
-                                .px(px(12.))
-                                .when(!self.fields.settings, |d| d.bg(rgb(style::BG_SELECTED)))
-                                .child("Account")
-                                .on_click(cx.listener(|v, _, w, cx| {
-                                    v.fields.settings = false;
-                                    v.open(Dialog::Account, w, cx);
-                                })),
-                        )
-                        .child(
-                            button("Custom fields")
-                                .px(px(12.))
-                                .when(self.fields.settings, |d| d.bg(rgb(style::BG_SELECTED)))
-                                .child("Custom fields")
-                                .on_click(cx.listener(|v, _, _, cx| v.field_settings(cx)))
-                                .test_support(),
-                        ),
-                );
-                if self.fields.settings {
-                    self.definitions(body, cx)
-                } else {
-                    body.child(note(self.library.name.clone()))
-                }
-            }
             "activity" => self.activity_page(body, cx),
             "history" => self.history_page(body, cx),
 
@@ -68,7 +38,6 @@ impl Workspace {
                     self.sharing_body(body, cx)
                 }
             }
-            "approvals" => body.child(note(format!("{} pending", item.count.unwrap_or_default()))),
             "trash" => self.trash_body(body, cx),
             "shared" if self.library.offline => body.child(note("Reconnect to see shared lists.")),
             "shared" if self.library.inbox.is_none() => body.child(note("Checking shared access…")),
@@ -423,6 +392,9 @@ impl Workspace {
     ) -> Div {
         let left = if layout.drawer { 0. } else { layout.sidebar };
         let available = width - left - if layout.overlay { 0. } else { layout.panel };
+        if self.settings.area.is_some() {
+            return self.settings_pane(available, cx);
+        }
         if p.route == "map" {
             return self.map_view(available, height, left, cx);
         }

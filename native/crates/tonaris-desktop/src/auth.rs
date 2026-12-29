@@ -407,6 +407,7 @@ impl Bearer for Provider {
 mod tests {
     use super::*;
     use crate::oauth::Login;
+    use anyhow::Context as _;
     use tokio_util::sync::CancellationToken;
 
     use tokio::{
@@ -586,6 +587,14 @@ mod tests {
                 let collaborator = peer.account(&peer_client, false).await?;
                 assert!(collaborator.creator);
                 crate::workspace::sharing::live(origin, &client, &peer_client, &browser).await?;
+                let dir = std::path::PathBuf::from(std::env::var("TONARIS_TEST_SOCKET")?);
+                crate::workspace::settings::live(
+                    &client,
+                    &peer_client,
+                    &browser,
+                    dir.parent().context("temporary test directory")?,
+                )
+                .await?;
                 peer.sign_out().await?;
             } else {
                 assert!(auth.account(&client, true).await?.admitted);
@@ -600,6 +609,27 @@ mod tests {
                 returned.account(&returned.client()?, false).await?.id,
                 user.id
             );
+            if agreed {
+                let client = returned.client()?;
+                let me: tonaris_sync::core::wire::Account =
+                    crate::backend::read(&client, "/v1/me").await?;
+                let token = crate::deletion::begin(&client, &me.email)
+                    .await
+                    .map_err(anyhow::Error::msg)?;
+                tokio::time::timeout(std::time::Duration::from_secs(20), async {
+                    loop {
+                        let status = crate::deletion::progress(origin, &token, false).await?;
+                        if status != crate::deletion::Status::Deleting {
+                            return Ok::<_, anyhow::Error>(status);
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                })
+                .await??
+                .eq(&crate::deletion::Status::Deleted)
+                .then_some(())
+                .context("account deletion failed")?;
+            }
             returned.sign_out().await?;
             assert!(vault.read().await?.is_none());
         }

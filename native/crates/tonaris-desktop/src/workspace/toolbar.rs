@@ -282,7 +282,11 @@ impl Workspace {
                 d.child(self.owner_label(root, wide))
             })
             .when(
-                self.field_access() && self.nav.current.id != "shared",
+                self.field_access()
+                    && !matches!(
+                        self.nav.current.id.as_str(),
+                        "settings" | "approvals" | "admin" | "shared"
+                    ),
                 |d| d.child(self.mode(cx)),
             )
             .child(
@@ -342,12 +346,19 @@ impl Workspace {
                         .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Add, w, cx))),
                 )
             })
-            .when(!small, |d| {
-                d.child(
-                    tool("Toggle panel", "PanelRight", true)
-                        .on_click(cx.listener(|v, _, w, cx| v.toggle_panel(w, cx))),
-                )
-            })
+            .when(
+                !small
+                    && !matches!(
+                        self.nav.current.id.as_str(),
+                        "settings" | "approvals" | "admin"
+                    ),
+                |d| {
+                    d.child(
+                        tool("Toggle panel", "PanelRight", true)
+                            .on_click(cx.listener(|v, _, w, cx| v.toggle_panel(w, cx))),
+                    )
+                },
+            )
             .when(small, |d| {
                 d.child(
                     tool("More actions", "Ellipsis", true)

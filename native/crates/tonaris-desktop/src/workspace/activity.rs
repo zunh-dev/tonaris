@@ -602,7 +602,10 @@ impl Workspace {
     }
     pub(super) fn activity_page(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let a = &self.activity;
-        body = body.max_w(px(840.)).child(muted(self.status().0));
+        body = body
+            .max_w(px(840.))
+            .child(muted(self.status().0))
+            .children(self.export_status());
         if !self.recovered.is_empty() {
             body = body.child(
                 super::controls::line()

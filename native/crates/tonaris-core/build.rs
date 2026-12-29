@@ -301,6 +301,12 @@ fn wire() -> Result<String> {
     m.record("BatchResult", response("/v1/batches", "post"))?;
     for (path, name) in [
         ("me", "Account"),
+        ("me/favorites", "Favorites"),
+        ("sharing", "Audience"),
+        ("admin/admissions", "Admissions"),
+        ("admin/members", "Members"),
+        ("admin/operations", "Operations"),
+        ("account/email-change", "EmailChange"),
         ("clients/desktop", "DesktopVersion"),
         ("shared", "Shared"),
         ("shared/{id}", "SharedSnapshot"),
@@ -317,6 +323,12 @@ fn wire() -> Result<String> {
         ("search", "SearchResults"),
     ] {
         m.record(name, response(&format!("/v1/{path}"), "get"))?;
+    }
+    for (path, name) in [
+        ("account/passkeys", "Passkey"),
+        ("connections", "Connection"),
+    ] {
+        m.record(name, &response(&format!("/v1/{path}"), "get")["items"])?;
     }
     let params = doc["paths"]["/v1/search"]["get"]["parameters"]
         .as_array()

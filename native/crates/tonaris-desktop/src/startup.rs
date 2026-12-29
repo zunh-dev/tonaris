@@ -78,11 +78,17 @@ pub enum Screen {
     Update(String),
     Terms,
     Discard,
+    Deletion(crate::deletion::Status),
     Library(Library),
 }
 
+pub struct Endpoints {
+    pub web: String,
+    pub origin: String,
+}
 #[derive(Clone)]
 pub struct Remote {
+    pub endpoints: Arc<Endpoints>,
     pub api: tonaris_sync::Client,
     pub images: Arc<tonaris_sync::Artwork>,
     pub runtime: tokio::runtime::Handle,
@@ -126,12 +132,15 @@ pub enum Action {
     Retry,
     SignOut,
     SignOutWithDraft,
+    DeleteAccount(String, mpsc::UnboundedSender<String>),
     Discard,
     Agree,
     Terms,
     Privacy,
     Download,
     Help,
+    Feedback,
+    NewKey,
     Edit(Vec<Mutation>),
     RecordUndo(serde_json::Value, bool, mpsc::UnboundedSender<bool>),
     ResolveShare(
@@ -154,6 +163,7 @@ pub struct WindowState {
     pub screens: watch::Receiver<Screen>,
 }
 struct Controller {
+    deletion: Option<crate::deletion::Token>,
     actions: mpsc::UnboundedReceiver<Action>,
     screens: watch::Sender<Screen>,
     options: Options,
@@ -175,6 +185,7 @@ impl WindowState {
             .map_or(Screen::Starting, |b| Screen::Library(Library::demo(b)));
         let (out, screens) = watch::channel(initial);
         let controller = Controller {
+            deletion: None,
             actions: inbox,
             screens: out,
             options,
@@ -232,6 +243,8 @@ impl Controller {
     async fn next(&mut self) -> Option<Action> {
         loop {
             let url = match self.actions.recv().await? {
+                Action::Feedback => "https://feedback.tonaris.app/".into(),
+                Action::NewKey => format!("{}/settings/account", self.options.web),
                 Action::Help => format!("{}/help", self.options.web),
                 Action::Terms => format!("{}/terms", self.options.web),
                 Action::Privacy => format!("{}/privacy", self.options.web),
@@ -393,11 +406,53 @@ impl Controller {
             LiveBackend::Offline(store) => drop(store),
         }
         if ending {
-            sign_out(auth, account).await?;
+            let cleared = sign_out(auth, account).await;
+            if let Some(token) = self.deletion.take() {
+                self.follow_deletion(&auth.origin, &token).await;
+                if !matches!(cleared, Err(Fault::Revoke)) {
+                    cleared?;
+                }
+            } else {
+                cleared?;
+            }
         }
         result.map(|_| ())
     }
 
+    async fn follow_deletion(&mut self, api: &str, token: &crate::deletion::Token) {
+        use crate::deletion::{Status as Phase, progress};
+        let mut retry = false;
+        while !self.actions.is_closed() {
+            let status = progress(api, token, retry).await.unwrap_or(Phase::Unknown);
+            self.show(Screen::Deletion(status));
+            if status == Phase::Deleting {
+                retry = false;
+                sleep(Duration::from_secs(1)).await;
+                continue;
+            }
+            if !matches!(self.next().await, Some(Action::Retry)) {
+                break;
+            }
+            retry = status == Phase::Failed;
+        }
+    }
+
+    fn remote(
+        &self,
+        auth: &Auth,
+        api: &tonaris_sync::Client,
+        images: &Arc<tonaris_sync::Artwork>,
+    ) -> Remote {
+        Remote {
+            endpoints: Arc::new(Endpoints {
+                origin: auth.origin.clone(),
+                web: self.options.web.clone(),
+            }),
+            api: api.clone(),
+            images: images.clone(),
+            runtime: tokio::runtime::Handle::current(),
+        }
+    }
     async fn collection(
         &mut self,
         auth: &Arc<Auth>,
@@ -443,11 +498,7 @@ impl Controller {
                 share: active.as_mut().map(Active::current),
                 refused: refused.clone(),
                 name: who.name.clone(),
-                artwork: Some(Remote {
-                    api: client.clone(),
-                    images: cache.clone(),
-                    runtime: tokio::runtime::Handle::current(),
-                }),
+                artwork: Some(self.remote(auth, &client, &cache)),
                 creator: who.creator,
                 inbox: inbox.clone(),
                 copy: copy.clone(),
@@ -457,6 +508,10 @@ impl Controller {
             tokio::select! {
                 action=self.next()=>match action{
                     Some(choice @ (Action::SignOut|Action::SignOutWithDraft)) if self.confirm(account,matches!(choice,Action::SignOutWithDraft)).await?=>return Ok(true),
+                    Some(Action::DeleteAccount(email,reply)) if !offline && !who.creator=>match crate::deletion::begin(&client,&email).await{
+                        Ok(token)=>{self.deletion=Some(token);self.show(Screen::Deletion(crate::deletion::Status::Deleting));return Ok(true);}
+                        Err(message)=>{let _=reply.send(message);}
+                    },
                     Some(Action::RecordUndo(body,done,reply))=>{let _=reply.send(backend.record_undo(body,done).await.is_ok());},
                     Some(Action::ResolveShare(root,choice,reply))=>if let Some(a)=&active {let _=reply.send(a.resolve(&root,choice).await.unwrap_or(false));},
                     Some(Action::Resolve(choice,reply))=>{let _=reply.send(backend.resolve(choice).await.unwrap_or(false));},
@@ -548,6 +603,7 @@ mod tests {
         let (send, actions) = mpsc::unbounded_channel();
         let (screens, mut states) = watch::channel(Screen::Starting);
         let mut controller = Controller {
+            deletion: None,
             actions,
             screens,
             options: Options {
