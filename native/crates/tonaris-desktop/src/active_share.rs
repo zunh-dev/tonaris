@@ -78,6 +78,10 @@ impl Active {
             .await
     }
     pub async fn edit(&self, root: &str, items: Vec<Mutation>) -> anyhow::Result<()> {
+        self.write(root, crate::startup::Action::Edit(items)).await
+    }
+    pub async fn write(&self, root: &str, action: crate::startup::Action) -> anyhow::Result<()> {
+        use crate::startup::Action;
         if root != self.root {
             return Ok(());
         }
@@ -85,7 +89,18 @@ impl Active {
             .local(move |store| {
                 let current = store.snapshot();
                 if current.access == Access::Edit && current.status == Status::Live {
-                    store.enqueue(&items)?;
+                    match action {
+                        Action::Edit(items) => {
+                            store.enqueue(&items)?;
+                        }
+                        Action::CaptureAnswer(old, next) => {
+                            store.answer_capture(&old, &next)?;
+                        }
+                        Action::ReplaceAttempt(old, items) => {
+                            store.replace_attempt(&old, items.as_deref())?;
+                        }
+                        _ => anyhow::bail!("unexpected content action"),
+                    }
                 }
                 Ok(())
             })

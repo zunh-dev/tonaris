@@ -276,7 +276,12 @@ impl Workspace {
         w: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if !valid_parent(&self.catalog, parent) || !self.finish_editor(w, cx) {
+        let parent = super::page::raw(parent);
+        if !self.field_access()
+            || (self.shared_root().is_some() && parent == "root")
+            || !valid_parent(self.scope(), parent)
+            || !self.finish_editor(w, cx)
+        {
             return;
         }
         let (mode, kind) = if folder {
@@ -306,7 +311,11 @@ impl Workspace {
         if !self.finish_editor(w, cx) {
             return;
         }
-        let Some(row) = self.catalog.owned.iter().find(|r| r.id == key) else {
+        let key = super::page::raw(key);
+        if !self.field_access() || self.shared_root() == Some(key) && mode != Mode::Edit {
+            return;
+        }
+        let Some(row) = self.scope().owned.iter().find(|r| r.id == key) else {
             return;
         };
         if mode == Mode::Remove && row.kind == ContainerKind::List {
@@ -318,7 +327,7 @@ impl Workspace {
             form.destination = destination.map(str::to_owned);
             form.picking = true;
             if let Some(dest) = destination {
-                match Tree::new(&self.catalog.owned).check_move(key, location(dest)) {
+                match Tree::new(&self.scope().owned).check_move(key, location(dest)) {
                     Ok(()) if row.parent_id.as_deref() != location(dest) => form.picking = false,
                     Ok(()) => return,
                     Err(e) => form.error = Some(reason(&e).into()),
@@ -346,6 +355,9 @@ impl Workspace {
         }
         .unwrap_or(&route)
         .clone();
+        if crate::active_share::root(&target) != self.shared_root() || !self.field_access() {
+            return false;
+        }
         if mods.alt {
             return false;
         }
@@ -361,7 +373,7 @@ impl Workspace {
         }
         if key == "n" {
             let parent = if sidebar { &target } else { &route };
-            let parent = if valid_parent(&self.catalog, parent) {
+            let parent = if valid_parent(self.scope(), super::page::raw(parent)) {
                 parent.clone()
             } else if let Some(p) = self
                 .catalog
@@ -385,7 +397,12 @@ impl Workspace {
             self.remove_memberships(cx);
             return true;
         }
-        if !self.catalog.owned.iter().any(|r| r.id == target) {
+        if !self
+            .scope()
+            .owned
+            .iter()
+            .any(|r| r.id == super::page::raw(&target))
+        {
             return false;
         }
         if !sidebar
@@ -412,8 +429,8 @@ impl Workspace {
             return;
         }
         let result = match f.mode {
-            Mode::Folder | Mode::List | Mode::Edit => f.edits(&self.catalog, cx),
-            Mode::Move => f.move_item(&self.catalog),
+            Mode::Folder | Mode::List | Mode::Edit => f.edits(self.scope(), cx),
+            Mode::Move => f.move_item(self.scope()),
             Mode::Restore if f.base["active"].is_null() => {
                 self.submit_trash(w, cx);
                 return;
@@ -424,9 +441,9 @@ impl Workspace {
             Ok(items) => {
                 if !items.is_empty() {
                     if let Some(parent) = f.parent() {
-                        self.nav.expanded.insert(parent.to_owned());
+                        self.nav.expanded.insert(self.route_in_scope(parent));
                     }
-                    self.send(Action::Edit(items));
+                    self.content_action(Action::Edit(items));
                 }
                 self.close(w, cx);
             }
@@ -580,7 +597,7 @@ impl Workspace {
         let name = f
             .destination
             .as_ref()
-            .and_then(|id| self.catalog.items.get(id))
+            .and_then(|id| self.scope().items.get(id))
             .map_or("Choose a folder", |i| i.name.as_str());
         div().child(
             button("Choose location")
@@ -597,9 +614,9 @@ impl Workspace {
     }
     fn folder_options(&self, query: &str, limit: usize) -> Vec<&str> {
         let mut options = Vec::new();
-        let mut stack = vec!["root"];
+        let mut stack = vec![self.shared_root().unwrap_or("root")];
         while let Some(key) = stack.pop() {
-            let Some(item) = self.catalog.items.get(key) else {
+            let Some(item) = self.scope().items.get(key) else {
                 continue;
             };
             if key != "root" && !item.folder() {
@@ -608,7 +625,7 @@ impl Workspace {
             if query.is_empty()
                 || matches(
                     &self
-                        .catalog
+                        .scope()
                         .path(key)
                         .iter()
                         .map(|p| p.name.as_str())
@@ -634,7 +651,7 @@ impl Workspace {
                 .accessibility_label("Find a folder"),
         );
         body = body.child(note("Find a folder"));
-        let tree = Tree::new(&self.catalog.owned);
+        let tree = Tree::new(&self.scope().owned);
         let options = self.folder_options(&query, f.limit);
         let more = options.len() > f.limit;
         if options.is_empty() {
@@ -642,13 +659,13 @@ impl Workspace {
         }
         for key in options.into_iter().take(f.limit) {
             let path = self
-                .catalog
+                .scope()
                 .path(key)
                 .iter()
                 .map(|p| p.name.as_str())
                 .collect::<Vec<_>>()
                 .join("  /  ");
-            let item = &self.catalog.items[key];
+            let item = &self.scope().items[key];
             let to = key.to_owned();
             let disabled = if f.mode == Mode::Move {
                 if f.base["parentId"] == json!(location(key)) {
@@ -659,7 +676,7 @@ impl Workspace {
                         .map(|e| reason(&e).into())
                 }
             } else {
-                check_site(&self.catalog, key, trash::height(&f.base)).err()
+                check_site(self.scope(), key, trash::height(&f.base)).err()
             };
             let mut line = div()
                 .id(format!("place-{key}"))
@@ -712,7 +729,7 @@ impl Workspace {
 
     fn ink(&self, f: &Form) -> u32 {
         if f.color.is_none()
-            && let Some(item) = f.parent().and_then(|p| self.catalog.items.get(p))
+            && let Some(item) = f.parent().and_then(|p| self.scope().items.get(p))
         {
             return item.color;
         }
@@ -749,7 +766,7 @@ impl Workspace {
         }
         let inherited = f
             .parent()
-            .and_then(|p| self.catalog.items.get(p))
+            .and_then(|p| self.scope().items.get(p))
             .map_or(style::FG_SECONDARY, |i| i.color);
         palette.child(
             button("Clear color")
@@ -770,7 +787,7 @@ impl Workspace {
 
     fn symbols(&self, mut body: Div, f: &Form, cx: &Context<'_, Self>) -> Div {
         let path = self
-            .catalog
+            .scope()
             .path(f.destination.as_deref().unwrap_or("root"));
         let name = f.title(cx);
         let mut names = path
@@ -926,6 +943,9 @@ impl Workspace {
                 body = self.details_form(body, f, cx);
                 if f.mode == Mode::Edit {
                     for (name, mode) in [("Move to", Mode::Move), ("Move to Trash", Mode::Remove)] {
+                        if self.shared_root() == Some(&f.key) {
+                            continue;
+                        }
                         let key = f.key.clone();
                         footer = footer.child(
                             button(name)
@@ -990,16 +1010,19 @@ impl Workspace {
         if self.dialog.is_some() {
             return;
         }
-        if valid_parent(&self.catalog, dest) {
+        if !self.field_access() || crate::active_share::root(dest) != self.shared_root() {
+            return;
+        }
+        let dest = super::page::raw(dest);
+        if valid_parent(self.scope(), dest) {
             self.manage(source, Mode::Move, Some(dest), w, cx);
             return;
         }
         let from = &self.nav.current.id;
         if !self.can_add()
-            || dest == from
-            || dest.starts_with("shared/")
+            || dest == super::page::raw(from)
             || !self
-                .catalog
+                .scope()
                 .items
                 .get(dest)
                 .is_some_and(|item| item.kind == Some(ContainerKind::List))
@@ -1011,7 +1034,7 @@ impl Workspace {
             return;
         }
         let mut edits = vec![];
-        let Ok(existing) = self.library.copy.memberships(source) else {
+        let Ok(existing) = self.content_copy().memberships(source) else {
             return;
         };
         if !existing.iter().any(|m| m["listId"] == dest) {
@@ -1027,13 +1050,15 @@ impl Workspace {
         }
         if w.modifiers().alt
             && from != "unsorted"
-            && let Ok(remove) =
-                command("membership.remove", json!({"listId":from,"albumId":source}))
+            && let Ok(remove) = command(
+                "membership.remove",
+                json!({"listId":super::page::raw(from),"albumId":source}),
+            )
         {
             edits.push(remove);
         }
         {
-            let name = &self.catalog.items[dest].name;
+            let name = &self.scope().items[dest].name;
             let undo = edits.iter().rev().map(inverse).collect::<Option<Vec<_>>>();
             self.organize.undo_entries = undo.map(|items| {
                 (
@@ -1049,7 +1074,7 @@ impl Workspace {
                 )
             });
             self.organize.undo = None;
-            self.send(Action::Edit(edits));
+            self.content_action(Action::Edit(edits));
         }
         cx.notify();
     }
@@ -1091,7 +1116,12 @@ impl Workspace {
         }
         let Ok(items) = keys
             .iter()
-            .map(|id| command("membership.remove", json!({"albumId":id,"listId":p.route})))
+            .map(|id| {
+                command(
+                    "membership.remove",
+                    json!({"albumId":id,"listId":super::page::raw(&p.route)}),
+                )
+            })
             .collect::<Result<Vec<_>, _>>()
         else {
             return;
@@ -1108,13 +1138,13 @@ impl Workspace {
                     )
                 });
         self.organize.undo = None;
-        self.send(Action::Edit(items));
+        self.content_action(Action::Edit(items));
         self.inspector.checked.clear();
         cx.notify();
     }
     pub(super) fn undo_notice(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let message = if let Some((id, name)) = &self.organize.undo {
-            if !self.catalog.trash.iter().any(|u| u.id == *id) {
+            if self.shared_root().is_none() && !self.catalog.trash.iter().any(|u| u.id == *id) {
                 return None;
             }
             format!("Moved {name} to Trash")
@@ -1149,10 +1179,18 @@ impl Workspace {
                                 .child("Undo")
                                 .on_click(cx.listener(|v, _, w, cx| {
                                     if let Some((key, _)) = v.organize.undo.take() {
-                                        v.restore(&key, w, cx);
+                                        if v.shared_root().is_some() {
+                                            if let Ok(restore) =
+                                                command("trash.recover", json!({"unitId":key}))
+                                            {
+                                                v.content_action(Action::Edit(vec![restore]));
+                                            }
+                                        } else {
+                                            v.restore(&key, w, cx);
+                                        }
                                     } else if let Some((_, edits)) = v.organize.undo_entries.take()
                                     {
-                                        v.send(Action::Edit(edits));
+                                        v.content_action(Action::Edit(edits));
                                     }
                                     cx.notify();
                                 }))

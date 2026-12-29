@@ -144,6 +144,7 @@ pub enum Action {
     ReloadInbox,
     OpenShare(Option<String>),
     EditShare(String, Vec<Mutation>),
+    ForShare(String, Box<Self>),
 }
 
 pub struct WindowState {
@@ -470,6 +471,7 @@ impl Controller {
                             active=Active::open(account.clone(),client.clone(),root).await.ok();
                         }
                     }
+                    Some(Action::ForShare(root,action))=>if let Some(a)=&active{a.write(&root,*action).await.map_err(|_|Fault::Local)?;},
                     Some(Action::EditShare(root,items))=>if let Some(a)=&active{a.edit(&root,items).await.map_err(|_|Fault::Local)?;},
                     Some(Action::Retry)|None=>return Ok(false),
                     _=>(),

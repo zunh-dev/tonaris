@@ -76,6 +76,7 @@ impl Workspace {
     }
     pub(super) fn popup(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let (title, width) = match kind {
+            Dialog::Sharing => (self.sharing.title(), 550.),
             Dialog::Review => ("Review change", 480.),
             Dialog::Field => (self.field_title(), 480.),
             Dialog::Manage => (self.manage_title(), 500.),
@@ -142,7 +143,12 @@ impl Workspace {
             .when(
                 matches!(
                     kind,
-                    Dialog::Manage | Dialog::Add | Dialog::Field | Dialog::Search | Dialog::Review
+                    Dialog::Sharing
+                        | Dialog::Manage
+                        | Dialog::Add
+                        | Dialog::Field
+                        | Dialog::Search
+                        | Dialog::Review
                 ),
                 |d| d.bg(gpui_kit::rgba((style::BG_APP << 8) | 0x99)),
             )
@@ -170,6 +176,7 @@ impl Workspace {
     fn popup_body(&self, kind: Dialog, cx: &Context<'_, Self>) -> Div {
         let mut body = div().flex().flex_col().gap(px(8.)).w_full();
         match kind {
+            Dialog::Sharing => self.sharing_body(body, cx),
             Dialog::Review => self.conflict_body(body, cx),
             Dialog::Field => self.field_body(body, cx),
             Dialog::Manage => self.manage_body(body, cx),

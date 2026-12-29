@@ -61,9 +61,10 @@ impl Workspace {
             "activity" => self.activity_page(body, cx),
             "history" => self.history_page(body, cx),
 
-            "invitations" | "approvals" => {
-                body.child(note(format!("{} pending", item.count.unwrap_or_default())))
+            "people" | "invitations" | "shared" if self.library.demo.is_none() => {
+                self.sharing_body(body, cx)
             }
+            "approvals" => body.child(note(format!("{} pending", item.count.unwrap_or_default()))),
             "trash" => self.trash_body(body, cx),
             "shared" if self.library.offline => body.child(note("Reconnect to see shared lists.")),
             "shared" if self.library.inbox.is_none() => body.child(note("Checking shared access…")),
@@ -233,9 +234,7 @@ impl Workspace {
                     .test_support(),
             );
         }
-        if (p.route == "root" || self.catalog.items[&p.route].folder())
-            && !p.route.starts_with("shared/")
-        {
+        if (p.route == "root" || self.catalog.items[&p.route].folder()) && self.field_access() {
             row = row.child(Self::creation_tools(cx));
         }
         if let Some(msg) = &self.message {
@@ -298,7 +297,7 @@ impl Workspace {
             .flex_col()
             .gap(px(10.))
             .items_start();
-        if item.id.starts_with("shared/") {
+        if item.id.starts_with("shared/") && !self.field_access() {
             return body.child(note(if self.library.demo.is_some() {
                 "This shared view is empty."
             } else {
@@ -370,6 +369,9 @@ impl Workspace {
             .p(px(20.))
             .gap(px(12.))
             .child(heading(item.name.clone()));
+        if item.id == "shared" && self.library.demo.is_none() {
+            return body;
+        }
         for id in &item.children {
             if let Some(child) = self.catalog.items.get(id) {
                 let target = id.clone();
@@ -387,6 +389,25 @@ impl Workspace {
             }
         }
         body
+    }
+    fn unavailable(&self, p: &Page) -> Option<Div> {
+        if p.route.starts_with("shared/")
+            && self.library.demo.is_none()
+            && self.library.shared(&p.route).is_none()
+        {
+            let message = if self
+                .library
+                .share
+                .as_ref()
+                .is_some_and(|s| s.copy.access == tonaris_sync::Access::Lost)
+            {
+                "This share is no longer available."
+            } else {
+                "Checking shared access…"
+            };
+            return Some(note(message).p(px(22.)));
+        }
+        None
     }
     pub(super) fn center(
         &mut self,
@@ -420,6 +441,9 @@ impl Workspace {
         if !item.albums() && item.kind.is_none() && item.id != "root" {
             let body = self.location(item, cx);
             return pane.child(scroll.child(self.destination(body, item, cx)));
+        }
+        if let Some(message) = self.unavailable(p) {
+            return pane.child(message);
         }
         if p.gatefold && !p.order.is_empty() {
             return pane.child(self.fold(p, available, left, height, cx));
@@ -527,7 +551,7 @@ impl Workspace {
     }
     fn editable_cell(&self, id: &str, key: &'static str, body: Div, cx: &Context<'_, Self>) -> Div {
         let body = self.activity.field(id, key, body);
-        if !self.device.editing || self.nav.current.id.starts_with("shared/") {
+        if !self.device.editing || !self.field_access() {
             return body;
         }
         if let Some(editor) = &self.inspector.editor
@@ -712,7 +736,7 @@ impl Workspace {
             if grid {
                 cell = cell.child(self.album_cell(p, a, size, grid, selected, cx));
             }
-            if self.device.editing && !p.route.starts_with("shared/") {
+            if self.device.editing && self.field_access() {
                 let checked = self.inspector.checked.contains(id);
                 let key = id.clone();
                 cell = cell.child(
@@ -755,7 +779,7 @@ impl Workspace {
             .children(self.activity.marker(id, grid));
         if self.device.editing && p.sort.as_str() == "manual" {
             cell = self.movable(cell, p, index, grid, cx);
-        } else if self.device.editing && !p.route.starts_with("shared") {
+        } else if self.device.editing && self.field_access() {
             let label = p
                 .albums
                 .get(id)

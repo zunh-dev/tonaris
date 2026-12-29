@@ -372,6 +372,7 @@ fn shared(cx: &mut TestAppContext) -> anyhow::Result<()> {
         assert_eq!(root, target);
         assert_eq!(json!(edits[0])["base"]["value"], false);
         assert_eq!(json!(edits[0])["args"]["value"], true);
+        check_editor(&shell, &root, &mut rx, w, cx)?;
         Ok(())
     })??;
     snapshot["role"] = json!("view");
@@ -381,6 +382,62 @@ fn shared(cx: &mut TestAppContext) -> anyhow::Result<()> {
     library.share = exposed(&store);
     cx.update(|cx| shell.update(cx, |v, cx| v.receive(library, cx)));
     cx.run_until_parked();
-    cx.update(|cx| assert!(shell.read(cx).visible_definitions().is_none()));
+    cx.update_window(window.into(), |_, w, cx| {
+        w.render_frame(cx);
+        assert!(shell.read(cx).visible_definitions().is_none());
+        assert!(!shell.read(cx).can_add());
+        assert!(w.find_all("Edit album").is_empty());
+        assert!(w.find_all("Share").is_empty());
+    })?;
+    Ok(())
+}
+
+fn check_editor(
+    shell: &Entity<Workspace>,
+    root: &str,
+    rx: &mut mpsc::UnboundedReceiver<Action>,
+    w: &mut Window,
+    cx: &mut App,
+) -> anyhow::Result<()> {
+    use super::super::organize::Mode as Manage;
+    assert!(shell.read(cx).can_add());
+    w.render_frame(cx);
+    assert!(w.find_all("Share").is_empty());
+    shell.update(cx, |v, cx| v.start_editor(None, w, cx));
+    shell.update(cx, |v, cx| -> anyhow::Result<()> {
+        v.inspector.editor.as_ref().context("shared editor")?.set(
+            "title",
+            "Editor title".into(),
+            w,
+            cx,
+        );
+        Ok(())
+    })?;
+    shell.update(cx, |v, cx| {
+        assert!(v.save_editor(w, cx));
+    });
+    let next = std::iter::from_fn(|| rx.try_recv().ok())
+        .find_map(|e| {
+            if let Action::ForShare(r, op) = e {
+                Some((r, op))
+            } else {
+                None
+            }
+        })
+        .context("edit routed to share")?;
+    assert_eq!(next.0, root);
+    let Action::Edit(edits) = *next.1 else {
+        anyhow::bail!("missing edit")
+    };
+    assert_eq!(json!(edits[0])["args"]["title"], "Editor title");
+    shell.update(cx, |v, cx| {
+        v.manage(root, Manage::Remove, None, w, cx);
+        assert!(v.dialog.is_none());
+        v.manage(root, Manage::Edit, None, w, cx);
+    });
+    w.render_frame(cx);
+    assert!(w.find_all("Move to").is_empty());
+    assert!(w.find_all("Move to Trash").is_empty());
+    shell.update(cx, |v, cx| v.close(w, cx));
     Ok(())
 }
