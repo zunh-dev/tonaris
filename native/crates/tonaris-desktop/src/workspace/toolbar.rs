@@ -113,7 +113,7 @@ impl Workspace {
         if self.library.demo.is_some() {
             return ("Demo".into(), style::SUCCESS);
         }
-        if self.library.offline {
+        if self.library.offline && self.library.copy.status != Status::Reconnecting {
             return ("Offline".into(), style::WARNING);
         }
         match self.library.copy.status {
@@ -203,7 +203,7 @@ impl Workspace {
         let wide = width >= 1100.;
         let small = width < 760.;
         let tight = width < 640.;
-        let (status, color) = self.status();
+        let (status, color) = self.activity.indicator(self.status());
         let search = Self::search(wide, width, cx);
         let strip = div()
             .h(px(52.))
@@ -264,6 +264,7 @@ impl Workspace {
                 |d| {
                     d.child(
                         button("Sync status")
+                            .test_support()
                             .px(px(5.))
                             .gap(px(6.))
                             .child(div().rounded_full().size(px(7.)).bg(rgb(color)))

@@ -767,6 +767,11 @@ impl Workspace {
 }
 
 impl Workspace {
+    pub(super) fn show_results(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.go("unsorted", w, cx);
+        self.open(Dialog::Add, w, cx);
+        self.form.tab = Tab::Results;
+    }
     fn results(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
         let form = &self.form;
         let current = form

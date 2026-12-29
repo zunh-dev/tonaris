@@ -13,7 +13,9 @@ pub(crate) mod transport;
 
 pub use artwork::Artwork;
 pub use drafts::Draft;
+pub use edits::Retry as Comparison;
 pub use outbox::{Lane, Report, Request, Resubmitted, Save, Stage};
+pub use outbox::{Resolution, can_retry};
 pub use paths::{Paths, api_origin};
 pub use sample::Sample;
 pub use snapshot::{Access, CollectionSnapshot, Device, Status};

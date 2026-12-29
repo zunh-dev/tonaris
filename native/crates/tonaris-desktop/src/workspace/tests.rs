@@ -528,7 +528,7 @@ async fn sync_positions(
     use tonaris_sync::{Session, Status, Store, core::ids::Ids};
     let limit = Duration::from_secs(10);
     let art = tonaris_sync::Artwork::new(api.clone(), &paths, 1024 * 1024)?;
-    let reader = Session::start(api.clone(), Store::open(paths, None)?)?;
+    let reader = Session::start(api.clone(), Store::open(paths.clone(), None)?)?;
     let mut snapshots = reader.subscribe();
     timeout(limit, snapshots.wait_for(|s| s.status == Status::Live)).await??;
     let mut ids = Ids::default();
@@ -613,7 +613,9 @@ async fn sync_positions(
     assert_eq!(updated.links[id].len(), 1);
     super::fields::live(session, &reader, api, id).await?;
     super::trash::live(session, &reader, api).await?;
+    super::history::live(session, &reader, api, id, &after.order[1]).await?;
     reader.stop().await;
+    super::activity::live(session, api, paths, id).await?;
     Ok(())
 }
 

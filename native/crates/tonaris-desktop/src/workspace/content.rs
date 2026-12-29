@@ -1,8 +1,5 @@
 use super::{Dialog, Layout, Workspace, page::Page, sidebar::hint, toolbar::button};
-use crate::{
-    startup::Action,
-    style::{self, icon},
-};
+use crate::style::{self, icon};
 use gpui_kit::{
     Div, FontWeight, ObjectFit, TestSupportExt as _, div, img, linear_color_stop, linear_gradient,
     prelude::*, px, rgb,
@@ -61,7 +58,8 @@ impl Workspace {
                     body.child(note(self.library.name.clone()))
                 }
             }
-            "activity" => self.activity(body, cx),
+            "activity" => self.activity_page(body, cx),
+            "history" => self.history_page(body, cx),
 
             "invitations" | "approvals" => {
                 body.child(note(format!("{} pending", item.count.unwrap_or_default())))
@@ -75,22 +73,6 @@ impl Workspace {
             }
             _ => body,
         }
-    }
-    fn activity(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
-        body = body.child(note(self.status().0));
-        if self.library.offline {
-            body = body
-                .child(note(crate::welcome::last_sync(&self.library.copy)))
-                .child(
-                    button("Reconnect")
-                        .child("Reconnect")
-                        .on_click(cx.listener(|v, _, _, _| v.send(Action::Retry))),
-                );
-        }
-        if self.library.demo.is_some() {
-            body = body.child(note("Demo changes last until you close this window."));
-        }
-        body
     }
 }
 
@@ -544,6 +526,7 @@ impl Workspace {
         bar
     }
     fn editable_cell(&self, id: &str, key: &'static str, body: Div, cx: &Context<'_, Self>) -> Div {
+        let body = self.activity.field(id, key, body);
         if !self.device.editing || self.nav.current.id.starts_with("shared/") {
             return body;
         }
@@ -764,6 +747,12 @@ impl Workspace {
         } else {
             cell = cell.child(self.child_cell(id, grid));
         }
+        cell = cell
+            .when(
+                !p.albums.contains_key(id) && self.activity.highlight(id),
+                |d| d.bg(rgb(style::BG_SELECTED)),
+            )
+            .children(self.activity.marker(id, grid));
         if self.device.editing && p.sort.as_str() == "manual" {
             cell = self.movable(cell, p, index, grid, cx);
         } else if self.device.editing && !p.route.starts_with("shared") {

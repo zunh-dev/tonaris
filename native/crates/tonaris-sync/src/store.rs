@@ -213,12 +213,37 @@ impl Store {
         self.publish(&Dirty::default(), HashSet::new())
     }
 
+    /// Persist the exact request before sending it. Only a terminal answer
+    /// for the same request may clear it, including after a restart.
+    /// # Errors
+    /// Rejects different in-flight requests and non-owner stores.
+    pub fn record_undo(&self, body: &Value, finished: bool) -> Result<()> {
+        ensure!(
+            self.share.is_none() && body["mutationId"].is_string(),
+            "invalid undo"
+        );
+        let raw = serde_json::to_string(body)?;
+        let changed = if finished {
+            self.db
+                .execute("DELETE FROM drafts WHERE id='history' AND input=?", [raw])?
+        } else {
+            self.db.execute(
+                "INSERT INTO drafts(id,name,input) VALUES('history','history.undo',?)
+                ON CONFLICT(id) DO UPDATE SET input=excluded.input WHERE input=excluded.input",
+                [raw],
+            )?
+        };
+        ensure!(changed == 1, "another undo is pending");
+        self.publish(&Dirty::default(), HashSet::new())
+    }
+
     fn replace(
         &mut self,
         access: Access,
         load: impl FnOnce(&Transaction<'_>) -> Result<u64>,
     ) -> Result<()> {
         let tx = self.db.transaction()?;
+        tx.execute("DELETE FROM conflict_values", [])?;
         tx.execute("DELETE FROM records", [])?;
         let seq = load(&tx)?;
         tx.execute("UPDATE meta SET seq=?", [i64::try_from(seq)?])?;
@@ -327,6 +352,8 @@ impl Store {
                     && (body.is_null() || identity(kind, body, &self.paths.account)? == change.id),
                 "inconsistent stream record"
             );
+            tx.prepare_cached("DELETE FROM conflict_values WHERE kind=? AND record=?")?
+                .execute([kind, &change.id])?;
             put(&tx, &mut dirty, kind, &change.id, body, false)?;
             let local = if let Some(id) = &change.mutation_id {
                 tx.prepare_cached("SELECT 1 FROM saves WHERE id=?")?

@@ -150,6 +150,10 @@ Reserve a quiet toolbar slot for Live, Connecting, Reconnecting, Catching up wit
 - Failure cards show the reason, input, Retry and Dismiss. Follow DS-84 for report order and counts. Close a successful batch automatically. Retain the report for decisions, conflicts, failures and skips. Reconcile unconfirmed items before offering retry. Update the original report when retrying eligible failures or skips.
 - History groups the last 30 days by batch with older pages on demand. A separate 24-hour organization view shows paths and list sizes, including empty lists. Mark gaps. Let the owner check eligible changes, preview undo and confirm. Explain unavailable actions, later edits and individual outcomes.
 
+As built in #733, select the connection status to open Activity. **Show input** reveals a failed attempt. Retry keeps the original comparison values. For moves, restores and deletions, return to the original screen to check the current impact. Opening Activity from a shared list includes that share’s pending edits while access remains active. A conflict opens on the right. **Apply mine** uses the values just reviewed. If another edit arrives, **Review again** shows the new comparison. **Keep current** dismisses the attempt. Album details use the space alongside the cover for the comparison markers and metadata when the album opens on its own.
+
+In History, choose **Recent changes** or **24 hours ago**. Select changes from one batch, then **Review undo**. **Undo selected** checks each target again. If the reply goes missing, **Retry undo** checks the same request, even after restarting the app.
+
 ## DS-142. Settings and fields
 
 Open Settings at Preferences with six sections in keyboard order. Keep the section list visible beside one scrolling form. Use a section menu in compact windows.
