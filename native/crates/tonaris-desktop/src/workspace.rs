@@ -88,6 +88,7 @@ enum Opener {
     Default,
     Sort,
     More,
+    Account { from_more: bool },
 }
 type Anchor = std::rc::Rc<std::cell::Cell<gpui_kit::Bounds<gpui_kit::Pixels>>>;
 
@@ -117,6 +118,8 @@ pub struct Workspace {
     focus: FocusHandle,
     sidebar: FocusHandle,
     dialog_focus: FocusHandle,
+    shortcut_focus: FocusHandle,
+    account_focus: FocusHandle,
     previous: Option<FocusHandle>,
     dialog: Option<Dialog>,
     path_cursor: usize,
@@ -126,6 +129,7 @@ pub struct Workspace {
     sort_anchor: Anchor,
     sections_anchor: Anchor,
     opener: Opener,
+    reveal: controls::Reveal,
     dialog_scroll: ScrollHandle,
     scroll_save: Option<Task<()>>,
     drawer: bool,
@@ -199,6 +203,8 @@ impl Workspace {
             focus,
             sidebar: cx.focus_handle().tab_stop(true),
             dialog_focus: cx.focus_handle(),
+            shortcut_focus: cx.focus_handle(),
+            account_focus: cx.focus_handle(),
             previous: None,
             dialog: None,
             path_cursor: 0,
@@ -208,6 +214,7 @@ impl Workspace {
             sections_anchor: Anchor::default(),
             display_anchor: Anchor::default(),
             opener: Opener::Default,
+            reveal: controls::Reveal::default(),
             dialog_scroll: ScrollHandle::new(),
             scroll_save: None,
             drawer: false,
@@ -215,7 +222,7 @@ impl Workspace {
             palette,
             activity: activity::Activity::default(),
             sharing: sharing::Sharing::new(w, cx),
-            settings: settings::Settings::new(w, cx),
+            settings: settings::Settings::new(w, cx, library.avatar_hue),
             history: history::Model::restore(&library.copy),
             map: map::Map::new(w, cx),
             load: None,
@@ -920,7 +927,11 @@ impl Workspace {
         if dialog == Dialog::Path {
             self.dialog_scroll.scroll_to_item(self.path_cursor);
         }
-        self.opener = if self.dialog == Some(Dialog::More) {
+        self.opener = if self.dialog == Some(Dialog::Account) && dialog == Dialog::Shortcuts {
+            Opener::Account {
+                from_more: self.opener == Opener::More,
+            }
+        } else if self.dialog == Some(Dialog::More) {
             Opener::More
         } else {
             Opener::Default
@@ -1107,7 +1118,20 @@ impl Workspace {
             return;
         }
         if key == "escape" {
-            self.close(w, cx);
+            match (self.dialog, self.opener) {
+                (Some(Dialog::Shortcuts), Opener::Account { from_more }) => {
+                    self.open(Dialog::Account, w, cx);
+                    if from_more {
+                        self.opener = Opener::More;
+                    }
+                    self.shortcut_focus.focus(w, cx);
+                }
+                (Some(Dialog::Account), Opener::More) => {
+                    self.open(Dialog::More, w, cx);
+                    self.account_focus.focus(w, cx);
+                }
+                _ => self.close(w, cx),
+            }
         }
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<'_, Self>) {

@@ -102,7 +102,13 @@ fn menus(cx: &mut TestAppContext) -> anyhow::Result<()> {
         let settings = w.find_all("Open settings")[0].bounds();
         assert!(settings.top() > w.find_all("account")[0].bounds().bottom());
         assert_eq!(settings.left(), w.find_all("Terms")[0].bounds().left());
-        w.press("down", cx);
+        w.click("Keyboard shortcuts", cx);
+        w.render_frame(cx);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog == Some(Dialog::Account));
+        assert!(shell.read(cx).shortcut_focus.is_focused(w));
+        w.press("up", cx);
         w.render_frame(cx);
         w.press("enter", cx);
         w.render_frame(cx);
@@ -139,11 +145,31 @@ fn desktop_chrome_compact_sections(cx: &mut TestAppContext) {
 fn sections(cx: &mut TestAppContext) -> anyhow::Result<()> {
     let (shell, window, _events) = demo_window_at(cx, false, 540., 560.)?;
     cx.update_window(window, |_, w, cx| {
-        shell.update(cx, |v, cx| v.go("settings", w, cx));
+        shell.update(cx, |v, cx| {
+            v.library.demo = None;
+            v.library.offline = true;
+            v.go("settings", w, cx);
+        });
     })?;
     cx.run_until_parked();
     cx.update_window(window, |_, w, cx| {
         w.render_frame(cx);
+        assert!(w.find_all("Sync status")[0].visible());
+        w.click("More actions", cx);
+        w.render_frame(cx);
+        w.click("Account", cx);
+        w.render_frame(cx);
+        w.click("Keyboard shortcuts", cx);
+        w.render_frame(cx);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).shortcut_focus.is_focused(w));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).account_focus.is_focused(w));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog.is_none());
         w.click("sections", cx);
         w.render_frame(cx);
         assert!(w.find_all("settings-tabs").is_empty());
@@ -160,5 +186,57 @@ fn sections(cx: &mut TestAppContext) -> anyhow::Result<()> {
         w.render_frame(cx);
         assert_eq!(shell.read(cx).settings.area, Some(Area::Preferences));
     })?;
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn desktop_chrome_keyboard(cx: &mut TestAppContext) {
+    let result = keyboard(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+fn keyboard(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    let (shell, window, mut rx) = demo_window_at(cx, false, 540., 480.)?;
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.click("Sort", cx);
+        w.render_frame(cx);
+        w.press("shift-tab", cx);
+        w.render_frame(cx);
+        w.render_frame(cx);
+        assert!(
+            w.find_all("Save as my default")[0].visible(),
+            "footer must be in view"
+        );
+        w.press("escape", cx);
+        w.render_frame(cx);
+        w.press("v", cx);
+        w.render_frame(cx);
+        w.press("tab", cx);
+        w.render_frame(cx);
+        w.press("right", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog == Some(Dialog::Display));
+        w.press("escape", cx);
+        shell.update(cx, |v, cx| v.go("settings", w, cx));
+    })?;
+    let edits = super::tests::take_edits(&mut rx)?;
+    assert_eq!(serde_json::json!(edits[0])["args"]["sortMode"], "name");
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.click("listSortMode-Year", cx);
+        // Direction, grouping, layout, folder sort, folder layout, links.
+        for _ in 0..6 {
+            w.press("tab", cx);
+            w.render_frame(cx);
+            w.render_frame(cx);
+        }
+        assert!(w.find_all("linkTarget-App")[0].visible());
+        assert!(shell.read(cx).scroll.offset().y < px(0.));
+        w.press("end", cx);
+        w.render_frame(cx);
+    })?;
+    let edits = super::tests::take_edits(&mut rx)?;
+    assert_eq!(serde_json::json!(edits[0])["args"]["linkTarget"], "app");
     Ok(())
 }

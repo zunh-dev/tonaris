@@ -650,6 +650,20 @@ impl Workspace {
         if form.picking {
             return None;
         }
+        let has_input = match form.tab {
+            Tab::Links => !form.links.read(cx).value().is_empty(),
+            Tab::Import => !form.options.is_empty(),
+            Tab::Manual => {
+                form.manual.as_ref().is_some_and(|e| e.started(cx))
+                    || form.fields.iter().any(Entry::applied)
+            }
+            _ => return None,
+        };
+        let enabled = match form.tab {
+            Tab::Links => !form.links.read(cx).value().trim().is_empty(),
+            Tab::Import => form.options.iter().any(|o| o.selected),
+            _ => has_input,
+        };
         let label = match form.tab {
             Tab::Links => "Add links".to_owned(),
             Tab::Import if !form.options.is_empty() => format!(
@@ -701,18 +715,19 @@ impl Workspace {
         }
         Some(
             row.child(self.add_error(div().flex_1().min_w_0()))
-                .child(
-                    button("Clear draft")
-                        .child("Clear")
-                        .px(px(6.))
-                        .on_click(cx.listener(|v, _, _, cx| {
+                .when(has_input, |row| {
+                    row.child(button("Clear draft").child("Clear").px(px(6.)).on_click(
+                        cx.listener(|v, _, _, cx| {
                             v.form.discard = true;
                             cx.notify();
-                        })),
-                )
+                        }),
+                    ))
+                })
                 .child(
-                    super::toolbar::primary("Submit albums", label)
-                        .on_click(cx.listener(|v, _, w, cx| v.add(w, cx)))
+                    super::toolbar::primary("Submit albums", label, enabled)
+                        .when(enabled, |d| {
+                            d.on_click(cx.listener(|v, _, w, cx| v.add(w, cx)))
+                        })
                         .test_support(),
                 ),
         )

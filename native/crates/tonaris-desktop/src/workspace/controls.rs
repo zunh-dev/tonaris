@@ -102,9 +102,10 @@ pub(super) enum Choices {
     Grouping,
     Layout(bool),
     Links,
+    YesNo,
 }
 impl Choices {
-    const fn options(self) -> (&'static str, &'static [(&'static str, &'static str)]) {
+    pub(super) const fn options(self) -> (&'static str, &'static [(&'static str, &'static str)]) {
         match self {
             Self::Sort(true) => (
                 "Sort",
@@ -125,6 +126,7 @@ impl Choices {
                 &[("Rows", "rows"), ("Grid", "grid"), ("Gatefold", "gatefold")],
             ),
             Self::Layout(false) => ("Layout", &[("Rows", "rows"), ("Grid", "grid")]),
+            Self::YesNo => ("Value", &[("Yes", "yes"), ("No", "no"), ("Clear", "clear")]),
             Self::Links => ("Open links in", &[("Web page", "web"), ("App", "app")]),
         }
     }
@@ -143,15 +145,43 @@ impl Choices {
     ) -> Div {
         use gpui_kit::TestSupportExt as _;
         let (heading, options) = self.options();
-        let mut group = segmented().w_full();
-        for &(name, key) in options {
-            let id = if prefix.is_empty() {
+        let active = options
+            .iter()
+            .position(|&(_, key)| key == selected)
+            .unwrap_or_default();
+        let mut group = segmented()
+            .w_full()
+            .id(format!("choices-{prefix}-{heading}"))
+            .role(gpui_kit::Role::RadioGroup)
+            .aria_label(heading)
+            .focusable()
+            .tab_stop(true)
+            .focus_visible(|h| h.border_color(rgb(style::FOCUS)))
+            .on_key_down(cx.listener(move |v, e: &gpui_kit::KeyDownEvent, w, cx| {
+                let count = options.len();
+                let next = match e.keystroke.key.as_str() {
+                    "right" | "down" => (active + 1) % count,
+                    "left" | "up" => (active + count - 1) % count,
+                    "home" => 0,
+                    "end" => count - 1,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                choose(v, options[next].1, w, cx);
+            }));
+        for (i, &(name, key)) in options.iter().enumerate() {
+            let id = if matches!(self, Self::YesNo) {
+                format!("{prefix}-{i}")
+            } else if prefix.is_empty() {
                 name.to_owned()
             } else {
                 format!("{prefix}-{name}")
             };
             group = group.child(
                 segment(id, name, key, key == selected)
+                    .role(gpui_kit::Role::RadioButton)
+                    .aria_toggled((key == selected).into())
+                    .tab_stop(false)
                     .on_click(cx.listener(move |v, _, w, cx| choose(v, key, w, cx)))
                     .test_support(),
             );
@@ -160,8 +190,8 @@ impl Choices {
             .w_full()
             .flex_shrink_0()
             .gap(px(5.))
-            .child(muted(heading))
-            .child(group)
+            .when(!matches!(self, Self::YesNo), |d| d.child(muted(heading)))
+            .child(group.test_support())
     }
 }
 pub(super) fn segmented() -> Div {
@@ -172,15 +202,18 @@ pub(super) fn segmented() -> Div {
         .border_1()
         .border_color(rgb(style::BORDER_SUBTLE))
 }
-pub(super) fn segment(id: String, name: &'static str, key: &str, selected: bool) -> Stateful<Div> {
-    let glyph = match key {
+pub(super) fn choice_icon(key: &str) -> Option<&'static str> {
+    match key {
         "rows" => Some("Rows3"),
         "grid" => Some("LayoutGrid"),
         "gatefold" => Some("GalleryHorizontal"),
         "asc" => Some("ArrowUpNarrowWide"),
         "desc" => Some("ArrowDownWideNarrow"),
         _ => None,
-    };
+    }
+}
+pub(super) fn segment(id: String, name: &'static str, key: &str, selected: bool) -> Stateful<Div> {
+    let glyph = choice_icon(key);
     let color = if selected {
         style::FG_PRIMARY
     } else {
@@ -238,4 +271,67 @@ pub(super) fn checkmark(on: bool) -> Div {
         .when(on, |d| {
             d.child(style::icon("Check", style::ON_ACCENT).size(px(13.)))
         })
+}
+
+// Reveal just the newly focused group. Let the user scroll away afterwards.
+#[derive(Default)]
+pub(super) struct Reveal {
+    handles: std::cell::RefCell<std::collections::BTreeMap<&'static str, gpui_kit::FocusHandle>>,
+    last: std::rc::Rc<std::cell::RefCell<Option<gpui_kit::FocusHandle>>>,
+}
+impl Reveal {
+    pub(super) fn group(
+        &self,
+        id: &'static str,
+        body: impl IntoElement,
+        scroll: &gpui_kit::ScrollHandle,
+        cx: &gpui_kit::App,
+    ) -> impl IntoElement {
+        let focus = self
+            .handles
+            .borrow_mut()
+            .entry(id)
+            .or_insert_with(|| cx.focus_handle())
+            .clone();
+        let key = focus.clone();
+        let scroll = scroll.clone();
+        let last = self.last.clone();
+        div()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .min_w_0()
+            .child(body)
+            .on_children_prepainted(move |children, w, cx| {
+                let Some(bounds) = children.first() else {
+                    return;
+                };
+                if !key.contains_focused(w, cx) {
+                    return;
+                }
+                let current = w.focused(cx);
+                if current == *last.borrow() {
+                    return;
+                }
+                *last.borrow_mut() = current;
+                let frame = scroll.bounds();
+                if frame.size.height <= px(0.) {
+                    return;
+                }
+                let dy = if bounds.top() < frame.top() {
+                    frame.top() - bounds.top() + px(10.)
+                } else if bounds.bottom() > frame.bottom() {
+                    frame.bottom() - bounds.bottom() - px(10.)
+                } else {
+                    return;
+                };
+                let mut offset = scroll.offset();
+                offset.y += dy;
+                scroll.set_offset(offset);
+                w.on_next_frame(|w, _| w.refresh());
+            })
+            .id(id)
+            .track_focus(&focus)
+            .tab_stop(false)
+    }
 }

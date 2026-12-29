@@ -80,7 +80,7 @@ Gatefold hides Panorama. Give one still sleeve the center of the canvas with a s
 
 Anchor a live selector beneath the sleeve. Show a moving window of up to 21 covers, a full-range scrubber for longer lists, the current position and total, Previous, Next and a searchable index. Clicking, dragging along the selector, typing a position or choosing a match changes the active record in display order. Show the index and metadata immediately while art loads. Ignore late art for a different record. Previous and Next wrap. Disable stepping for one album. With no albums, replace the selector with the empty state.
 
-**Display** opens a 304 px popover under its toolbar button or the sort control. Use the same labeled, equal-width choices as Preferences for sort, direction, grouping and layout. Offer Year, Name and Manual for albums and Name, Created and Manual for containers. Hide direction for Manual. Offer None or Release type for albums. Use the DS-43 group order with sticky 28 px count headers, skipping empty groups. Collapse groups locally. End with **Use account defaults** and **Save as my default**.
+**Display** opens a 304 px popover under its toolbar button or the sort control. Use the same labeled, equal-width choices as Preferences for sort, direction, grouping and layout. Offer Year, Name and Manual for albums and Name, Created and Manual for containers. Hide direction for Manual. Offer None or Release type for albums. Use the DS-43 group order with sticky 28 px count headers, skipping empty groups. Collapse groups locally. Keep Display open as you adjust choices. Arrow keys move within each group. End with **Use account defaults** and **Save as my default**. Disable each action when it would leave the view or account unchanged.
 
 In Manual, show an insertion line and destination as the person drags a handle. Offer the same movement by keys and **Move to position**. Restrict a grouped move to the same section. Announce the resulting position. Under another sort offer **Switch to manual order**. This changes personal arrangement. Dropping on a different container is a separate action (DS-139).
 
@@ -189,7 +189,7 @@ As built in #735, paste a private link into **Pending approvals** to open a prop
 
 ## DS-144. Keyboard and focus
 
-Register one action for each command. Use it in menus, shortcut help, the palette and the corresponding control. Label icon buttons, expose expansion and selection separately and give each interactive item a visible focus treatment. Announce mode changes, moves and failures without moving focus.
+Register one action for each command. Use it in menus, shortcut help, the palette and the corresponding control. Label icon buttons, expose expansion and selection separately and give each interactive item a visible focus treatment. Scroll the focused group into view when using Tab. Announce mode changes, moves and failures without moving focus.
 
 | Action | macOS | Linux |
 | --- | --- | --- |

@@ -16,7 +16,22 @@ pub(super) fn menu_item(
     label: &'static str,
     glyph: &str,
 ) -> gpui_kit::Stateful<Div> {
-    button(id)
+    menu_option(id, label, glyph, true)
+}
+pub(super) fn menu_option(
+    id: &'static str,
+    label: &'static str,
+    glyph: &str,
+    enabled: bool,
+) -> gpui_kit::Stateful<Div> {
+    super::toolbar::plain(id)
+        .when(enabled, |d| d.hover(|h| h.bg(rgb(style::BG_HOVER))))
+        .when(!enabled, |b| {
+            b.tab_stop(false)
+                .opacity(0.55)
+                .cursor_default()
+                .a11y_synthetic_children(|n| n.parent_node().set_disabled())
+        })
         .aria_label(label)
         .w_full()
         .h(px(28.))
@@ -75,6 +90,7 @@ impl Workspace {
         }
         body = body.child(rule()).child(
             menu_item("Keyboard shortcuts", "Keyboard shortcuts", "Keyboard")
+                .track_focus(&self.shortcut_focus)
                 .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Shortcuts, w, cx)))
                 .test_support(),
         );
@@ -146,6 +162,9 @@ impl Workspace {
             }
             body = body.child(
                 menu_item(name, name, glyph)
+                    .when(target == Dialog::Account, |d| {
+                        d.track_focus(&self.account_focus)
+                    })
                     .on_click(cx.listener(move |v, _, w, cx| v.open(target, w, cx)))
                     .test_support(),
             );
@@ -161,13 +180,7 @@ impl Workspace {
             ),
         ] {
             body = body.child(
-                menu_item(name, name, glyph)
-                    .when(!enabled, |b| {
-                        b.tab_stop(false)
-                            .opacity(0.45)
-                            .cursor_default()
-                            .a11y_synthetic_children(|n| n.parent_node().set_disabled())
-                    })
+                menu_option(name, name, glyph, enabled)
                     .when(enabled, |b| {
                         b.on_click(cx.listener(move |v, _, w, cx| {
                             v.navigate(w, cx, |nav| nav.step(forward));
@@ -419,7 +432,7 @@ impl Workspace {
                             .aria_selected(self.path_cursor == i)
                             .rounded(px(5.))
                             .flex_shrink_0()
-                            .h(px(30.))
+                            .h(px(28.))
                             .when(self.path_cursor == i, |d| {
                                 d.rounded_md().bg(rgb(style::BG_SELECTED))
                             })

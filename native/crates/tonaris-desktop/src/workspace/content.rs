@@ -190,7 +190,9 @@ impl Workspace {
                     .px(px(6.))
                     .gap(px(6.))
                     .child(icon(
-                        if p.dir.as_str() == "asc" {
+                        if p.sort.as_str() == "manual" {
+                            "MoveVertical"
+                        } else if p.dir.as_str() == "asc" {
                             "ArrowUpNarrowWide"
                         } else {
                             "ArrowDownWideNarrow"

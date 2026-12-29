@@ -75,21 +75,27 @@ fn sorting(d: &Value, list: bool, cx: &Context<'_, Workspace>) -> Div {
 fn reorder(
     services: &[&Service],
     i: usize,
-    j: usize,
+    down: bool,
     cx: &Context<'_, Workspace>,
 ) -> impl IntoElement {
     let name = super::super::service::label(services[i]);
+    let j = if down {
+        (i + 1).min(services.len() - 1)
+    } else {
+        i.saturating_sub(1)
+    };
+    let enabled = i != j;
     let mut order = services.to_vec();
     order.swap(i, j);
     let order = json!(order);
-    let (direction, icon) = if i < j {
+    let (direction, icon) = if down {
         ("down", "ArrowDown")
     } else {
         ("up", "ArrowUp")
     };
     let label = format!("Move {name} {direction}");
     div()
-        .id(format!("move-{i}-{j}"))
+        .id(format!("move-{}-{direction}", services[i].as_str()))
         .role(gpui_kit::Role::Button)
         .aria_label(label.clone())
         .flex()
@@ -98,17 +104,23 @@ fn reorder(
         .size(px(26.))
         .rounded(px(5.))
         .focusable()
-        .tab_stop(true)
-        .cursor_pointer()
+        .tab_stop(enabled)
         .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
-        .hover(|h| h.bg(rgb(style::BG_HOVER)))
-        .tooltip(move |_, cx| gpui_cn::Tooltip::build(label.clone(), cx))
         .child(style::icon(icon, style::FG_SECONDARY).size(px(14.)))
-        .on_click(cx.listener(move |v, _, _, _| {
-            if let Some(p) = &v.page {
-                v.submit(command(&p.defaults, "serviceOrder", &order));
-            }
-        }))
+        .when(!enabled, |d| {
+            d.opacity(0.35)
+                .a11y_synthetic_children(|n| n.parent_node().set_disabled())
+        })
+        .when(enabled, |d| {
+            d.cursor_pointer()
+                .hover(|h| h.bg(rgb(style::BG_HOVER)))
+                .tooltip(move |_, cx| gpui_cn::Tooltip::build(label.clone(), cx))
+                .on_click(cx.listener(move |v, _, _, _| {
+                    if let Some(p) = &v.page {
+                        v.submit(command(&p.defaults, "serviceOrder", &order));
+                    }
+                }))
+        })
         .test_support()
 }
 impl Workspace {
@@ -124,10 +136,19 @@ impl Workspace {
         body.gap(px(30.))
             .max_w(px(384.))
             .child(super::super::content::note(intro).line_height(px(20.)))
-            .child(sorting(d, true, cx))
-            .child(sorting(d, false, cx))
-            .child(links)
-            .child(services)
+            .child(
+                self.reveal
+                    .group("list-settings", sorting(d, true, cx), &self.scroll, cx),
+            )
+            .child(
+                self.reveal
+                    .group("folder-settings", sorting(d, false, cx), &self.scroll, cx),
+            )
+            .child(self.reveal.group("link-settings", links, &self.scroll, cx))
+            .child(
+                self.reveal
+                    .group("service-settings", services, &self.scroll, cx),
+            )
     }
     fn service_fields(d: &Value, cx: &Context<'_, Self>) -> Div {
         let current: Vec<Service> =
@@ -146,12 +167,13 @@ impl Workspace {
                 next.push((*s).clone());
             }
             let row = line()
+                .id(format!("service-{}", s.as_str()))
                 .h(px(34.))
                 .gap(px(4.))
                 .child(div().flex_1().child(name))
                 .child(
                     div().mr(px(10.)).child(
-                        gpui_cn::Switch::new(format!("visibility-{i}"))
+                        gpui_cn::Switch::new(format!("visibility-{}", s.as_str()))
                             .accessibility_label(format!("Show {name} field"))
                             .checked(!off)
                             .on_change(cx.listener(move |v, _: &bool, _, _| {
@@ -161,12 +183,8 @@ impl Workspace {
                             })),
                     ),
                 )
-                .when(i > 0, |r| r.child(reorder(&services, i, i - 1, cx)))
-                .when(i == 0, |r| r.child(div().w(px(26.))))
-                .when(i + 1 == services.len(), |r| r.pr(px(30.)))
-                .when(i + 1 < services.len(), |r| {
-                    r.child(reorder(&services, i, i + 1, cx))
-                });
+                .child(reorder(&services, i, false, cx))
+                .child(reorder(&services, i, true, cx));
             rows = rows.child(row);
         }
         rows

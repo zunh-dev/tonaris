@@ -76,6 +76,7 @@ fn sample(store: &Store) -> Result<(Library, Vec<crate::navigation::Item>)> {
         inbox: None,
         artwork: None,
         name: "Benchmark".into(),
+        avatar_hue: None,
         creator: false,
         offline: false,
     };

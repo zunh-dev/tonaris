@@ -228,7 +228,7 @@ impl Settings {
                 .iter()
                 .any(|e| e.read(cx).focus_handle(cx).is_focused(w))
     }
-    pub fn new(w: &mut Window, cx: &mut Context<'_, Workspace>) -> Self {
+    pub fn new(w: &mut Window, cx: &mut Context<'_, Workspace>, hue: Option<u64>) -> Self {
         Self {
             area: None,
             data: None,
@@ -243,7 +243,7 @@ impl Settings {
             disconnect: false,
             selected: BTreeSet::new(),
             setup: 0,
-            hue: None,
+            hue,
             download: download::Download::default(),
             profile_name: None,
             finder: profile::Finder::default(),

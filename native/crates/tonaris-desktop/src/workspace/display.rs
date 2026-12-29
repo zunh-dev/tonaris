@@ -1,7 +1,7 @@
 use super::{
     Dialog, Workspace,
     content::note,
-    controls::{Choices, segmented},
+    controls::{Choices, choice_icon, segmented},
     dialogs::menu_item,
     page::{self, Page},
     toolbar::button,
@@ -51,14 +51,10 @@ impl Workspace {
     pub(super) fn layouts(&self, p: &Page, cx: &Context<'_, Self>) -> Div {
         let list = self.catalog.items[&p.route].albums();
         let mut bar = segmented();
-        for (name, key, glyph) in [
-            ("Grid", "grid", "LayoutGrid"),
-            ("Rows", "rows", "Rows3"),
-            ("Gatefold", "gatefold", "GalleryHorizontal"),
-        ] {
-            if !list && key == "gatefold" {
+        for &(name, key) in Choices::Layout(list).options().1 {
+            let Some(glyph) = choice_icon(key) else {
                 continue;
-            }
+            };
             let selected = if p.gatefold {
                 key == "gatefold"
             } else {
@@ -92,28 +88,28 @@ impl Workspace {
         bar
     }
     pub(super) fn display(&self, body: Div, cx: &Context<'_, Self>) -> Div {
-        let Some(p) = &self.page else { return body };
+        let Some(p) = self.visible_page() else {
+            return body.child(note("Loading display options…"));
+        };
         let list = self.catalog.items[&p.route].albums();
         let mut fields = super::controls::column()
             .gap(px(12.))
             .p(px(4.))
             .flex_shrink_0()
             .child(
-                Choices::Sort(list).group("", p.sort.as_str(), cx, |v, key, w, cx| {
+                Choices::Sort(list).group("", p.sort.as_str(), cx, |v, key, _, _| {
                     if let Some(page) = &v.page {
                         v.submit(page.update(sort_choice(page, key)));
                     }
-                    v.close(w, cx);
                 }),
             );
         if p.sort != SortMode::Manual {
             fields =
                 fields.child(
-                    Choices::Direction.group("", p.dir.as_str(), cx, |v, key, w, cx| {
+                    Choices::Direction.group("", p.dir.as_str(), cx, |v, key, _, _| {
                         if let Some(page) = &v.page {
                             v.submit(page.update(json!({"sortMode":page.sort,"sortDir":key})));
                         }
-                        v.close(w, cx);
                     }),
                 );
         } else if !p.order.is_empty() {
@@ -128,11 +124,10 @@ impl Workspace {
                 "",
                 if p.grouped { "true" } else { "false" },
                 cx,
-                |v, key, w, cx| {
+                |v, key, _, _| {
                     if let Some(page) = &v.page {
                         v.submit(page.update(json!({"grouped":key=="true"})));
                     }
-                    v.close(w, cx);
                 },
             ));
         }
@@ -140,23 +135,27 @@ impl Workspace {
             "display",
             if p.gatefold { "gatefold" } else { &p.layout },
             cx,
-            move |v, key, w, cx| {
+            move |v, key, _, _| {
                 if let Some(page) = &v.page {
                     v.submit(page.update(layout_choice(key, list)));
                 }
-                v.close(w, cx);
             },
         ));
-        Self::defaults(
+        self.defaults(
             body.gap_0()
-                .child(fields.mb(px(6.)))
+                .child(self.reveal.group(
+                    "display-fields",
+                    fields.mb(px(6.)),
+                    &self.dialog_scroll,
+                    cx,
+                ))
                 .child(super::dialogs::rule()),
-            p,
+            &p,
             list,
             cx,
         )
     }
-    fn defaults(mut body: Div, p: &Page, list: bool, cx: &Context<'_, Self>) -> Div {
+    fn defaults(&self, mut body: Div, p: &Page, list: bool, cx: &Context<'_, Self>) -> Div {
         let clear = if list {
             json!({"sortMode":null,"sortDir":null,"grouped":null,"layout":null,"gatefold":null})
         } else {
@@ -167,27 +166,35 @@ impl Workspace {
         } else {
             json!({"folderSortMode":p.sort,"folderSortDir":p.dir,"folderLayout":p.layout})
         };
-        body = body
-            .child(
-                menu_item("Use account defaults", "Use account defaults", "RotateCcw")
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        if let Some(page) = &v.page {
-                            v.submit(page.update(clear.clone()));
-                        }
-                        v.close(w, cx);
-                    }))
-                    .test_support(),
-            )
-            .child(
-                menu_item("Save as my default", "Save as my default", "Save")
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        if let Some(p) = &v.page {
-                            v.submit(page::patch(None, &p.defaults, defaults.clone()));
-                        }
-                        v.close(w, cx);
-                    }))
-                    .test_support(),
+        for (name, glyph, source, changes, is_reset) in [
+            ("Use account defaults", "RotateCcw", &p.saved, clear, true),
+            ("Save as my default", "Save", &p.defaults, defaults, false),
+        ] {
+            let enabled = changes
+                .as_object()
+                .is_some_and(|fields| fields.iter().any(|(key, value)| source[key] != *value));
+            body = body.child(
+                self.reveal.group(
+                    name,
+                    super::dialogs::menu_option(name, name, glyph, enabled)
+                        .when(enabled, |d| {
+                            d.on_click(cx.listener(move |v, _, w, cx| {
+                                if let Some(page) = v.visible_page() {
+                                    v.submit(if is_reset {
+                                        page.update(changes.clone())
+                                    } else {
+                                        page::patch(None, &page.defaults, changes.clone())
+                                    });
+                                }
+                                v.close(w, cx);
+                            }))
+                        })
+                        .test_support(),
+                    &self.dialog_scroll,
+                    cx,
+                ),
             );
+        }
         body
     }
     fn header_controls(quiet: bool, cx: &Context<'_, Self>) -> Div {

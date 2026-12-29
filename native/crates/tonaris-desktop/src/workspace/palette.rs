@@ -210,7 +210,7 @@ impl Workspace {
         let Some(item) = self.catalog.items.get(&self.nav.current.id) else {
             return false;
         };
-        let collection = item.albums() || item.kind.is_some() || item.id == "root";
+        let collection = self.can_display();
         match command {
             Command::Go(id) => self.catalog.items.contains_key(id),
             Command::Toggle => !item.id.starts_with("shared/") || self.field_access(),
@@ -487,8 +487,8 @@ impl Workspace {
             Command::Add => "Plus",
             Command::Shortcuts => "Keyboard",
             Command::Sidebar => "PanelLeft",
-            Command::Create(true) => "Folder",
-            Command::Create(false) => "ListMusic",
+            Command::Create(true) => "folder",
+            Command::Create(false) => "list",
             Command::Move => "FolderOpen",
             Command::Layout("grid") => "LayoutGrid",
             Command::Layout("rows") => "Rows3",

@@ -958,6 +958,7 @@ impl Workspace {
             .gap(px(8.))
             .justify_end()
             .pt(px(6.));
+        let enabled = f.mode == Mode::Move || !f.title(cx).is_empty();
         let label = match f.mode {
             Mode::Folder | Mode::List | Mode::Edit => {
                 body = self.details_form(body, f, cx);
@@ -1005,8 +1006,10 @@ impl Workspace {
                         .on_click(cx.listener(|v, _, w, cx| v.close(w, cx))),
                 )
                 .child(
-                    super::toolbar::primary("Apply details", label)
-                        .on_click(cx.listener(|v, _, w, cx| v.submit_manage(w, cx)))
+                    super::toolbar::primary("Apply details", label, enabled)
+                        .when(enabled, |d| {
+                            d.on_click(cx.listener(|v, _, w, cx| v.submit_manage(w, cx)))
+                        })
                         .test_support(),
                 ),
         )

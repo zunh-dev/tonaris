@@ -1173,6 +1173,8 @@ impl Workspace {
             return body;
         };
         let destructive = matches!(f.mode, Mode::Destroy(_));
+        let enabled = !matches!(f.mode, Mode::Create | Mode::Definition | Mode::Option(_))
+            || !f.name.read(cx).value().trim().is_empty();
         let mut save = "Save";
         match &f.mode {
             Mode::Create | Mode::Definition => {
@@ -1228,6 +1230,7 @@ impl Workspace {
                 .justify_end()
                 .child(
                     button("Cancel field")
+                        .h(px(32.))
                         .track_focus(&f.cancel)
                         .when(destructive, |d| d.bg(rgb(style::BG_SELECTED)))
                         .px(px(12.))
@@ -1242,9 +1245,11 @@ impl Workspace {
                             .h(px(32.))
                             .child(save)
                     } else {
-                        super::toolbar::primary("Save field", save)
+                        super::toolbar::primary("Save field", save, enabled)
                     })
-                    .on_click(cx.listener(|v, _, w, cx| v.save_field(true, w, cx)))
+                    .when(enabled, |d| {
+                        d.on_click(cx.listener(|v, _, w, cx| v.save_field(true, w, cx)))
+                    })
                     .test_support(),
                 ),
         )

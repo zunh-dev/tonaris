@@ -11,7 +11,7 @@ pub(super) fn button(id: &'static str) -> Stateful<Div> {
             .text_color(rgb(style::FG_PRIMARY))
     })
 }
-pub(super) fn primary(id: &'static str, label: impl Into<String>) -> Stateful<Div> {
+pub(super) fn primary(id: &'static str, label: impl Into<String>, enabled: bool) -> Stateful<Div> {
     let label = label.into();
     base_button(id)
         .aria_label(label.clone())
@@ -20,8 +20,16 @@ pub(super) fn primary(id: &'static str, label: impl Into<String>) -> Stateful<Di
         .font_weight(FontWeight(560.))
         .bg(rgb(style::ACCENT_FILL))
         .text_color(rgb(style::ON_ACCENT))
-        .hover(|d| d.bg(rgb(style::FG_PRIMARY)))
-        .active(|d| d.bg(rgb(style::FOCUS)))
+        .when(enabled, |d| {
+            d.hover(|d| d.bg(rgb(style::FG_PRIMARY)))
+                .active(|d| d.bg(rgb(style::FOCUS)))
+        })
+        .when(!enabled, |d| {
+            d.tab_stop(false)
+                .opacity(0.45)
+                .cursor_default()
+                .a11y_synthetic_children(|n| n.parent_node().set_disabled())
+        })
         .focus_visible(|h| h.border_2().border_color(rgb(style::BORDER_STRONG)))
         .child(label)
 }
@@ -49,7 +57,7 @@ pub(super) fn destination(id: &'static str, label: &'static str, name: &str) -> 
                 .child(icon("ChevronDown", style::FG_SECONDARY).size(px(14.))),
         )
 }
-fn plain(id: &'static str) -> Stateful<Div> {
+pub(super) fn plain(id: &'static str) -> Stateful<Div> {
     base_button(id).focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
 }
 fn base_button(id: &'static str) -> Stateful<Div> {
@@ -168,7 +176,7 @@ impl Workspace {
                         .id(format!("crumb-{target}"))
                         .role(gpui_kit::Role::Button)
                         .aria_label(parent.name.clone())
-                        .h(px(26.))
+                        .h(px(28.))
                         .flex()
                         .items_center()
                         .flex_shrink_0()
@@ -197,8 +205,8 @@ impl Workspace {
             .tab_stop(true)
             .rounded(px(5.))
             .px(px(4.))
-            .h(px(26.))
-            .line_height(px(26.))
+            .h(px(28.))
+            .line_height(px(28.))
             .focus_visible(|h| h.border_2().border_color(rgb(style::FOCUS)))
             .hover(|d| d.bg(rgb(style::BG_HOVER)))
             .truncate()
@@ -271,8 +279,21 @@ impl Workspace {
                     .aria_label(description)
                     .px(px(6.))
                     .gap(px(6.))
-                    .child(div().rounded_full().size(px(7.)).bg(rgb(color)))
-                    .when(wide, |d| d.child(status))
+                    .when(wide, |d| {
+                        d.child(div().rounded_full().size(px(7.)).bg(rgb(color)))
+                            .child(status.clone())
+                    })
+                    .when(!wide, |d| {
+                        d.child(icon(
+                            match status.as_str() {
+                                "Offline" | "Reconnecting" => "CloudOff",
+                                "Connecting" | "Saving…" => "Activity",
+                                _ if status.starts_with("Catching up") => "Activity",
+                                _ => "CircleAlert",
+                            },
+                            color,
+                        ))
+                    })
                     .tooltip(move |_, cx| Tooltip::build(tooltip.clone(), cx))
                     .on_click(cx.listener(|v, _, w, cx| v.go("activity", w, cx)))
                     .test_support(),
@@ -376,6 +397,11 @@ impl Workspace {
         let small = width < 760.;
         let tight = width < 640.;
         let search = Self::search(wide, width, cx);
+        let mode = self.field_access()
+            && !matches!(
+                self.nav.current.id.as_str(),
+                "settings" | "approvals" | "admin" | "shared"
+            );
         let strip = div()
             .h(px(52.))
             .px(px(12.))
@@ -385,7 +411,7 @@ impl Workspace {
             .items_center()
             .gap(px(if small { 2. } else { 6. }))
             .border_b_1()
-            .border_color(rgb(if self.device.editing {
+            .border_color(rgb(if self.device.editing && mode {
                 style::FOCUS
             } else {
                 style::BORDER_SUBTLE
@@ -420,21 +446,12 @@ impl Workspace {
             })
             .child(self.path(w, cx))
             .when(!tight, |d| d.child(search.test_support()))
-            .when(!tight || self.library.demo.is_some(), |d| {
-                d.children(self.sync_indicator(wide, layout, cx))
-            })
+            .children(self.sync_indicator(wide, layout, cx))
             .when(!small, |d| d.child(self.badges(cx)))
             .when_some(self.shared_root(), |d, root| {
                 d.child(self.owner_label(root, wide))
             })
-            .when(
-                self.field_access()
-                    && !matches!(
-                        self.nav.current.id.as_str(),
-                        "settings" | "approvals" | "admin" | "shared"
-                    ),
-                |d| d.child(self.mode(cx)),
-            )
+            .when(mode, |d| d.child(self.mode(cx)))
             .when(self.can_display(), |d| {
                 d.child(super::anchored_control(
                     &self.display_anchor,
