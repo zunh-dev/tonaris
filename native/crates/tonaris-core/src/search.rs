@@ -47,13 +47,28 @@ pub fn rank<'id, 'text>(
             ids: vec![],
         };
     }
-    let mut found: Vec<_> = entries
+    top(matches(entries, key), limit)
+}
+
+pub type Match<'id, 'text> = (u8, Candidate<'id, 'text>);
+/// Score one immutable shard. The final ordering is independent of shard order.
+pub fn matches<'id, 'text>(
+    entries: impl Iterator<Item = Candidate<'id, 'text>>,
+    key: &str,
+) -> Vec<Match<'id, 'text>> {
+    entries
         .filter_map(|row| {
             let title = row.1.tier(key);
+            if title == Some(0) {
+                return Some((0, row));
+            }
             let artist = row.2.and_then(|v| v.tier(key));
             Some((title.into_iter().chain(artist).min()?, row))
         })
-        .collect();
+        .collect()
+}
+/// Select a single global preview from the scored rows.
+pub fn top<'id>(mut found: Vec<Match<'id, '_>>, limit: usize) -> Page<'id> {
     let by_rank = |(ta, a): &(u8, Candidate<'_, '_>), (tb, b): &(u8, Candidate<'_, '_>)| {
         ta.cmp(tb)
             .then_with(|| compare(&a.1.key, &b.1.key))
@@ -70,6 +85,11 @@ pub fn rank<'id, 'text>(
         total,
         ids: found.into_iter().map(|(_, row)| row.0).collect(),
     }
+}
+
+/// Order a display path by its search key, then by list ID (DS-75).
+pub fn sort_paths<T>(paths: &mut [(String, impl Ord, T)]) {
+    paths.sort_unstable_by(|a, b| compare(&a.0, &b.0).then_with(|| a.1.cmp(&b.1)));
 }
 
 fn page<'a>(entries: &[Entry<'a>], key: &str, limit: usize) -> Page<'a> {
@@ -148,7 +168,7 @@ impl<'a> Index<'a> {
             .filter(|(p, _)| !p.is_empty())
             .map(|(p, id)| (search_key(&p.join(" › ")), id, p))
             .collect();
-        paths.sort_unstable_by(|a, b| compare(&a.0, &b.0).then_with(|| a.1.cmp(b.1)));
+        sort_paths(&mut paths);
         paths.into_iter().map(|(_, _, p)| p).collect()
     }
 }

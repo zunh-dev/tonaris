@@ -105,6 +105,10 @@ Map fills the middle pane with a radial GPUI canvas. The avatar opens Collection
 
 Drag empty space to pan and zoom around the pointer with the wheel or pinch. Provide zoom buttons and Fit. Selecting a folder centers its branch. Selecting the center opens it. A list opens directly. Restore an ancestor with the path and the previous camera with Back. Keep the camera stable through live changes.
 
+As built in #732, the search palette keeps the tree visible behind it. Use ↑ and ↓ to move between results, Enter to open one and Esc to dismiss. **Show all** expands that group in place. Open an album with ⌘Enter or Ctrl+Enter to give it the full workspace next to the tree. Press **?** in the workspace for the shortcut list.
+
+In Map, press /, ⌘F or Ctrl+F to search. Use ↑ and ↓ to move between matches and Enter to follow a branch. Outside the field, arrows move between nodes, Shift+arrows pan, + and − zoom and 0 fits the map. A focused folder stays centered if it empties. Deleting that folder returns to the whole map.
+
 ## DS-138. Add albums
 
 Use one 560 px dialog with a destination picker and Links, Album list and Manual tabs. Start at the current list or Unsorted when allowed. In a share, stay inside the editable branch. Paste in the collection opens the matching tab. Paste in an input edits the input.

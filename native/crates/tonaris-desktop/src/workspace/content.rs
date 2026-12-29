@@ -62,14 +62,7 @@ impl Workspace {
                 }
             }
             "activity" => self.activity(body, cx),
-            "map" => body.child(note(format!(
-                "{} folders and lists",
-                self.catalog
-                    .items
-                    .values()
-                    .filter(|i| i.kind.is_some() && !i.id.starts_with("shared/"))
-                    .count()
-            ))),
+
             "invitations" | "approvals" => {
                 body.child(note(format!("{} pending", item.count.unwrap_or_default())))
             }
@@ -423,6 +416,9 @@ impl Workspace {
     ) -> Div {
         let left = if layout.drawer { 0. } else { layout.sidebar };
         let available = width - left - if layout.overlay { 0. } else { layout.panel };
+        if p.route == "map" {
+            return self.map_view(available, height, left, cx);
+        }
         let item = &self.catalog.items[&p.route];
         let pane = div()
             .relative()
@@ -446,15 +442,7 @@ impl Workspace {
         if p.gatefold && !p.order.is_empty() {
             return pane.child(self.fold(p, available, left, height, cx));
         }
-        let header = if p.route == "root" {
-            46.
-        } else if width < 1100. {
-            96.
-        } else if width >= 1600. {
-            160.
-        } else {
-            130.
-        };
+        let header = panorama_height(&p.route, width);
         let (top, mut y) = self.preface(p, available, header, cx);
         scroll = scroll.child(top);
         if p.order.is_empty() && p.albums.is_empty() {
@@ -793,5 +781,17 @@ impl Workspace {
         let target = id.clone();
         cell.on_click(cx.listener(move |v, _, w, cx| v.activate(&target, w, cx)))
             .test_support()
+    }
+}
+
+fn panorama_height(route: &str, width: f32) -> f32 {
+    if route == "root" {
+        46.
+    } else if width < 1100. {
+        96.
+    } else if width >= 1600. {
+        160.
+    } else {
+        130.
     }
 }

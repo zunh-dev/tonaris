@@ -32,6 +32,9 @@ fn mark(c: char) -> bool {
     GeneralCategoryGroup::Mark.contains(category(c))
 }
 pub(crate) fn word(c: char) -> bool {
+    if c.is_ascii() {
+        return c.is_ascii_alphanumeric();
+    }
     let kind = category(c);
     GeneralCategoryGroup::Letter.contains(kind) || GeneralCategoryGroup::Number.contains(kind)
 }
@@ -79,7 +82,10 @@ pub struct SearchText {
 
 impl SearchText {
     pub fn new(text: &str) -> Self {
-        if text.is_ascii() {
+        Self::fold(text, None)
+    }
+    fn fold(text: &str, mut offsets: Option<&mut Vec<(usize, usize)>>) -> Self {
+        if text.is_ascii() && offsets.is_none() {
             return Self {
                 key: search_key(text),
                 alternatives: vec![],
@@ -88,27 +94,32 @@ impl SearchText {
         let mut key = String::new();
         let mut alternatives = vec![];
         let mut gap = false;
-        let mut emit = |c: char, choices: Option<&'static [&'static str]>| {
-            if space(c) {
-                gap = !key.is_empty();
-                return;
-            }
-            if choices == Some(&[]) {
-                return;
-            }
-            if gap {
-                key.push(' ');
-                gap = false;
-            }
-            if let Some(options) = choices {
-                if options.len() > 1 {
-                    alternatives.push((key.len(), options));
+        let mut emit =
+            |c: char, choices: Option<&'static [&'static str]>, range: (usize, usize)| {
+                let from = key.len();
+                if space(c) {
+                    gap = !key.is_empty();
+                    return;
                 }
-                key.push_str(options[0]);
-            } else {
-                key.push(c);
-            }
-        };
+                if choices == Some(&[]) {
+                    return;
+                }
+                if gap {
+                    key.push(' ');
+                    gap = false;
+                }
+                if let Some(options) = choices {
+                    if options.len() > 1 {
+                        alternatives.push((key.len(), options));
+                    }
+                    key.push_str(options[0]);
+                } else {
+                    key.push(c);
+                }
+                if let Some(map) = offsets.as_deref_mut() {
+                    map.extend(std::iter::repeat_n(range, key.len() - from));
+                }
+            };
         let mut indices = text.char_indices().peekable();
         while let Some((start, _)) = indices.next() {
             while indices.peek().is_some_and(|(_, c)| mark(*c)) {
@@ -122,10 +133,10 @@ impl SearchText {
                 && chars.all(mark)
                 && let Some(options) = spellings(head)
             {
-                emit(head, Some(options));
+                emit(head, Some(options), (start, end));
             } else {
                 for c in plain(&case_fold(&plain(cluster))).chars() {
-                    emit(c, spellings(c));
+                    emit(c, spellings(c), (start, end));
                 }
             }
         }
@@ -134,25 +145,41 @@ impl SearchText {
 
     /// Prefix, word boundary, other substring. The input is already a Latin key.
     pub fn tier(&self, query: &str) -> Option<u8> {
+        self.locate(query).map(|hit| hit.0)
+    }
+
+    /// The matched byte range in the original UTF-8 title, including combining marks.
+    pub fn highlight(text: &str, key: &str) -> Option<std::ops::Range<usize>> {
+        let mut offsets = Vec::new();
+        let (_, start, end) = Self::fold(text, Some(&mut offsets)).locate(key)?;
+        Some(offsets.get(start)?.0..offsets.get(end.checked_sub(1)?)?.1)
+    }
+    fn locate(&self, query: &str) -> Option<(u8, usize, usize)> {
         if query.is_empty() {
             return None;
         }
         if self.alternatives.is_empty() {
             let mut start = 0;
-            while let Some(offset) = self.key[start..].find(query) {
+            let mut first = None;
+            while let Some(offset) = if query.len() == 1 {
+                self.key[start..].find(char::from(query.as_bytes()[0]))
+            } else {
+                self.key[start..].find(query)
+            } {
                 let at = start + offset;
                 if at == 0 {
-                    return Some(0);
+                    return Some((0, at, at + query.len()));
                 }
                 if !self.key[..at].ends_with(word) {
-                    return Some(1);
+                    return Some((1, at, at + query.len()));
                 }
+                first.get_or_insert((2, at, at + query.len()));
                 start = self.key.ceil_char_boundary(at + 1);
             }
-            return (start > 0).then_some(2);
+            return first;
         }
         // Keep only reachable query offsets. Never enumerate whole strings of alternatives.
-        let mut states = Vec::<(usize, u8)>::new();
+        let mut states = Vec::<(usize, u8, usize)>::new();
         let mut reached = Vec::new();
         let mut best = None;
         let mut pos = 0;
@@ -176,9 +203,9 @@ impl SearchText {
             } else {
                 1
             };
-            states.push((0, tier));
+            states.push((0, tier, pos));
             reached.clear();
-            for &(matched, rank) in &states {
+            for &(matched, rank, begin) in &states {
                 let rest = &query[matched..];
                 for &option in options {
                     for (offset, _) in option.char_indices() {
@@ -188,13 +215,14 @@ impl SearchText {
                         let part = &option[offset..];
                         let score = if offset == 0 { rank } else { 2 };
                         if part.starts_with(rest) {
+                            let hit = (score, begin, pos + options[0].len());
                             if score == 0 {
-                                return Some(0);
+                                return Some(hit);
                             }
-                            best = Some(score.min(best.unwrap_or(2)));
+                            best = Some(hit.min(best.unwrap_or(hit)));
                         } else if rest.starts_with(part) {
-                            let state = (matched + part.len(), score);
-                            if !reached.contains(&state) {
+                            let state = (matched + part.len(), score, begin);
+                            if !reached.iter().any(|&(n, r, _)| n == state.0 && r == score) {
                                 reached.push(state);
                             }
                         }
@@ -221,5 +249,24 @@ pub(crate) fn compare(a: &str, b: &str) -> std::cmp::Ordering {
         a.cmp(b)
     } else {
         a.encode_utf16().cmp(b.encode_utf16())
+    }
+}
+
+#[cfg(test)]
+mod highlight_tests {
+    use super::*;
+    #[test]
+    fn original_byte_ranges() {
+        for (text, query, part) in [
+            ("Trevino / Vi", "vi", "Vi"),
+            ("Björk", "bjork", "Björk"),
+            ("e\u{301}", "e", "e\u{301}"),
+            ("Кино", "kino", "Кино"),
+            ("Шум", "sh", "Ш"),
+            ("Straße", "ss", "ß"),
+        ] {
+            let range = SearchText::highlight(text, query);
+            assert_eq!(range.and_then(|r| text.get(r)), Some(part));
+        }
     }
 }

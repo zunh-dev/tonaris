@@ -109,13 +109,7 @@ impl Workspace {
                 entry
                     .on_click(cx.listener(move |v, _, w, cx| {
                         if let Some(page) = &v.page {
-                            let choices = if key == "gatefold" {
-                                json!({"gatefold":true})
-                            } else if list {
-                                json!({"layout":key,"gatefold":false})
-                            } else {
-                                json!({"layout":key})
-                            };
+                            let choices = layout_choice(key, list);
                             v.submit(page.update(choices));
                         }
                         v.close(w, cx);
@@ -151,7 +145,7 @@ impl Workspace {
                 sorts = sorts.child(Self::option(
                     name,
                     p.sort.as_str() == key,
-                    json!({"sortMode":key,"sortDir":p.dir}),
+                    sort_choice(p, key),
                     cx,
                 ));
             }
@@ -368,4 +362,17 @@ impl Workspace {
         }
         editor
     }
+}
+
+pub(super) fn layout_choice(key: &str, list: bool) -> Value {
+    if key == "gatefold" {
+        json!({"gatefold":true})
+    } else if list {
+        json!({"layout":key,"gatefold":false})
+    } else {
+        json!({"layout":key})
+    }
+}
+pub(super) fn sort_choice(p: &Page, key: &str) -> Value {
+    json!({"sortMode":key,"sortDir":p.dir})
 }
