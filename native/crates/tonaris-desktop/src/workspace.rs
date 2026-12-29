@@ -195,9 +195,14 @@ impl Workspace {
             if let Some(shared) = self.catalog.items.get_mut("shared") {
                 shared.children.clear();
             }
+            if self.nav.current.id.starts_with("shared/") {
+                self.page = None;
+                self.page_load = None;
+                self.dialog = None;
+                self.inspector.description.clear();
+                self.inspector.fallback = None;
+            }
             self.nav.reconcile(&self.catalog);
-            self.page = None;
-            self.page_load = None;
             self.rebuild(false);
         }
         self.library = library.clone();
@@ -267,7 +272,16 @@ impl Workspace {
         };
         if self.page.as_ref().is_none_or(|p| p.route != item.id) {
             self.page = None;
-            self.inspector.editor = None;
+            if self
+                .inspector
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.route != item.id)
+            {
+                self.inspector.editor = None;
+                self.inspector.picker = None;
+                self.dialog = None;
+            }
             self.inspector.checked.clear();
             self.inspector.reveal = None;
             self.stash_header();
@@ -313,7 +327,9 @@ impl Workspace {
                         .is_some_and(|id| !page.albums.contains_key(id))
                     {
                         v.nav.current.selection = None;
-                        v.inspector.editor = None;
+                        if let Some(editor) = &mut v.inspector.editor {
+                            editor.detached = true;
+                        }
                         v.inspector.picker = None;
                         if v.dialog == Some(Dialog::Artwork) {
                             v.dialog = None;
@@ -631,10 +647,10 @@ impl Workspace {
             .is_some_and(|e| e.focused(w, cx))
         {
             if key == "escape" {
-                self.focus.focus(w, cx);
+                self.revert_field(w, cx);
             }
             if key == "enter" && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control) {
-                self.finish_editor(w, cx);
+                self.save_editor(w, cx);
             }
             return;
         }

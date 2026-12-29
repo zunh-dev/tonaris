@@ -7,4 +7,4 @@
 ## 2. Verification
 
 - [x] 2.1 Test all inspector, validation, membership, artwork and service scenarios with core, GPUI and live sync tests.
-- [ ] 2.2 Verify the native UI, review, run the checks and archive.
+- [x] 2.2 Verify the native UI, review, run the checks and archive.

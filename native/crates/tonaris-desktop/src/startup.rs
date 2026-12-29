@@ -116,6 +116,7 @@ pub enum Action {
     Cancel,
     Retry,
     SignOut,
+    SignOutWithDraft,
     Discard,
     Agree,
     Terms,
@@ -342,7 +343,7 @@ impl Controller {
             self.show(Screen::Terms);
             match self.next().await {
                 Some(Action::Agree) => who = auth.account(&client, true).await?,
-                Some(Action::SignOut) if self.confirm(&account).await? => {
+                Some(Action::SignOut) if self.confirm(&account, false).await? => {
                     return sign_out(auth, account).await;
                 }
                 None => return Ok(()),
@@ -431,7 +432,7 @@ impl Controller {
             }));
             tokio::select! {
                 action=self.next()=>match action{
-                    Some(Action::SignOut) if self.confirm(account).await?=>return Ok(true),
+                    Some(choice @ (Action::SignOut|Action::SignOutWithDraft)) if self.confirm(account,matches!(choice,Action::SignOutWithDraft)).await?=>return Ok(true),
                     Some(Action::Edit(items))=>backend.edit(items).await.map_err(|_|Fault::Local)?,
                     Some(Action::Remember(device))=>backend.remember(device).await.map_err(|_|Fault::Local)?,
                     Some(Action::ReloadInbox)=>reload=true,
@@ -457,13 +458,13 @@ impl Controller {
         }
     }
 
-    async fn confirm(&mut self, account: &Paths) -> Result<bool> {
+    async fn confirm(&mut self, account: &Paths, dirty: bool) -> Result<bool> {
         let local = account.clone();
         let pending = task::spawn_blocking(move || local.outstanding())
             .await
             .map_err(|_| Fault::Local)?
             .map_err(|_| Fault::Local)?;
-        if !pending {
+        if !pending && !dirty {
             return Ok(true);
         }
         self.show(Screen::Discard);
@@ -513,7 +514,7 @@ mod tests {
                 preset: None,
             },
         };
-        assert!(controller.confirm(&paths).await?);
+        assert!(controller.confirm(&paths, false).await?);
         let id = store.snapshot().all("album")?[0]["id"].clone();
         let mut backend = LiveBackend::Offline(Box::new(store));
         let listen = controller.collection(&auth, &who, &paths, &mut backend, true);
@@ -521,6 +522,11 @@ mod tests {
             states
                 .wait_for(|s| matches!(s, Screen::Library(Library { offline: true, .. })))
                 .await?;
+            send.send(Action::SignOutWithDraft)
+                .map_err(|_| Fault::Local)?;
+            states.wait_for(|s| matches!(s, Screen::Discard)).await?;
+            send.send(Action::Cancel).map_err(|_| Fault::Local)?;
+            states.wait_for(|s| matches!(s, Screen::Library(_))).await?;
             let edit = serde_json::from_value(
                 json!({"name":"album.update","mutationId":"local","args":{"id":id,"title":"Piano sketches"},"base":{"title":"Before"}}),
             )?;

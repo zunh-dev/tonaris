@@ -30,7 +30,7 @@ impl Desktop {
                             && library.copy.seq.is_some()
                         {
                             workspace.update(cx, |b, cx| b.receive(library.clone(), cx));
-                        } else {
+                        } else if !matches!(next, Screen::Discard) {
                             v.workspace = create_workspace(&next, &v.actions, w, cx);
                         }
                         v.screen = next;
@@ -222,7 +222,9 @@ impl Render for Desktop {
             .text_size(px(13.))
             .line_height(px(20.))
             .text_color(rgb(style::FG_PRIMARY));
-        if let Some(workspace) = &self.workspace {
+        if let Some(workspace) = &self.workspace
+            && !matches!(self.screen, Screen::Discard)
+        {
             return frame.child(workspace.clone());
         }
         frame

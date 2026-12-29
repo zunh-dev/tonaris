@@ -490,14 +490,7 @@ impl Workspace {
             .text_color(rgb(style::FG_SECONDARY))
             .h(px(20.));
         for link in p.links.get(id).into_iter().flatten() {
-            let (text, short) = match link.service.as_str() {
-                "spotify" => ("Spotify", "Sp"),
-                "apple-music" => ("Apple Music", "AM"),
-                "tidal" => ("Tidal", "Ti"),
-                "qobuz" => ("Qobuz", "Q"),
-                "youtube-music" => ("YouTube Music", "YT"),
-                _ => continue,
-            };
+            let (text, short) = super::service::names(&link.service);
             let url = link.url.clone();
             bar = bar.child(
                 div()

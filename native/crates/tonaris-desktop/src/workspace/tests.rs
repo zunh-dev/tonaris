@@ -776,6 +776,10 @@ fn verify_form(
         json!({"artworkUrl":"https://covers.tonaris.test/bluehour.png"})
     );
     assert_eq!(command("link.set")?["base"], json!({"url":null}));
+    assert_eq!(
+        command("link.set")?["args"]["url"],
+        "https://open.spotify.com/playlist/42xxsfm4FFyeL8ncoCEXQk"
+    );
     runtime.block_on(demo.edit(commands))?;
     let copy = Library::demo(demo).copy;
     let album = copy
@@ -862,7 +866,7 @@ fn form_changes(
             v.inspector.editor.as_ref().map(|edit| {
                 edit.set(
                     "spotify",
-                    "https://open.spotify.com/playlist/42xxsfm4FFyeL8ncoCEXQk".into(),
+                    "spotify:playlist:42xxsfm4FFyeL8ncoCEXQk".into(),
                     w,
                     cx,
                 );
@@ -881,5 +885,90 @@ fn form_changes(
     assert!(shell.read(cx).dialog.is_none());
     shell.update(cx, |v, cx| v.toggle_edit(w, cx));
     assert!(!shell.read(cx).device.editing);
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn reconnect_while_typing(cx: &mut TestAppContext) {
+    let result = preserve_draft(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+fn preserve_draft(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    cx.update(crate::init)?;
+    let (actions, mut events) = mpsc::unbounded_channel();
+    let demo = DemoBackend::open()?;
+    let data = Library::demo(&demo);
+    let mut entity = None;
+    let window = cx.open_window(size(px(1280.), px(800.)), |w, cx| {
+        let shell = cx.new(|cx| Workspace::new(data.clone(), actions, w, cx));
+        entity = Some(shell.clone());
+        gpui_kit::base::Root::new(shell, w, cx)
+    });
+    let shell = entity.context("shell")?;
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, w, cx| {
+        w.render_frame(cx);
+        w.press("e", cx);
+        w.render_frame(cx);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        shell.update(cx, |v, cx| -> anyhow::Result<()> {
+            let edit = v.inspector.editor.as_ref().context("inline")?;
+            edit.set("title", "Uncommitted".into(), w, cx);
+            assert_eq!(edit.value("title", cx), "Uncommitted");
+            assert_eq!(v.catalog.items[&v.nav.current.id].name, "Late night");
+            let mut disconnected = data.clone();
+            disconnected.inbox = None;
+            disconnected.offline = true;
+            assert!(v.has_drafts(cx));
+            v.receive(disconnected, cx);
+            Ok(())
+        })
+    })??;
+    cx.run_until_parked();
+    cx.update_window(window.into(), |_, w, cx| {
+        w.render_frame(cx);
+        let v = shell.read(cx);
+        assert_eq!(v.catalog.items[&v.nav.current.id].name, "Late night");
+        assert!(v.nav.current.selection.is_some());
+        assert_eq!(
+            v.inspector
+                .editor
+                .as_ref()
+                .map(|edit| edit.value("title", cx)),
+            Some("Uncommitted".into())
+        );
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).inspector.editor.is_none());
+    })?;
+
+    cx.update_window(window.into(), |_, w, cx| {
+        shell.update(cx, |v, cx| -> anyhow::Result<()> {
+            let page = Arc::get_mut(v.page.as_mut().context("page")?).context("page shared")?;
+            let id = page.order[0].clone();
+            page.albums.get_mut(&id).context("first")?.title = "Title with trailing space ".into();
+            v.activate(&id, w, cx);
+            v.start_editor(None, w, cx);
+            let edit = v.inspector.editor.as_ref().context("form")?;
+            edit.set("artworkUrl", "https://example.org/new.jpg".into(), w, cx);
+            assert!(v.finish_editor(w, cx));
+            v.start_editor(None, w, cx);
+            let edit = v.inspector.editor.as_ref().context("form")?;
+            edit.set(
+                "qobuz",
+                "https://open.qobuz.com/album/5rbab720xe8ei".into(),
+                w,
+                cx,
+            );
+            v.toggle_panel(w, cx);
+            assert!(v.inspector.editor.is_some());
+            Ok(())
+        })
+    })??;
+    let edits = take_edits(&mut events)?;
+    assert_eq!(edits.len(), 1);
+    assert_eq!(serde_json::to_value(&edits[0])?["name"], "album.setArtwork");
+    assert!(take_edits(&mut events).is_err());
     Ok(())
 }

@@ -36,6 +36,18 @@ pub(super) struct Stats {
     missing: Vec<usize>,
 }
 impl Stats {
+    fn adjacent(&self, at: usize, forward: bool) -> Option<usize> {
+        let list = &self.missing;
+        if list.is_empty() {
+            return None;
+        }
+        let next = if forward {
+            list.partition_point(|i| *i <= at)
+        } else {
+            list.partition_point(|i| *i < at) + list.len() - 1
+        };
+        Some(list[next % list.len()])
+    }
     pub fn read(p: &Page) -> Self {
         let mut stats = Self::default();
         for (index, id) in p.order.iter().enumerate() {
@@ -362,24 +374,32 @@ impl Workspace {
             .iter()
             .position(|id| id == &a.id)
             .unwrap_or_default();
-        let review = self.inspector.review && p.stats.missing.contains(&at);
+        let review = self.inspector.review;
         let list = &p.stats.missing;
         let n = if review { list.len() } else { p.all().len() };
         let i = if review {
-            list.iter().position(|j| *j == at).unwrap_or_default()
+            list.partition_point(|j| *j < at).min(n.saturating_sub(1))
         } else {
             at
         };
         let mut bar = div().flex().items_center().gap(px(4.));
         if n == 0 {
-            return bar;
+            return bar.child(hint("All reviewed"));
         }
-        bar = bar.child(hint(format!("{} / {n}", i + 1)));
+        bar = bar.child(hint(if review {
+            format!("{n} missing")
+        } else {
+            format!("{} / {n}", i + 1)
+        }));
         for (name, key, next) in [
             ("Previous album", "ChevronLeft", (i + n - 1) % n),
             ("Next album", "ChevronRight", (i + 1) % n),
         ] {
-            let target = if review { list[next] } else { next };
+            let target = if review {
+                p.stats.adjacent(at, name == "Next album").unwrap_or(at)
+            } else {
+                next
+            };
             bar = bar.child(
                 button(name)
                     .w(px(25.))
@@ -466,5 +486,19 @@ impl Workspace {
             panel = panel.child(Self::editor_actions(e, cx));
         }
         panel
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn review_after_repair() {
+        let stats = super::Stats {
+            missing: vec![2, 4],
+            ..Default::default()
+        };
+        assert_eq!(stats.adjacent(0, true), Some(2));
+        assert_eq!(stats.adjacent(2, false), Some(4));
+        assert_eq!(stats.adjacent(3, true), Some(4));
     }
 }

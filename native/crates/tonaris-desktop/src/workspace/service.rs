@@ -6,17 +6,20 @@ use tonaris_sync::core::{
     wire::Service,
 };
 
-pub(super) const fn label(service: &Service) -> &'static str {
+pub(super) const fn names(service: &Service) -> (&'static str, &'static str) {
     match service {
-        Service::Spotify => "Spotify",
-        Service::AppleMusic => "Apple Music",
-        Service::Qobuz => "Qobuz",
-        Service::Tidal => "Tidal",
-        Service::YoutubeMusic => "YouTube Music",
-        Service::Unknown(_) => "Other service",
+        Service::Spotify => ("Spotify", "Sp"),
+        Service::AppleMusic => ("Apple Music", "AM"),
+        Service::Qobuz => ("Qobuz", "Q"),
+        Service::Tidal => ("Tidal", "Ti"),
+        Service::YoutubeMusic => ("YouTube Music", "YT"),
+        Service::Unknown(_) => ("Other service", "?"),
     }
 }
 
+pub(super) const fn label(service: &Service) -> &'static str {
+    names(service).0
+}
 fn destinations(url: &str, app: bool) -> Option<(String, Option<String>)> {
     let web = parse_link(url).ok()?.url;
     if app && let Some(scheme) = app_link(&web) {

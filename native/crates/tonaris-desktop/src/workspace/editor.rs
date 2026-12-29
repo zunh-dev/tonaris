@@ -15,14 +15,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use tonaris_sync::core::{
     ids::Ids,
     import::{Reason, validate_album},
-    links::{Kind, parse_link, services_in_order},
+    links::{LinkError, parse_link, services_in_order},
+    normalize::{SearchText, latin_key},
     tables::{MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH},
     wire::{CommandAlbumImportArgsDetails as Details, Mutation, Service},
 };
 
 type Check<T> = Result<T, (&'static str, &'static str)>;
 const ERROR: (&str, &str) = ("", "Couldn’t prepare this edit.");
-const LINK: (&str, &str) = ("", "Paste an album or playlist link for this service.");
+const LINK: (&str, &str) = (
+    "",
+    "Paste an album, track or playlist link for this service.",
+);
 const YEARS: [&str; 3] = ["originalYear", "recordingYearStart", "recordingYearEnd"];
 
 struct Stream {
@@ -34,14 +38,39 @@ impl Stream {
     fn key(&self) -> &str {
         self.service.as_str()
     }
+    fn pending(&self) -> bool {
+        self.old
+            .as_ref()
+            .is_some_and(|url| matches!(parse_link(url), Err(LinkError::Short(_))))
+    }
+    fn checked(&self, input: &str) -> Check<String> {
+        let key = Service::ALL
+            .iter()
+            .find(|key| **key == self.service)
+            .map_or("", Service::as_str);
+        if self.pending() {
+            return Err((
+                key,
+                "Wait for the short link to sync, then reopen the album.",
+            ));
+        }
+        if input.is_empty() {
+            return Ok(String::new());
+        }
+        match parse_link(input) {
+            Ok(parsed) if parsed.service == self.service => Ok(parsed.url),
+            Err(LinkError::Short(url)) if self.service == Service::Spotify => Ok(url),
+            _ => Err((key, LINK.1)),
+        }
+    }
     fn validate(&self, text: &str) -> bool {
-        text.is_empty()
-            || self.old.as_deref() == Some(text)
-            || parse_link(text).is_ok_and(|p| p.service == self.service && p.kind != Kind::Track)
+        self.old.as_deref().unwrap_or_default() == text || self.checked(text).is_ok()
     }
 }
 pub(super) struct Editor {
     pub id: String,
+    pub route: String,
+    pub detached: bool,
     pub album: bool,
     pub inline: Option<&'static str>,
     base: Value,
@@ -52,6 +81,7 @@ pub(super) struct Editor {
     streams: Vec<Stream>,
     show_all: bool,
     shown: usize,
+    paths: Vec<(String, SearchText, String)>,
     lists: BTreeSet<String>,
     initial: BTreeSet<String>,
     pub error: Option<(&'static str, &'static str)>,
@@ -152,8 +182,36 @@ impl Editor {
         });
         cx.subscribe(&description, |_, _, _: &InputEvent, cx| cx.notify())
             .detach();
+        let mut paths = Vec::new();
+        if album.is_some() && inline.is_none() {
+            for i in view
+                .catalog
+                .items
+                .values()
+                .filter(|i| i.kind.is_some() && i.albums() && !i.id.starts_with("shared/"))
+            {
+                let path = view
+                    .catalog
+                    .path(&i.id)
+                    .into_iter()
+                    .skip(1)
+                    .map(|p| p.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" / ");
+                paths.push((i.id.clone(), SearchText::new(&path), path));
+            }
+            paths.sort_by(|(a, ka, _), (b, kb, _)| {
+                lists
+                    .contains(b)
+                    .cmp(&lists.contains(a))
+                    .then(ka.key.cmp(&kb.key))
+            });
+        }
         Some(Self {
             id: id.to_owned(),
+            route: p.route.clone(),
+            detached: false,
+            paths,
             album: album.is_some(),
             kind: base["releaseType"].clone(),
             live: base["isLive"].clone(),
@@ -170,9 +228,14 @@ impl Editor {
         })
     }
     pub fn value(&self, key: &str, cx: &App) -> String {
-        self.fields
-            .get(key)
-            .map_or_default(|f| f.read(cx).value().trim().to_owned())
+        self.fields.get(key).map_or_default(|f| {
+            let raw = f.read(cx).value();
+            if self.base[key] == raw.as_ref() {
+                raw.to_string()
+            } else {
+                raw.trim().to_owned()
+            }
+        })
     }
     pub fn set(&self, key: &str, s: String, w: &mut Window, cx: &mut App) {
         if let Some(field) = self.fields.get(key) {
@@ -253,13 +316,14 @@ impl Editor {
             self.change(&mut edits, "container.rename", &json!({"name":name}))?;
         }
         let body = self.description.read(cx).value();
+        let body = body.trim();
         if body.chars().count() > MAX_DESCRIPTION_LENGTH {
             return Err((
                 "description",
                 "Shorten the description to 2,000 characters.",
             ));
         }
-        let description = (!body.trim().is_empty()).then_some(body.as_ref());
+        let description = (!body.is_empty()).then_some(body);
         self.change(
             &mut edits,
             if self.album {
@@ -277,14 +341,9 @@ impl Editor {
             if input == s.old.as_deref().unwrap_or_default() {
                 continue;
             }
-            if !s.validate(&input) {
-                return Err((
-                    Service::ALL
-                        .iter()
-                        .find(|key| **key == s.service)
-                        .map_or("", Service::as_str),
-                    LINK.1,
-                ));
+            let input = s.checked(&input)?;
+            if input == s.old.as_deref().unwrap_or_default() {
+                continue;
             }
             let mut args = json!({"albumId":self.id,"service":s.service});
             let command = if input.is_empty() {
@@ -387,7 +446,7 @@ impl Editor {
         )
     }
     fn description_field(&self, cx: &App) -> Div {
-        let len = self.description.read(cx).value().chars().count();
+        let len = self.description.read(cx).value().trim().chars().count();
         div()
             .flex()
             .flex_col()
@@ -417,7 +476,9 @@ impl Editor {
             }
             let value = self.value(s.key(), cx);
             group = group.child(self.field(s.key(), label(&s.service)));
-            if !s.validate(&value) {
+            if s.pending() {
+                group = group.child(caption("Waiting for the short link to sync."));
+            } else if !s.validate(&value) {
                 group = group.child(caption(LINK.1).text_color(rgb(style::DANGER)));
             }
         }
@@ -442,10 +503,13 @@ impl Editor {
                 .child(self.field("name", "Name"))
                 .child(self.description_field(cx));
         }
-        if let Some(key) = self.inline {
+        if let Some(key) = self.inline
+            && !self.detached
+        {
             let name = match key {
                 "title" => "Title",
                 "artistCredit" => "Artist",
+                "recordingYearStart" => "Recording year",
                 _ => "Original year",
             };
             return form
@@ -508,9 +572,74 @@ impl Workspace {
         cx.notify();
     }
     pub(super) fn finish_editor(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
+        if let Some(e) = &mut self.inspector.editor
+            && e.streams.iter().any(|s| {
+                s.old
+                    .as_ref()
+                    .is_some_and(|old| *old != e.value(s.key(), cx))
+            })
+        {
+            e.error = Some(("", "Save or discard the changes to your links first."));
+            cx.notify();
+            return false;
+        }
+        self.save_editor(w, cx)
+    }
+    pub(super) fn has_drafts(&self, cx: &App) -> bool {
+        !self.drafts.is_empty()
+            || self.header.as_ref().is_some_and(|h| h.start != h.draft)
+            || self
+                .inspector
+                .editor
+                .as_ref()
+                .is_some_and(|e| !e.edits(cx).is_ok_and(|commands| commands.is_empty()))
+    }
+    pub(super) fn revert_field(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(e) = &mut self.inspector.editor else {
+            return;
+        };
+        if e.inline.is_some() {
+            self.cancel_editor(w, cx);
+            return;
+        }
+        if e.description.read(cx).focus_handle(cx).is_focused(w) {
+            e.description
+                .update(cx, |v, cx| v.set_value(text(&e.base["description"]), w, cx));
+        } else if let Some((key, _)) = e
+            .fields
+            .iter()
+            .find(|(_, f)| f.read(cx).focus_handle(cx).is_focused(w))
+        {
+            let original = e
+                .streams
+                .iter()
+                .find(|s| s.key() == key)
+                .and_then(|s| s.old.clone())
+                .unwrap_or_else(|| text(&e.base[key]));
+            e.set(key, original, w, cx);
+        }
+        e.error = None;
+        self.focus.focus(w, cx);
+        cx.notify();
+    }
+    pub(super) fn save_editor(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) -> bool {
         let Some(editor) = &mut self.inspector.editor else {
             return true;
         };
+        if editor.detached
+            && !self
+                .library
+                .copy
+                .record::<Value>("album", &editor.id)
+                .is_ok_and(|a| a.is_some())
+        {
+            editor.error = Some((
+                "",
+                "The album is unavailable. Copy your changes before discarding.",
+            ));
+            cx.notify();
+            return false;
+        }
         match editor.edits(cx) {
             Ok(edits) => {
                 if !edits.is_empty() {
@@ -544,6 +673,9 @@ impl Workspace {
             .flex()
             .flex_col()
             .gap(px(6.));
+        if e.detached {
+            row = row.child(note("The album left this list. Your draft is still here."));
+        }
         if let Some((_, message)) = e.error {
             row = row.child(note(message).text_color(rgb(style::DANGER)));
         }
@@ -565,7 +697,7 @@ impl Workspace {
                         .bg(rgb(style::BG_SELECTED))
                         .child("Save")
                         .on_click(cx.listener(|v, _, w, cx| {
-                            v.finish_editor(w, cx);
+                            v.save_editor(w, cx);
                         }))
                         .test_support(),
                 ),
@@ -576,22 +708,16 @@ impl Workspace {
         if !e.album || e.inline.is_some() {
             return form;
         }
-        let query = e.value("filter", cx).to_lowercase();
+        let query = latin_key(&e.value("filter", cx));
         form = form.child(e.field("filter", "Filter lists"));
-        let mut lists = self
-            .catalog
-            .items
-            .values()
-            .filter(|i| {
-                i.kind.is_some()
-                    && i.albums()
-                    && !i.id.starts_with("shared/")
-                    && i.name.to_lowercase().contains(&query)
-            })
-            .collect::<Vec<_>>();
-        lists.sort_by_key(|i| (!e.initial.contains(&i.id), &i.name));
-        for list in lists.iter().take(e.shown) {
-            let id = list.id.clone();
+        let mut lists = e.paths.iter().filter(|(id, key, _)| {
+            self.catalog.items.contains_key(id)
+                && query
+                    .split_whitespace()
+                    .all(|word| key.tier(word).is_some())
+        });
+        for (key, _, path) in lists.by_ref().take(e.shown) {
+            let id = key.clone();
             let selected = e.lists.contains(&id);
             form = form.child(
                 div()
@@ -600,7 +726,7 @@ impl Workspace {
                     .gap(px(8.))
                     .cursor_pointer()
                     .child(if selected { "✓" } else { "○" })
-                    .child(div().truncate().child(list.name.clone()))
+                    .child(div().min_w_0().flex_1().child(path.clone()))
                     .on_click(cx.listener(move |v, _, _, cx| {
                         if let Some(e) = &mut v.inspector.editor
                             && !e.lists.remove(&id)
@@ -612,7 +738,7 @@ impl Workspace {
                     .test_support(),
             );
         }
-        if lists.len() > e.shown {
+        if lists.next().is_some() {
             form = form.child(
                 button("More lists")
                     .child("Show more lists")
@@ -637,6 +763,23 @@ mod tests {
     };
     use anyhow::Context as _;
     use gpui_kit::{TestAppContext, size};
+    #[test]
+    fn manual_link_kinds() {
+        let stream = Stream {
+            service: Service::Spotify,
+            old: None,
+            hidden: false,
+        };
+        assert!(stream.validate("https://open.spotify.com/track/42xxsfm4FFyeL8ncoCEXQk"));
+        assert!(stream.validate("https://spotify.link/example"));
+        assert_eq!(
+            stream
+                .checked("spotify:album:42xxsfm4FFyeL8ncoCEXQk")
+                .as_deref(),
+            Ok("https://open.spotify.com/album/42xxsfm4FFyeL8ncoCEXQk")
+        );
+        assert!(!stream.validate("https://open.qobuz.com/album/5rbab720xe8ei"));
+    }
     #[gpui_kit::test]
     fn membership_and_description(cx: &mut TestAppContext) {
         let result = roundtrip(cx);

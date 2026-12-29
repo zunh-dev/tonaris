@@ -100,7 +100,11 @@ impl Workspace {
                     .px(px(8.))
                     .child(label)
                     .on_click(cx.listener(move |v, _, w, cx| {
-                        v.send(action.clone());
+                        if matches!(action, Action::SignOut) && v.has_drafts(cx) {
+                            v.send(Action::SignOutWithDraft);
+                        } else {
+                            v.send(action.clone());
+                        }
                         v.close(w, cx);
                     }))
                     .test_support(),
