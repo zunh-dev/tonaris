@@ -2,6 +2,7 @@ mod active_share;
 mod auth;
 mod backend;
 mod browse;
+mod deletion;
 mod menu;
 mod navigation;
 mod oauth;

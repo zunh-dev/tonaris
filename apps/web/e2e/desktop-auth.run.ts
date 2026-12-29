@@ -2,13 +2,73 @@
 // private socket, with tracing off so the browser's callback URL stays out of artifacts.
 import { mkdtemp, rm } from "node:fs/promises";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
+import { z } from "zod";
 
-import { accounts } from "./support/accounts";
-import { signInEmail } from "./support/mailpit";
+import { accounts, newAddresses, invitee } from "./support/accounts";
+import { clearInbox, emailedCode, signInEmail } from "./support/mailpit";
+import {
+  authorizeUrl,
+  callTool,
+  catchCallback,
+  exchange,
+  pkce,
+  registerClient,
+} from "./support/mcp";
 import { requestCode } from "./support/sign-in";
 
-test("the native client signs in with an emailed code and a passkey", async ({ page, context }) => {
+// Create real private reviews on the disposable API. The browser grants a
+// separate MCP connection. Only the two review IDs go back to Rust.
+async function reviews(page: Page, client: APIRequestContext, album: string) {
+  const clientId = await registerClient(client);
+  const { verifier, challenge } = await pkce();
+  const receipt = await catchCallback(page);
+  await page.goto(
+    authorizeUrl(clientId, challenge, "collection:read collection:manage offline_access"),
+  );
+  await page.getByRole("radio", { name: /Manage collection/ }).check();
+  await page.getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByText("Connected")).toBeVisible();
+  const { token } = await exchange(client, {
+    clientId,
+    code: receipt()?.get("code") ?? "",
+    verifier,
+  });
+  const proposed = z.object({ url: z.string() }).parse(
+    await callTool(client, token, "propose_changes", {
+      changes: [
+        {
+          edit: {
+            name: "album.describe",
+            args: { id: album, description: "Play next" },
+            base: { description: null },
+          },
+        },
+        {
+          edit: {
+            name: "album.update",
+            args: { id: album, originalYear: 1960 },
+            base: { originalYear: 1959 },
+          },
+          after: [1],
+        },
+      ],
+    }),
+  );
+  const approval = z
+    .object({ approvalId: z.string() })
+    .parse(await callTool(client, token, "delete_items", { albumIds: [album] }));
+  return {
+    proposalId: new URL(proposed.url).pathname.split("/").at(-1),
+    approvalId: approval.approvalId,
+  };
+}
+
+test("the native client signs in with an emailed code and a passkey", async ({
+  page,
+  context,
+  playwright,
+}) => {
   const dir = await mkdtemp("/tmp/tonaris-auth-");
   const socket = dir + "/handoff";
   const urls = Array.from({ length: 3 }, () => Promise.withResolvers<string>());
@@ -21,7 +81,28 @@ test("the native client signs in with an emailed code and a passkey", async ({ p
   const server = Bun.serve({
     unix: socket,
     async fetch(request) {
-      if (new URL(request.url).pathname === "/collaboration") {
+      const path = new URL(request.url).pathname;
+      if (path === "/prepare") {
+        const client = await playwright.request.newContext();
+        try {
+          const links = await reviews(page, client, await request.text());
+          await clearInbox(accounts.unagreed);
+          await clearInbox(newAddresses.moved);
+          return Response.json({
+            ...links,
+            to: newAddresses.moved,
+            recovery: newAddresses.notRecovered,
+            invitee,
+          });
+        } finally {
+          await client.dispose();
+        }
+      }
+      if (path === "/current" || path === "/new")
+        return new Response(
+          await emailedCode(path === "/current" ? accounts.unagreed : newAddresses.moved, 1),
+        );
+      if (path === "/collaboration") {
         shared.resolve(await request.text());
         await watching.promise;
         return new Response(null);
@@ -120,6 +201,12 @@ test("the native client signs in with an emailed code and a passkey", async ({ p
       await expect(page.getByText("Edited by collaborator", { exact: true }).first()).toBeVisible();
       received.resolve();
       await result;
+      const validate = Bun.spawn(["bun", "run", "export:validate", dir + "/collection.zip"], {
+        cwd: "../..",
+        stdout: "inherit",
+        stderr: "inherit",
+      });
+      expect(await validate.exited).toBe(0);
     } finally {
       await collaborator.close();
     }

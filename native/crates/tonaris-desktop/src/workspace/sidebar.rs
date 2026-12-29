@@ -201,7 +201,7 @@ impl Workspace {
 
     fn brand(&self, cx: &Context<'_, Self>) -> Div {
         let demo = self.library.demo.is_some();
-        let name = self.library.name.clone();
+        let name = self.settings.name(&self.library.name).to_owned();
         div()
             .flex()
             .w_full()

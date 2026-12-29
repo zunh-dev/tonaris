@@ -131,6 +131,20 @@ impl Desktop {
                 )
                 .child(self.primary("Agree and continue", Action::Agree))
                 .child(self.action("Sign out", Action::SignOut)),
+            Screen::Deletion(status) => match status {
+                crate::deletion::Status::Deleting => card
+                    .child(title("Deleting your account…"))
+                    .child(note("Sign-ins have ended. Removing your collection.")),
+                crate::deletion::Status::Deleted => card
+                    .child(title("Your account has been deleted."))
+                    .child(self.primary("Done", Action::Cancel)),
+                crate::deletion::Status::Failed => card
+                    .child(title("Deletion failed."))
+                    .child(self.primary("Retry deletion", Action::Retry)),
+                crate::deletion::Status::Unknown => card
+                    .child(note("Couldn’t check progress."))
+                    .child(self.primary("Check again", Action::Retry)),
+            },
             Screen::Discard => card
                 .child(title("Discard unsaved changes?"))
                 .child(note(

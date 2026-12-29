@@ -4,13 +4,14 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { feedbackProviderKey } from "@tonaris/domain";
+import { feedbackProviderKey, feedbackSignInUrl } from "@tonaris/domain";
 
 export type ApiConfig = {
   port: number;
   /** The API's own origin, `https://api.tonaris.<tld>` (TS-08): Better Auth's base URL. */
   apiOrigin: string;
   desktopMinVersion: string | null;
+  feedbackUrl: string | undefined;
   /**
    * The web app's origin: the only credentialed CORS origin (TS-102), Better Auth's trusted origin, and where
    * the links in emails point.
@@ -109,6 +110,10 @@ export function apiConfig(env: Env = process.env): ApiConfig {
     );
   }
 
+  const feedback = feedbackClient(env, production);
+  const board =
+    env.FEEDBACK_URL ??
+    (webOrigin === "https://tonaris.app" ? "https://feedback.tonaris.app" : undefined);
   return {
     port: Number(env.PORT ?? 3001),
     desktopMinVersion: env.DESKTOP_MIN_VERSION?.trim() || null,
@@ -131,7 +136,8 @@ export function apiConfig(env: Env = process.env): ApiConfig {
         ? { clientId: env.SPOTIFY_CLIENT_ID, clientSecret: env.SPOTIFY_CLIENT_SECRET }
         : undefined,
     youtubeApiKey: env.YOUTUBE_API_KEY || undefined,
-    feedback: feedbackClient(env, production),
+    feedback,
+    feedbackUrl: feedbackSignInUrl(board, feedback?.callbackUrl),
     commit: env.GIT_COMMIT || env.RENDER_GIT_COMMIT || undefined,
   };
 }

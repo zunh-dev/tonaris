@@ -12,16 +12,35 @@ use gpui_kit::{Div, MouseButton, div, prelude::*, px, rgb};
 use serde_json::json;
 impl Workspace {
     fn account(&self, mut body: Div, cx: &Context<'_, Self>) -> Div {
-        body = body.child(heading(self.library.name.clone()));
+        body = body
+            .child(heading(self.settings.name(&self.library.name)))
+            .child(
+                button("Open settings")
+                    .child("Settings…")
+                    .on_click(cx.listener(|v, _, w, cx| {
+                        v.close(w, cx);
+                        v.select_area(super::settings::Area::Preferences, w, cx);
+                    }))
+                    .test_support(),
+            );
         if self.library.demo.is_some() {
             body = body.child(note("Demo · Changes last until you close this window."));
         }
-        for (label, action) in [
-            ("Terms", Action::Terms),
-            ("Privacy", Action::Privacy),
-            ("Help", Action::Help),
-            ("Sign out", Action::SignOut),
-        ] {
+        let board = self
+            .library
+            .artwork
+            .as_ref()
+            .and_then(|r| r.endpoints.feedback.as_ref());
+        for (label, action) in board
+            .map(|url| ("Feedback and ideas", Action::Feedback(url.clone())))
+            .into_iter()
+            .chain([
+                ("Terms", Action::Terms),
+                ("Privacy", Action::Privacy),
+                ("Help", Action::Help),
+                ("Sign out", Action::SignOut),
+            ])
+        {
             if matches!(action, Action::SignOut) && self.library.demo.is_some() {
                 continue;
             }

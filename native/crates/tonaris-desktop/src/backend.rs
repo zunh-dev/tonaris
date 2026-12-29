@@ -160,7 +160,7 @@ pub async fn inbox(api: &tonaris_sync::Client) -> crate::navigation::Inbox {
     crate::navigation::Inbox {
         shared: shared.ok(),
         invitations: invites.map_or(0, |v| v.invitations.len()),
-        approvals: approvals.map_or(0, |v| v.approvals.len()),
+        approvals: approvals.ok(),
     }
 }
 

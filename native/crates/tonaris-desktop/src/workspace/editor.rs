@@ -696,7 +696,8 @@ impl Workspace {
         self.save_editor(w, cx)
     }
     pub(super) fn has_drafts(&self, cx: &App) -> bool {
-        self.form.has_drafts(cx)
+        self.settings.has_profile_draft(cx)
+            || self.form.has_drafts(cx)
             || self
                 .personal_form
                 .as_ref()

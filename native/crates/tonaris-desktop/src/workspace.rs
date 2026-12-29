@@ -22,6 +22,7 @@ mod page;
 mod palette;
 mod picker;
 mod service;
+pub mod settings;
 pub mod sharing;
 mod sidebar;
 mod toolbar;
@@ -98,6 +99,7 @@ pub struct Workspace {
     palette: palette::Palette,
     activity: activity::Activity,
     sharing: sharing::Sharing,
+    settings: settings::Settings,
     history: history::Model,
     map: map::Map,
     load: Option<Task<()>>,
@@ -173,6 +175,7 @@ impl Workspace {
             palette,
             activity: activity::Activity::default(),
             sharing: sharing::Sharing::new(w, cx),
+            settings: settings::Settings::new(w, cx),
             history: history::Model::restore(&library.copy),
             map: map::Map::new(w, cx),
             load: None,
@@ -709,7 +712,9 @@ impl Workspace {
                 .items
                 .get(&current.id)
                 .is_some_and(|item| item.albums() && self.field_access());
-        let panel = if docked || current.panel {
+        let panel = if matches!(current.id.as_str(), "settings" | "approvals" | "admin") {
+            0.
+        } else if docked || current.panel {
             f32::from(self.device.panel_width.unwrap_or(380)).clamp(320., 560.)
         } else {
             0.
@@ -996,11 +1001,13 @@ impl Workspace {
         let key = e.keystroke.key.as_str();
         if self.dialog.is_none()
             && self.nav.current.id == "settings"
-            && key == "3"
             && (e.keystroke.modifiers.platform || e.keystroke.modifiers.control)
+            && self.section_key(key, w, cx)
         {
-            self.field_settings(cx);
             cx.stop_propagation();
+            return;
+        }
+        if self.dialog.is_none() && self.settings.focused(w, cx) {
             return;
         }
         if self.dialog.is_some() {
@@ -1117,7 +1124,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|v, _: &menu::GoForward, w, cx| {
                 v.history_step(true, w, cx);
             }))
-            .on_action(cx.listener(|v, _: &menu::Settings, w, cx| v.go("settings", w, cx)))
+            .on_action(cx.listener(|v, _: &menu::Settings, w, cx| {
+                v.select_area(settings::Area::Preferences, w, cx);
+            }))
             .on_action(|_: &menu::Minimize, w, _| w.minimize_window())
             .on_action(|_: &menu::Zoom, w, _| w.zoom_window())
             .on_action(cx.listener(|v, _: &menu::Help, _, _| v.send(Action::Help)))
@@ -1127,6 +1136,7 @@ impl Render for Workspace {
         if self.catalog.items.is_empty() {
             return frame.child(div().m_auto().child("Opening your collection…"));
         }
+        self.visit_settings(w, cx);
         frame = frame.child(self.toolbar(width, &layout, w, cx));
         frame = frame.children(self.access_banner(cx));
         let mut body = div()

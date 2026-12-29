@@ -120,6 +120,7 @@ pub struct Auth {
     vault: Vault,
     http: reqwest::Client,
     state: Mutex<State>,
+    pub feedback: std::sync::OnceLock<String>,
 }
 impl Auth {
     pub fn new(origin: &str, vault: Vault) -> Result<Arc<Self>> {
@@ -134,6 +135,7 @@ impl Auth {
             vault,
             http,
             state: Mutex::default(),
+            feedback: std::sync::OnceLock::new(),
         }))
     }
 
@@ -185,14 +187,20 @@ impl Auth {
             .send()
             .await
             .map_err(|_| Fault::Offline)?;
-        let required = response
+        let settings = response
             .error_for_status()
             .map_err(|_| Fault::Server)?
             .json::<DesktopVersion>()
             .await
-            .map_err(|_| Fault::Server)?
-            .minimum_version;
-        let Some(minimum) = required else {
+            .map_err(|_| Fault::Server)?;
+        if let Some(link) = settings.feedback_url
+            && let Ok(url) = url::Url::parse(&link)
+            && matches!(url.scheme(), "https" | "http")
+            && url.has_host()
+        {
+            let _ = self.feedback.set(link);
+        }
+        let Some(minimum) = settings.minimum_version else {
             return Ok(None);
         };
         let running =
@@ -407,6 +415,7 @@ impl Bearer for Provider {
 mod tests {
     use super::*;
     use crate::oauth::Login;
+    use anyhow::Context as _;
     use tokio_util::sync::CancellationToken;
 
     use tokio::{
@@ -532,10 +541,14 @@ mod tests {
                 &server,
                 "/v1/clients/desktop",
                 200,
-                r#"{"minimumVersion":"1.0.0"}"#
+                r#"{"minimumVersion":"1.0.0","feedbackUrl":"https://feedback.example/oauth/_abc"}"#
             )
         );
         assert_eq!(min?.as_deref(), Some("1.0.0"));
+        assert_eq!(
+            auth.feedback.get().map(String::as_str),
+            Some("https://feedback.example/oauth/_abc")
+        );
         assert!(!request?.contains("authorization:"));
         Ok(())
     }
@@ -586,6 +599,14 @@ mod tests {
                 let collaborator = peer.account(&peer_client, false).await?;
                 assert!(collaborator.creator);
                 crate::workspace::sharing::live(origin, &client, &peer_client, &browser).await?;
+                let dir = std::path::PathBuf::from(std::env::var("TONARIS_TEST_SOCKET")?);
+                crate::workspace::settings::live(
+                    &client,
+                    &peer_client,
+                    &browser,
+                    dir.parent().context("temporary test directory")?,
+                )
+                .await?;
                 peer.sign_out().await?;
             } else {
                 assert!(auth.account(&client, true).await?.admitted);
@@ -600,6 +621,27 @@ mod tests {
                 returned.account(&returned.client()?, false).await?.id,
                 user.id
             );
+            if agreed {
+                let client = returned.client()?;
+                let me: tonaris_sync::core::wire::Account =
+                    crate::backend::read(&client, "/v1/me").await?;
+                let token = crate::deletion::begin(&client, &me.email)
+                    .await
+                    .map_err(anyhow::Error::msg)?;
+                tokio::time::timeout(std::time::Duration::from_secs(20), async {
+                    loop {
+                        let status = crate::deletion::progress(origin, &token, false).await?;
+                        if status != crate::deletion::Status::Deleting {
+                            return Ok::<_, anyhow::Error>(status);
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                })
+                .await??
+                .eq(&crate::deletion::Status::Deleted)
+                .then_some(())
+                .context("account deletion failed")?;
+            }
             returned.sign_out().await?;
             assert!(vault.read().await?.is_none());
         }
