@@ -676,12 +676,12 @@ impl Workspace {
         } else if self.is_list() {
             bar = self.list_bar(bar, cx);
         }
-        if layout.overlay || selected.is_some() || !self.catalog.items[&p.route].albums() {
+        if !self.panes.docked || selected.is_some() {
             bar = bar.child(
                 button("Close panel")
                     .w(px(28.))
                     .child(icon("X", style::FG_SECONDARY))
-                    .on_click(cx.listener(|v, _, w, cx| v.toggle_panel(w, cx)))
+                    .on_click(cx.listener(|v, _, w, cx| v.close_panel(w, cx)))
                     .test_support(),
             );
         }

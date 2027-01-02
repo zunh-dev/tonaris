@@ -580,6 +580,7 @@ impl Workspace {
                 |d| {
                     d.child(
                         tool("Toggle panel", "PanelRight", true)
+                            .aria_expanded(layout.panel > 0.)
                             .on_click(cx.listener(|v, _, w, cx| v.toggle_panel(w, cx)))
                             .test_support(),
                     )

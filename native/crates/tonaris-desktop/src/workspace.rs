@@ -87,6 +87,7 @@ struct Layout {
     drawer: bool,
     panel: f32,
     overlay: bool,
+    docked: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -821,6 +822,14 @@ impl Workspace {
         self.save();
         cx.notify();
     }
+    fn can_dock_panel(&self, width: f32) -> bool {
+        width >= 1100.
+            && self
+                .catalog
+                .items
+                .get(&self.nav.current.id)
+                .is_some_and(|item| item.albums() && self.field_access())
+    }
     fn layout(&self, width: f32) -> Layout {
         let drawer = width < 760.;
         let sidebar = if (drawer && !self.drawer) || (!drawer && self.device.sidebar_hidden) {
@@ -841,14 +850,10 @@ impl Workspace {
                 drawer,
                 panel: width - if drawer { 0. } else { sidebar },
                 overlay: false,
+                docked: false,
             };
         }
-        let docked = !overlay
-            && self
-                .catalog
-                .items
-                .get(&current.id)
-                .is_some_and(|item| item.albums() && self.field_access());
+        let docked = self.can_dock_panel(width) && !self.device.panel_hidden;
         let panel = if matches!(current.id.as_str(), "settings" | "approvals" | "admin") {
             0.
         } else if docked || current.panel {
@@ -871,6 +876,7 @@ impl Workspace {
             drawer,
             panel,
             overlay,
+            docked,
         }
     }
     fn toggle_sidebar(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
@@ -894,19 +900,45 @@ impl Workspace {
         }
         cx.notify();
     }
-    fn toggle_panel(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+    fn update_panel(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut Self, f32, bool),
+    ) {
         if self.dialog.is_some() || !self.finish_editor(w, cx) {
             return;
         }
+        let width = f32::from(w.viewport_size().width);
+        let open = self.layout(width).panel > 0.;
         self.inspector.review = false;
         self.inspector.scroll = gpui_kit::ScrollHandle::new();
         self.drawer = false;
         self.nav.current.standalone = false;
-        self.nav.current.panel = !self.nav.current.panel;
         self.nav.current.selection = None;
+        change(self, width, open);
         self.focus.focus(w, cx);
         self.save();
         cx.notify();
+    }
+    fn close_panel(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        self.update_panel(w, cx, |v, _, _| v.nav.current.panel = false);
+    }
+    fn toggle_panel(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if matches!(
+            self.nav.current.id.as_str(),
+            "settings" | "approvals" | "admin"
+        ) {
+            return;
+        }
+        self.update_panel(w, cx, |v, width, open| {
+            if v.can_dock_panel(width) {
+                v.device.panel_hidden = open;
+                v.nav.current.panel = false;
+            } else {
+                v.nav.current.panel = !open;
+            }
+        });
     }
     fn stash_header(&mut self) {
         if let Some(h) = self.header.take()
@@ -1311,7 +1343,7 @@ impl Workspace {
         }
         match key {
             "escape" if self.drawer => self.toggle_sidebar(w, cx),
-            "escape" if self.nav.current.panel => self.toggle_panel(w, cx),
+            "escape" if self.nav.current.panel => self.close_panel(w, cx),
             "[" => self.toggle_sidebar(w, cx),
 
             "f6" => {

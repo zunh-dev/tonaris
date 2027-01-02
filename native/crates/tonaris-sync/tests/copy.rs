@@ -45,12 +45,15 @@ fn copy_is_atomic_across_gaps_and_restart() -> Result<()> {
         window: Some([10, 20, 1200, 820]),
         expanded: vec!["folder".into()],
         sidebar_width: Some(230),
+        panel_hidden: true,
         ..Device::default()
     };
     store.remember(&device)?;
     drop(store);
     let reopened = Store::open(paths.clone(), None)?;
     assert_eq!(reopened.snapshot().device, device);
+    let legacy: Device = serde_json::from_str(r#"{"sidebarHidden":true}"#)?;
+    assert!(legacy.sidebar_hidden && !legacy.panel_hidden);
     assert_eq!(reopened.snapshot().seq, Some(7));
     for (api, person) in [
         ("https://a.test", "different"),

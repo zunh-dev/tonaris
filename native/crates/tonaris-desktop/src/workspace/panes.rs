@@ -10,6 +10,7 @@ use std::time::Duration;
 pub(super) struct Panes {
     sidebar: f32,
     pub panel: f32,
+    pub docked: bool,
     pub selection: Option<String>,
     pub scroll: ScrollHandle,
     pub leaving: Option<Editor>,
@@ -60,6 +61,7 @@ impl Workspace {
         self.panes.standalone = current.standalone;
         if open || progress <= 0. {
             self.panes.panel = layout.panel;
+            self.panes.docked = layout.docked;
             self.panes.selection.clone_from(&current.selection);
             self.panes.scroll = self.inspector.scroll.clone();
             self.panes.leaving = None;
