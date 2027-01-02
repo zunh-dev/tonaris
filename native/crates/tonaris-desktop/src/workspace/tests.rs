@@ -366,7 +366,7 @@ fn location_restores_scroll_and_selection_and_discards_lost_access() -> anyhow::
     assert_eq!(nav.current.id, shared);
     assert_eq!(nav.current.selection.as_deref(), Some("album"));
     assert!((nav.current.scroll + 320.).abs() < f32::EPSILON);
-    nav.open("trash".into());
+    nav.open("trash".into(), false);
     nav.step(false);
     assert!(nav.current.panel);
     assert_eq!(nav.current.selection.as_deref(), Some("album"));
@@ -1257,7 +1257,7 @@ fn preserve_draft(cx: &mut TestAppContext) -> anyhow::Result<()> {
                 w,
                 cx,
             );
-            v.toggle_panel(w, cx);
+            v.toggle_panel(false, w, cx);
             assert!(v.nav.current.selection.is_none());
             Ok(())
         })

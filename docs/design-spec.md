@@ -36,7 +36,7 @@ The native Rust and GPUI app offers the full workspace on Apple Silicon Macs and
 
 **DS-135 Gatefold and Display.** Keep Spotlight, its live selector and index. Expose personal sort, grouping and keyboard reordering in every applicable view. (FR-04.3, FR-05.1, FR-05.2)
 
-**DS-136 Inspectors.** Reserve the List column from 1100 px on editable lists. Show Album and Description in place. Keep the current layout when editing details, artwork, fields and services. (FR-04.2, FR-04.4, FR-06.1)
+**DS-136 Inspectors.** Reserve the List column from 1100 px on editable lists by default, and let the desktop toolbar hide or restore it on that device (#768). Show Album and Description in place, or over the right edge when the column is hidden. Keep the current layout when editing details, artwork, fields and services. (FR-04.2, FR-04.4, FR-06.1)
 
 **DS-137 Search and Map.** Use one palette for quick search and commands. Give the radial map its own subtree search and camera history. (FR-12.2, FR-04.5)
 

@@ -193,7 +193,7 @@ fn compact(cx: &mut TestAppContext) -> anyhow::Result<()> {
     cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
         w.render_frame(cx);
         w.press("e", cx);
-        shell.update(cx, |v, cx| v.toggle_panel(w, cx));
+        shell.update(cx, |v, cx| v.toggle_panel(false, w, cx));
         w.render_frame(cx);
         let field = shell
             .read(cx)
@@ -270,7 +270,7 @@ fn keyboard_covers(cx: &mut TestAppContext) -> anyhow::Result<()> {
     cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
         w.render_frame(cx);
         w.press("e", cx);
-        shell.update(cx, |v, cx| v.toggle_panel(w, cx));
+        shell.update(cx, |v, cx| v.toggle_panel(false, w, cx));
         w.render_frame(cx);
         let ids = shell
             .read(cx)

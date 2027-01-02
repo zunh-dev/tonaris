@@ -35,11 +35,15 @@ Lists and Unsorted SHALL offer Rows, Grid and Gatefold, with a live selector in 
 - **THEN** the title, cover, position and service links refer to the same album in the displayed order.
 
 ### Requirement: List inspector
-An editable list SHALL keep a resizable panel in View and Edit at widths from 1100 logical pixels (FR-04.4).
+An editable list SHALL reserve a resizable panel in View and Edit from 1100 logical pixels by default, allow hiding and restoring it from the toolbar with that choice remembered on this device, and show on-demand details as an overlay while hidden (FR-04.4, #768).
 
 #### Scenario: Album details
 - **WHEN** a person opens and closes an album from a wide list
 - **THEN** the list statistics return in the same column without moving the grid.
+
+#### Scenario: Hidden wide panel
+- **WHEN** a person hides the wide list panel from the toolbar and opens then closes an album
+- **THEN** the album opens in an overlay without moving the grid and closing returns to the hidden panel.
 
 ### Requirement: Collection map
 The desktop map SHALL show the owned tree, with a searchable folder view and an optional list layer (FR-04.5).
@@ -386,7 +390,7 @@ Lists and Unsorted SHALL offer a navigable single sleeve in display order. Panor
 
 ### Requirement: Keep list context
 
-Gatefold SHALL keep the wide editable list column. (FR-04.4)
+Gatefold SHALL keep the wide editable list column when shown. (FR-04.4, #768)
 
 #### Scenario: Keep list context in the workspace
 

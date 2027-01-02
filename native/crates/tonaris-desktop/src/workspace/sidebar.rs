@@ -379,7 +379,13 @@ impl Workspace {
         if layout.drawer || layout.sidebar == 0. || id == "settings" {
             self.go(id, w, cx);
         } else if self.catalog.items.contains_key(id) {
-            self.navigate_with_focus(w, cx, |nav| nav.open(id.into()), |v| &v.sidebar);
+            let panel_hidden = self.device.panel_hidden;
+            self.navigate_with_focus(
+                w,
+                cx,
+                |nav| nav.open(id.into(), panel_hidden),
+                |v| &v.sidebar,
+            );
         }
     }
 

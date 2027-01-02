@@ -29,6 +29,7 @@ pub struct Device {
     pub sidebar_width: Option<u16>,
     pub panel_width: Option<u16>,
     pub sidebar_hidden: bool,
+    pub panel_hidden: bool,
     pub editing: bool,
     pub expanded: Vec<String>,
     pub window: Option<[i32; 4]>,

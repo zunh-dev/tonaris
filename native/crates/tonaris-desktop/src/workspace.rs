@@ -87,6 +87,7 @@ struct Layout {
     drawer: bool,
     panel: f32,
     overlay: bool,
+    docked: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -128,7 +129,9 @@ pub struct Workspace {
     dialog_focus: FocusHandle,
     shortcut_focus: FocusHandle,
     account_focus: FocusHandle,
+    panel_toggle: FocusHandle,
     previous: Option<FocusHandle>,
+    panel_opener: Option<FocusHandle>,
     dialog: Option<Dialog>,
     path_cursor: usize,
     path_bounds: Anchor,
@@ -221,7 +224,9 @@ impl Workspace {
             dialog_focus: cx.focus_handle(),
             shortcut_focus: cx.focus_handle(),
             account_focus: cx.focus_handle(),
+            panel_toggle: cx.focus_handle().tab_stop(true),
             previous: None,
+            panel_opener: None,
             dialog: None,
             path_cursor: 0,
             path_bounds: Anchor::default(),
@@ -424,6 +429,7 @@ impl Workspace {
             self.page = None;
             self.page_load = None;
             self.dialog = None;
+            self.panel_opener = None;
             self.fields.close();
             self.inspector = inspector::Inspector::default();
             self.covers = art::Covers::default();
@@ -573,6 +579,7 @@ impl Workspace {
                 self.send(Action::ReloadInbox);
             }
             self.dialog = None;
+            self.panel_opener = None;
             self.inspector = inspector::Inspector::default();
         }
         self.catalog = catalog;
@@ -768,7 +775,8 @@ impl Workspace {
     }
     fn go(&mut self, id: &str, w: &mut Window, cx: &mut Context<'_, Self>) {
         if self.catalog.items.contains_key(id) {
-            self.navigate(w, cx, |nav| nav.open(id.into()));
+            let panel_hidden = self.device.panel_hidden;
+            self.navigate(w, cx, |nav| nav.open(id.into(), panel_hidden));
         }
     }
     fn navigate(
@@ -816,10 +824,26 @@ impl Workspace {
         self.rebuild(true);
         self.refresh_page(cx);
         self.drawer = false;
+        self.panel_opener = None;
         self.close(w, cx);
         focus(self).focus(w, cx);
         self.save();
         cx.notify();
+    }
+    pub(super) fn supports_panel(&self) -> bool {
+        !matches!(
+            self.nav.current.id.as_str(),
+            "settings" | "approvals" | "admin"
+        )
+    }
+    fn can_dock_panel(&self, width: f32) -> bool {
+        width >= 1100.
+            && self.supports_panel()
+            && self
+                .catalog
+                .items
+                .get(&self.nav.current.id)
+                .is_some_and(|item| item.albums() && self.field_access())
     }
     fn layout(&self, width: f32) -> Layout {
         let drawer = width < 760.;
@@ -833,7 +857,7 @@ impl Workspace {
             )
             .clamp(200., 360.)
         };
-        let overlay = width < 1100.;
+        let narrow = width < 1100.;
         let current = &self.nav.current;
         if current.standalone && current.panel && current.selection.is_some() {
             return Layout {
@@ -841,15 +865,13 @@ impl Workspace {
                 drawer,
                 panel: width - if drawer { 0. } else { sidebar },
                 overlay: false,
+                docked: false,
             };
         }
-        let docked = !overlay
-            && self
-                .catalog
-                .items
-                .get(&current.id)
-                .is_some_and(|item| item.albums() && self.field_access());
-        let panel = if matches!(current.id.as_str(), "settings" | "approvals" | "admin") {
+        let dockable = self.can_dock_panel(width);
+        let docked = dockable && !current.panel_hidden;
+        let overlay = narrow || (dockable && current.panel_hidden);
+        let panel = if !self.supports_panel() {
             0.
         } else if docked || current.panel {
             f32::from(self.device.panel_width.unwrap_or(380)).clamp(320., 560.)
@@ -871,6 +893,7 @@ impl Workspace {
             drawer,
             panel,
             overlay,
+            docked,
         }
     }
     fn toggle_sidebar(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
@@ -880,6 +903,7 @@ impl Workspace {
                 return;
             }
             self.drawer = !self.drawer;
+            self.panel_opener = None;
             self.nav.current.panel = false;
             self.nav.current.selection = None;
             self.nav.current.standalone = false;
@@ -894,19 +918,71 @@ impl Workspace {
         }
         cx.notify();
     }
-    fn toggle_panel(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+    fn update_panel(
+        &mut self,
+        w: &mut Window,
+        cx: &mut Context<'_, Self>,
+        change: impl FnOnce(&mut Self, f32, bool),
+    ) -> bool {
         if self.dialog.is_some() || !self.finish_editor(w, cx) {
-            return;
+            return false;
         }
+        let width = f32::from(w.viewport_size().width);
+        let open = self.layout(width).panel > 0.;
         self.inspector.review = false;
         self.inspector.scroll = gpui_kit::ScrollHandle::new();
         self.drawer = false;
         self.nav.current.standalone = false;
-        self.nav.current.panel = !self.nav.current.panel;
         self.nav.current.selection = None;
-        self.focus.focus(w, cx);
+        change(self, width, open);
         self.save();
         cx.notify();
+        true
+    }
+    fn close_panel(&mut self, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.update_panel(w, cx, |v, _, _| v.nav.current.panel = false) {
+            return;
+        }
+        let closed = self.layout(f32::from(w.viewport_size().width)).panel <= 0.;
+        if closed && let Some(trigger) = self.panel_opener.take() {
+            trigger.focus(w, cx);
+        } else {
+            if closed {
+                self.panel_opener = None;
+            }
+            self.focus.focus(w, cx);
+        }
+    }
+    fn toggle_panel(&mut self, keyboard: bool, w: &mut Window, cx: &mut Context<'_, Self>) {
+        if !self.supports_panel() {
+            return;
+        }
+        let trigger = self.panel_toggle.clone();
+        let mut opened = false;
+        let mut docked_scope = false;
+        if !self.update_panel(w, cx, |v, width, open| {
+            opened = !open;
+            docked_scope = v.can_dock_panel(width);
+            if docked_scope {
+                v.device.panel_hidden = open;
+                v.nav.current.panel_hidden = open;
+                v.nav.current.panel = false;
+            } else {
+                v.nav.current.panel = !open;
+            }
+        }) {
+            return;
+        }
+        if opened && !docked_scope {
+            self.panel_opener = Some(trigger.clone());
+        } else {
+            self.panel_opener = None;
+        }
+        if keyboard {
+            trigger.focus(w, cx);
+        } else {
+            self.focus.focus(w, cx);
+        }
     }
     fn stash_header(&mut self) {
         if let Some(h) = self.header.take()
@@ -1311,7 +1387,7 @@ impl Workspace {
         }
         match key {
             "escape" if self.drawer => self.toggle_sidebar(w, cx),
-            "escape" if self.nav.current.panel => self.toggle_panel(w, cx),
+            "escape" if self.nav.current.panel => self.close_panel(w, cx),
             "[" => self.toggle_sidebar(w, cx),
 
             "f6" => {
@@ -1409,6 +1485,9 @@ impl Render for Workspace {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_drag));
         if self.catalog.items.is_empty() {
             return frame.child(div().m_auto().child("Opening your collection…"));
+        }
+        if width >= 760. && !self.supports_panel() && self.panel_toggle.is_focused(w) {
+            self.focus.focus(w, cx);
         }
         self.visit_settings(w, cx);
         frame = frame.child(self.toolbar(width, &layout, w, cx));
