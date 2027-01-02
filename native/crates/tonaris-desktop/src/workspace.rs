@@ -130,7 +130,6 @@ pub struct Workspace {
     shortcut_focus: FocusHandle,
     account_focus: FocusHandle,
     panel_toggle: FocusHandle,
-    more_focus: FocusHandle,
     previous: Option<FocusHandle>,
     panel_opener: Option<FocusHandle>,
     dialog: Option<Dialog>,
@@ -226,7 +225,6 @@ impl Workspace {
             shortcut_focus: cx.focus_handle(),
             account_focus: cx.focus_handle(),
             panel_toggle: cx.focus_handle().tab_stop(true),
-            more_focus: cx.focus_handle().tab_stop(true),
             previous: None,
             panel_opener: None,
             dialog: None,
@@ -959,7 +957,7 @@ impl Workspace {
         if !self.supports_panel() {
             return;
         }
-        let trigger = keyboard.then(|| w.focused(cx).unwrap_or_else(|| self.panel_toggle.clone()));
+        let trigger = self.panel_toggle.clone();
         let mut opened = false;
         let mut docked_scope = false;
         if !self.update_panel(w, cx, |v, width, open| {
@@ -976,12 +974,12 @@ impl Workspace {
             return;
         }
         if opened && !docked_scope {
-            self.panel_opener.clone_from(&trigger);
+            self.panel_opener = Some(trigger.clone());
         } else {
             self.panel_opener = None;
         }
-        if let Some(handle) = trigger {
-            handle.focus(w, cx);
+        if keyboard {
+            trigger.focus(w, cx);
         } else {
             self.focus.focus(w, cx);
         }
@@ -1487,6 +1485,9 @@ impl Render for Workspace {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::finish_drag));
         if self.catalog.items.is_empty() {
             return frame.child(div().m_auto().child("Opening your collection…"));
+        }
+        if width >= 760. && !self.supports_panel() && self.panel_toggle.is_focused(w) {
+            self.focus.focus(w, cx);
         }
         self.visit_settings(w, cx);
         frame = frame.child(self.toolbar(width, &layout, w, cx));

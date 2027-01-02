@@ -793,6 +793,21 @@ fn toggle_panel_focus(cx: &mut TestAppContext) -> anyhow::Result<()> {
         w.render_frame(cx);
         assert_eq!(shell.read(cx).layout(960.).panel, 0.);
         assert!(shell.read(cx).panel_toggle.is_focused(w));
+        // Pointer activation at 960 px also returns focus to Toggle panel on Esc.
+        shell.update(cx, |v, cx| v.focus.focus(w, cx));
+        w.render_frame(cx);
+        assert!(!shell.read(cx).panel_toggle.is_focused(w));
+        w.click("Toggle panel", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 380.);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 0.);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 380.);
+        assert!(shell.read(cx).nav.current.selection.is_none());
     })?;
 
     // Wide dock: closing with Enter keeps focus on Toggle panel so next Enter reopens it.
@@ -827,6 +842,95 @@ fn toggle_panel_focus(cx: &mut TestAppContext) -> anyhow::Result<()> {
         assert!(w.find_all("Toggle panel").is_empty());
         shell.update(cx, |v, cx| v.toggle_panel(false, w, cx));
         assert_eq!(shell.read(cx).layout(1280.).panel, 0.);
+    })?;
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn desktop_chrome_toggle_panel_resize_focus(cx: &mut TestAppContext) {
+    let result = toggle_panel_resize_focus(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn toggle_panel_resize_focus(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    use gpui_kit::size;
+
+    // 960 -> 680 px: Toggle panel swaps to More actions without detaching focus.
+    let (shell, window, _events) = demo_window_at(cx, false, 960., 680.)?;
+    cx.update_window(window, |_, w, _| w.activate_window())?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.press("f6", cx);
+        w.press("shift-tab", cx);
+        w.press("shift-tab", cx);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 380.);
+    })?;
+    cx.simulate_window_resize(window, size(px(680.), px(680.)));
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(w.find_all("Toggle panel").is_empty());
+        assert_eq!(w.find_all("More actions").len(), 1);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(680.).panel, 0.);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("e", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).device.editing);
+    })?;
+    // Reopen at 960, resize to 680, dismiss with Close panel: workspace shortcuts stay active.
+    cx.simulate_window_resize(window, size(px(960.), px(680.)));
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.click("Toggle panel", cx);
+        w.render_frame(cx);
+    })?;
+    cx.simulate_window_resize(window, size(px(680.), px(680.)));
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.click("Close panel", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(680.).panel, 0.);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("e", cx);
+        w.render_frame(cx);
+        assert!(!shell.read(cx).device.editing);
+    })?;
+
+    // Reverse 680 -> 960 px after opening via More actions -> Panel.
+    let (shell, window, _events) = demo_window_at(cx, false, 680., 680.)?;
+    cx.update_window(window, |_, w, _| w.activate_window())?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        shell.update(cx, |v, cx| v.panel_toggle.focus(w, cx));
+        w.render_frame(cx);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).dialog == Some(Dialog::More));
+        w.click("Panel", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(680.).panel, 380.);
+    })?;
+    cx.simulate_window_resize(window, size(px(960.), px(680.)));
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find_all("Toggle panel").len(), 1);
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 0.);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("e", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).device.editing);
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 380.);
+        assert!(shell.read(cx).nav.current.selection.is_none());
     })?;
     Ok(())
 }

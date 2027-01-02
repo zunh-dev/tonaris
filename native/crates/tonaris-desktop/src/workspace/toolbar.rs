@@ -585,7 +585,7 @@ impl Workspace {
             .when(small, |d| {
                 d.child(
                     tool("More actions", "Ellipsis", true)
-                        .track_focus(&self.more_focus)
+                        .track_focus(&self.panel_toggle)
                         .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::More, w, cx)))
                         .test_support(),
                 )
