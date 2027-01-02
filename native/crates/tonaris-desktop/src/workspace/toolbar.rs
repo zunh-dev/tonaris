@@ -571,24 +571,21 @@ impl Workspace {
                         .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::Add, w, cx))),
                 )
             })
-            .when(
-                !small
-                    && !matches!(
-                        self.nav.current.id.as_str(),
-                        "settings" | "approvals" | "admin"
-                    ),
-                |d| {
-                    d.child(
-                        tool("Toggle panel", "PanelRight", true)
-                            .aria_expanded(layout.panel > 0.)
-                            .on_click(cx.listener(|v, _, w, cx| v.toggle_panel(w, cx)))
-                            .test_support(),
-                    )
-                },
-            )
+            .when(!small && self.supports_panel(), |d| {
+                d.child(
+                    tool("Toggle panel", "PanelRight", true)
+                        .track_focus(&self.panel_toggle)
+                        .aria_expanded(layout.panel > 0.)
+                        .on_click(cx.listener(|v, e: &gpui_kit::ClickEvent, w, cx| {
+                            v.toggle_panel(e.is_keyboard(), w, cx);
+                        }))
+                        .test_support(),
+                )
+            })
             .when(small, |d| {
                 d.child(
                     tool("More actions", "Ellipsis", true)
+                        .track_focus(&self.more_focus)
                         .on_click(cx.listener(|v, _, w, cx| v.open(Dialog::More, w, cx)))
                         .test_support(),
                 )

@@ -506,17 +506,19 @@ pub struct Place {
     pub id: String,
     pub selection: Option<String>,
     pub panel: bool,
+    pub panel_hidden: bool,
     pub standalone: bool,
     pub scroll: f32,
 }
 impl Place {
-    const fn new(id: String) -> Self {
+    const fn new(id: String, panel_hidden: bool) -> Self {
         Self {
             id,
             selection: None,
             folder: None,
             camera: Camera::HOME,
             panel: false,
+            panel_hidden,
             standalone: false,
             scroll: 0.,
         }
@@ -541,7 +543,7 @@ impl Navigation {
             expanded.insert("shared".into());
         }
         let mut nav = Self {
-            current: Place::new(id),
+            current: Place::new(id, device.panel_hidden),
             expanded,
             back: vec![],
             forward: vec![],
@@ -575,7 +577,7 @@ impl Navigation {
         self.back.retain(|p| catalog.items.contains_key(&p.id));
         self.forward.retain(|p| catalog.items.contains_key(&p.id));
         if !catalog.items.contains_key(&self.current.id) {
-            self.current = Place::new("root".into());
+            self.current = Place::new("root".into(), self.current.panel_hidden);
         }
     }
     pub fn reveal(&mut self, catalog: &Catalog) {
@@ -585,22 +587,24 @@ impl Navigation {
             }
         }
     }
-    pub fn map(&mut self, folder: Option<String>) {
+    pub fn map(&mut self, folder: Option<String>, panel_hidden: bool) {
         if self.current.id != "map" || self.current.folder != folder {
-            let mut next = Place::new("map".into());
+            let mut next = Place::new("map".into(), panel_hidden);
             next.folder = folder;
             self.back.push(std::mem::replace(&mut self.current, next));
             self.forward.clear();
         }
     }
-    pub fn open(&mut self, id: String) {
+    pub fn open(&mut self, id: String, panel_hidden: bool) {
         if id == "map" {
-            self.map(None);
+            self.map(None, panel_hidden);
             return;
         }
         if id != self.current.id {
-            self.back
-                .push(std::mem::replace(&mut self.current, Place::new(id)));
+            self.back.push(std::mem::replace(
+                &mut self.current,
+                Place::new(id, panel_hidden),
+            ));
             self.forward.clear();
         }
     }

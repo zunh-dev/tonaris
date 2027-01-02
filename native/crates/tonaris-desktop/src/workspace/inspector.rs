@@ -1,5 +1,5 @@
 use super::{
-    Dialog, Layout, Workspace,
+    Dialog, Workspace,
     content::{book, heading, note, recording, release, sort_hint, units},
     controls::{column, line},
     editor::Editor,
@@ -627,7 +627,7 @@ impl Workspace {
         }
         bar
     }
-    pub(super) fn panel(&self, layout: &Layout, p: &Page, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn panel(&self, p: &Page, cx: &Context<'_, Self>) -> Div {
         let selected = self
             .panes
             .selection
@@ -647,7 +647,7 @@ impl Workspace {
             .border_l_1()
             .border_color(rgb(style::BORDER_SUBTLE))
             .bg(rgb(style::BG_PANEL))
-            .when(layout.overlay, |d| {
+            .when(self.panes.overlay, |d| {
                 d.absolute().top_0().right_0().occlude().shadow_lg()
             });
         let mut bar = div()

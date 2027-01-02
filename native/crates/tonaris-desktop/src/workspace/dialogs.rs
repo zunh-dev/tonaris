@@ -193,9 +193,10 @@ impl Workspace {
         if self.can_display() {
             body = body.child(
                 menu_item("Panel", "Toggle panel", "PanelRight")
-                    .on_click(cx.listener(|v, _, w, cx| {
+                    .on_click(cx.listener(|v, e: &gpui_kit::ClickEvent, w, cx| {
+                        let keyboard = e.is_keyboard();
                         v.close(w, cx);
-                        v.toggle_panel(w, cx);
+                        v.toggle_panel(keyboard, w, cx);
                     }))
                     .test_support(),
             );

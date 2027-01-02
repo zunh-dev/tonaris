@@ -367,12 +367,13 @@ impl Workspace {
         if !self.catalog.items.contains_key(&route) {
             return;
         }
+        let panel_hidden = self.device.panel_hidden;
         self.navigate(w, cx, |nav| {
             if standalone && album.is_some() && route == nav.current.id {
                 nav.back.push(nav.current.clone());
                 nav.forward.clear();
             }
-            nav.open(route);
+            nav.open(route, panel_hidden);
             nav.current.standalone = standalone && album.is_some();
             nav.current.panel = album.is_some();
             nav.current.selection.clone_from(&album);

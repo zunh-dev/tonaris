@@ -623,3 +623,210 @@ fn toggle_panel_motion(cx: &mut TestAppContext) -> anyhow::Result<()> {
     })?;
     Ok(())
 }
+
+#[gpui_kit::test]
+fn desktop_chrome_toggle_panel_overlay_anchor(cx: &mut TestAppContext) {
+    let result = toggle_panel_overlay_anchor(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn toggle_panel_overlay_anchor(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    for (width, height) in [(1100., 800.), (1280., 800.), (1728., 1080.)] {
+        let (shell, window, _events) = demo_window_at(cx, false, width, height)?;
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<()> {
+            w.render_frame(cx);
+            w.press("e", cx);
+            w.render_frame(cx);
+            w.click("Toggle panel", cx);
+            w.render_frame(cx);
+            let layout = shell.read(cx).layout(width);
+            assert_eq!(layout.panel, 0.);
+            assert!(layout.overlay);
+            let columns = shell.read(cx).columns;
+            let fifth = shell.read(cx).page.as_ref().context("list page")?.order[4].clone();
+            let sleeve = format!("sleeve-{fifth}");
+            let before = w.find(sleeve.clone()).bounds();
+
+            for dismiss in ["close", "escape"] {
+                w.click(sleeve.clone(), cx);
+                w.render_frame(cx);
+                let open = shell.read(cx).layout(width);
+                assert_eq!(open.panel, 380.);
+                assert!(open.overlay);
+                assert_eq!(shell.read(cx).columns, columns);
+                assert_eq!(w.find(sleeve.clone()).bounds(), before);
+                assert_eq!(w.find_all("edit-title").len(), 1);
+                if dismiss == "close" {
+                    w.click("Close panel", cx);
+                } else {
+                    w.press("escape", cx);
+                }
+                w.render_frame(cx);
+                assert_eq!(shell.read(cx).layout(width).panel, 0.);
+                assert_eq!(shell.read(cx).columns, columns);
+                assert_eq!(w.find(sleeve.clone()).bounds(), before);
+            }
+            Ok(())
+        })??;
+    }
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn desktop_chrome_toggle_panel_history(cx: &mut TestAppContext) {
+    let result = toggle_panel_history(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn toggle_panel_history(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    use anyhow::Context as _;
+    let (shell, window, _events) = demo_window_at(cx, false, 1280., 800.)?;
+    let (late_night, rainy, road_trips) =
+        cx.update_window(window, |_, w, cx| -> anyhow::Result<_> {
+            w.render_frame(cx);
+            let v = shell.read(cx);
+            let late_night = v.nav.current.id.clone();
+            let find = |name: &str| {
+                v.catalog
+                    .items
+                    .values()
+                    .find(|i| i.name == name)
+                    .map(|i| i.id.clone())
+            };
+            Ok((
+                late_night,
+                find("Rainy Sundays").context("Rainy Sundays")?,
+                find("Road trips").context("Road trips")?,
+            ))
+        })??;
+    cx.update_window(window, |_, w, cx| {
+        assert_eq!(shell.read(cx).layout(1280.).panel, 380.);
+        shell.update(cx, |v, cx| v.go(&rainy, w, cx));
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).nav.current.id, rainy);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 380.);
+        w.click("Toggle panel", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 0.);
+        assert!(shell.read(cx).device.panel_hidden);
+        w.click("Back", cx);
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        // Going Back restores Late night's docked 380 px panel.
+        assert_eq!(shell.read(cx).nav.current.id, late_night);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 380.);
+        // Hide then reopen Late night so device.panel_hidden is false, then go Forward.
+        w.click("Toggle panel", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 0.);
+        w.click("Toggle panel", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 380.);
+        assert!(!shell.read(cx).device.panel_hidden);
+        w.click("Forward", cx);
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        // Going Forward restores Rainy Sundays's hidden 0 px panel.
+        assert_eq!(shell.read(cx).nav.current.id, rainy);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 0.);
+        // New visits follow the device preference (currently false -> 380 px).
+        shell.update(cx, |v, cx| v.go(&road_trips, w, cx));
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).nav.current.id, road_trips);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 380.);
+        w.click("Toggle panel", cx);
+        w.render_frame(cx);
+        assert!(shell.read(cx).device.panel_hidden);
+        shell.update(cx, |v, cx| v.go(&late_night, w, cx));
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).nav.current.id, late_night);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 0.);
+    })?;
+    Ok(())
+}
+
+#[gpui_kit::test]
+fn desktop_chrome_toggle_panel_focus(cx: &mut TestAppContext) {
+    let result = toggle_panel_focus(cx);
+    assert!(result.is_ok(), "{result:?}");
+}
+
+fn toggle_panel_focus(cx: &mut TestAppContext) -> anyhow::Result<()> {
+    // Compact overlay: F6 -> Shift+Tab x2 -> Enter opens, Esc restores focus to Toggle panel.
+    let (shell, window, _events) = demo_window_at(cx, false, 960., 680.)?;
+    cx.update_window(window, |_, w, _| w.activate_window())?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.press("f6", cx);
+        w.press("shift-tab", cx);
+        w.press("shift-tab", cx);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 380.);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("escape", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 0.);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 380.);
+        assert!(shell.read(cx).nav.current.selection.is_none());
+        // Closing via the panel Close button also restores focus to Toggle panel.
+        w.click("Close panel", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(960.).panel, 0.);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+    })?;
+
+    // Wide dock: closing with Enter keeps focus on Toggle panel so next Enter reopens it.
+    let (shell, window, _events) = demo_window_at(cx, false, 1280., 800.)?;
+    cx.update_window(window, |_, w, _| w.activate_window())?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        w.press("f6", cx);
+        w.press("shift-tab", cx);
+        w.press("shift-tab", cx);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 0.);
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+        w.press("enter", cx);
+        w.render_frame(cx);
+        assert_eq!(shell.read(cx).layout(1280.).panel, 380.);
+        assert!(shell.read(cx).nav.current.selection.is_none());
+        assert!(shell.read(cx).panel_toggle.is_focused(w));
+    })?;
+
+    // Settings does not support the panel and hides the Toggle panel control.
+    cx.update_window(window, |_, w, cx| {
+        shell.update(cx, |v, cx| v.go("settings", w, cx));
+    })?;
+    cx.run_until_parked();
+    cx.update_window(window, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(!shell.read(cx).supports_panel());
+        assert!(w.find_all("Toggle panel").is_empty());
+        shell.update(cx, |v, cx| v.toggle_panel(false, w, cx));
+        assert_eq!(shell.read(cx).layout(1280.).panel, 0.);
+    })?;
+    Ok(())
+}

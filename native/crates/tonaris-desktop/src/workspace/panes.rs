@@ -11,6 +11,7 @@ pub(super) struct Panes {
     sidebar: f32,
     pub panel: f32,
     pub docked: bool,
+    pub overlay: bool,
     pub selection: Option<String>,
     pub scroll: ScrollHandle,
     pub leaving: Option<Editor>,
@@ -62,6 +63,7 @@ impl Workspace {
         if open || progress <= 0. {
             self.panes.panel = layout.panel;
             self.panes.docked = layout.docked;
+            self.panes.overlay = layout.overlay;
             self.panes.selection.clone_from(&current.selection);
             self.panes.scroll = self.inspector.scroll.clone();
             self.panes.leaving = None;
@@ -129,7 +131,7 @@ impl Workspace {
                 let shift = px((1. - progress) * 14.);
                 let closing = layout.panel <= 0.;
                 let panel = self
-                    .panel(layout, &page, cx)
+                    .panel(&page, cx)
                     .opacity(progress)
                     .when(layout.overlay || closing, |d| {
                         d.absolute().top_0().right(-shift)

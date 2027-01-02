@@ -120,7 +120,8 @@ impl Workspace {
     }
     fn map_center(&mut self, id: Option<String>, w: &mut Window, cx: &mut Context<'_, Self>) {
         self.map.input.update(cx, |v, cx| v.set_value("", w, cx));
-        self.navigate(w, cx, |nav| nav.map(id));
+        let panel_hidden = self.device.panel_hidden;
+        self.navigate(w, cx, |nav| nav.map(id, panel_hidden));
     }
     fn open_branch(&mut self, i: usize, w: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(branch) = self.map.disk.branches.get(i) {
